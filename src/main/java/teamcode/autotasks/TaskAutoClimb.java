@@ -22,6 +22,7 @@
 
 package teamcode.autotasks;
 
+import dev.doglog.DogLog;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import teamcode.Robot;
 import teamcode.RobotParams;
@@ -189,6 +190,11 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
         boolean slowPeriodicLoop)
     {
         TaskParams taskParams = (TaskParams) params;
+
+        if (slowPeriodicLoop)
+        {
+            DogLog.log("AutoClimb/State", state);
+        }
 
         switch (state)
         {

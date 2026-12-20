@@ -200,6 +200,8 @@ public class Robot extends FrcRobot
         {
             pdp = new FrcPdp(RobotParams.HwConfig.CANID_PDP, RobotParams.HwConfig.PDP_MODULE_TYPE);
             pdp.setSwitchableChannel(false);
+            // Let DogLog log PDH channel currents (FrcPdp is a PowerDistribution).
+            DogLog.setPdh(pdp);
             battery = new FrcRobotBattery(pdp);
         }
 
@@ -322,6 +324,9 @@ public class Robot extends FrcRobot
     {
         // Read FMS Match info and Build info.
         matchInfo = FrcMatchInfo.getMatchInfo();
+        DogLog.log("Robot/RunMode", runMode);
+        DogLog.log("Robot/Match", String.format(
+            Locale.US, "%s %s%03d", matchInfo.eventName, matchInfo.matchType, matchInfo.matchNumber));
         if (runMode == RunMode.DISABLED_MODE)
         {
             if (RobotParams.Preferences.useTraceLog)
@@ -516,8 +521,10 @@ public class Robot extends FrcRobot
 
         if (slowPeriodicLoop)
         {
+            DogLog.time("Logging");
             logMotors();
             logRobotPose();
+            DogLog.timeEnd("Logging");
             Dashboard.checkDashboardUpdateEnabled();
             if (dashboard.getBoolean(Dashboard.DBKEY_AUTO_CHOICES_SUBMIT, false))
             {
@@ -600,6 +607,9 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         }
     }   //logRobotPose
 
+    // Last seen controller error count of each motor, used to raise a fault when it increases.
+    private final java.util.HashMap<TrcMotor, Integer> motorErrorCounts = new java.util.HashMap<>();
+
     /**
      * This method logs telemetry of all robot motors to DogLog. It is called from the slow loop (20 Hz).
      * To log a new motor, add it to the list below.
@@ -657,6 +667,15 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
                 DogLog.log(key + "BusVoltage", s.getBusVoltage(), "volts");
                 DogLog.log(key + "TempC", s.getMotorTemperature(), "celsius");
             }
+            // Raise a fault whenever the controller reports new command errors.
+            int errors = m instanceof FrcCANPhoenix6Controller? ((FrcCANPhoenix6Controller<?>) m).getErrorCount():
+                         m instanceof FrcCANSparkMax? ((FrcCANSparkMax) m).getErrorCount(): 0;
+            if (errors > motorErrorCounts.getOrDefault(m, 0))
+            {
+                DogLog.logFault("Motor error: " + m);
+            }
+            motorErrorCounts.put(m, errors);
+            DogLog.log(key + "ErrorCount", errors);
             DogLog.log(key + "Power", m.getMotorPower());
             DogLog.log(key + "VelocityRps", m.getMotorVelocity(), "rotations_per_second");
             DogLog.log(key + "PositionRot", m.getMotorPosition(), "rotations");
@@ -933,6 +952,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
             if (!commStatus)
             {
+                DogLog.logFault("Comm lost");
                 // We lost comm, do emergency shutdown to prevent damage.
                 if (robotBase != null && robotBase instanceof FrcSwerveBase)
                 {

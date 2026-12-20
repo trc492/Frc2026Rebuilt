@@ -22,6 +22,7 @@
 
 package teamcode.autotasks;
 
+import dev.doglog.DogLog;
 import teamcode.Robot;
 import teamcode.subsystems.Shooter;
 import trclib.robotcore.TrcAutoTask;
@@ -192,6 +193,11 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
         boolean slowPeriodicLoop)
     {
         TaskParams taskParams = (TaskParams) params;
+
+        if (slowPeriodicLoop)
+        {
+            DogLog.log("AutoShoot/State", state);
+        }
 
         switch (state)
         {

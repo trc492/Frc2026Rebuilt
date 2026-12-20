@@ -22,6 +22,7 @@
 
 package teamcode.autotasks;
 
+import dev.doglog.DogLog;
 import frclib.vision.FrcPhotonVision;
 import teamcode.Robot;
 import teamcode.indicators.LEDIndicator;
@@ -169,6 +170,11 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
         boolean slowPeriodicLoop)
     {
         // TaskParams taskParams = (TaskParams) params;
+
+        if (slowPeriodicLoop)
+        {
+            DogLog.log("AutoPickup/State", state);
+        }
 
         switch (state)
         {
