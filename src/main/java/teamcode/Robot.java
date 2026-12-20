@@ -37,6 +37,9 @@ import edu.wpi.first.cameraserver.CameraServer;
 import edu.wpi.first.cscore.UsbCamera;
 import edu.wpi.first.wpilibj.AnalogInput;
 import com.ctre.phoenix6.hardware.core.CoreTalonFX;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.util.Units;
 import com.revrobotics.spark.SparkMax;
 import dev.doglog.DogLog;
 import dev.doglog.DogLogOptions;
@@ -456,6 +459,8 @@ public class Robot extends FrcRobot
                                 aprilTagObj.timestamp, aprilTagObj.robotPose, robotPose):
                             aprilTagObj.robotPose;
 
+                    DogLog.log("Vision/AprilTagRobotPose", toPose2d(aprilTagObj.robotPose));
+                    DogLog.log("Vision/RelocalizedPose", toPose2d(relocalizedPose));
                     robotBase.driveBase.setFieldPosition(relocalizedPose);
                     globalTracer.traceDebug(
                         moduleName,
@@ -469,6 +474,7 @@ public class Robot extends FrcRobot
             {
                 ledIndicator.setStatusPatternState(LEDIndicator.APRILTAG_FOUND, seenAprilTag);
             }
+            DogLog.log("Vision/SeenAprilTag", seenAprilTag);
         }
 
         return seenAprilTag;
@@ -511,6 +517,7 @@ public class Robot extends FrcRobot
         if (slowPeriodicLoop)
         {
             logMotors();
+            logRobotPose();
             Dashboard.checkDashboardUpdateEnabled();
             if (dashboard.getBoolean(Dashboard.DBKEY_AUTO_CHOICES_SUBMIT, false))
             {
@@ -565,6 +572,33 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         globalTracer.traceInfo(moduleName, "Turtle mode.");
         TrcSubsystem.resetStateAll();
     }   //turtle
+
+    /**
+     * This method converts a TrcLib pose (inches, degrees, x right/y forward/clockwise) to a WPILib Pose2d
+     * (meters, x forward/y left/counter-clockwise) so AdvantageScope can display it on the field.
+     * This is the inverse of the conversion done in FrcSwerveDrive.
+     *
+     * @param pose specifies the TrcLib pose.
+     * @return WPILib pose.
+     */
+    private static Pose2d toPose2d(TrcPose2D pose)
+    {
+        return new Pose2d(
+            Units.inchesToMeters(pose.y), -Units.inchesToMeters(pose.x), Rotation2d.fromDegrees(-pose.angle));
+    }   //toPose2d
+
+    /**
+     * This method logs the robot's field pose to DogLog. When the WPILib pose estimator is in use, this is the pose
+     * fused with vision, otherwise it is the drive base odometry. It is called from the slow loop (20 Hz).
+     */
+    private void logRobotPose()
+    {
+        if (robotBase != null)
+        {
+            DogLog.log("Odometry/RobotPose", toPose2d(robotBase.driveBase.getFieldPosition()));
+            DogLog.log("Vision/UsingPoseEstimator", hasVisionPoseEstimator);
+        }
+    }   //logRobotPose
 
     /**
      * This method logs telemetry of all robot motors to DogLog. It is called from the slow loop (20 Hz).
