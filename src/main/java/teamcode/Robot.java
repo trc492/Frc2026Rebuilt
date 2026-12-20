@@ -27,6 +27,8 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.PrintStream;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Scanner;
 import java.util.stream.Stream;
@@ -34,6 +36,10 @@ import java.util.stream.Stream;
 import edu.wpi.first.cameraserver.CameraServer;
 import edu.wpi.first.cscore.UsbCamera;
 import edu.wpi.first.wpilibj.AnalogInput;
+import com.ctre.phoenix6.hardware.core.CoreTalonFX;
+import com.revrobotics.spark.SparkMax;
+import dev.doglog.DogLog;
+import dev.doglog.DogLogOptions;
 import edu.wpi.first.wpilibj.DataLogManager;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj.Timer;
@@ -46,6 +52,8 @@ import frclib.drivebase.FrcRobotBase.ImuType;
 import frclib.driverio.FrcDashboard;
 import frclib.driverio.FrcMatchInfo;
 import frclib.driverio.FrcXboxController;
+import frclib.motor.FrcCANPhoenix6Controller;
+import frclib.motor.FrcCANSparkMax;
 import frclib.robotcore.FrcRobot;
 import frclib.sensor.FrcAHRSGyro;
 import frclib.sensor.FrcPdp;
@@ -164,6 +172,8 @@ public class Robot extends FrcRobot
         dashboard = new Dashboard().getDashboard();
         createTeamFolderPath();
         DataLogManager.start();
+        // DataLogManager already captures console and DS, so don't duplicate them in DogLog.
+        DogLog.setOptions(new DogLogOptions().withCaptureConsole(false));
         buildInfo = TrcBuildInfo.getBuildInfo();
         // Create and initialize inputs.
         if (RobotParams.Preferences.hasDriverGameController)
@@ -500,6 +510,7 @@ public class Robot extends FrcRobot
 
         if (slowPeriodicLoop)
         {
+            logMotors();
             Dashboard.checkDashboardUpdateEnabled();
             if (dashboard.getBoolean(Dashboard.DBKEY_AUTO_CHOICES_SUBMIT, false))
             {
@@ -554,6 +565,69 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         globalTracer.traceInfo(moduleName, "Turtle mode.");
         TrcSubsystem.resetStateAll();
     }   //turtle
+
+    /**
+     * This method logs telemetry of all robot motors to DogLog. It is called from the slow loop (20 Hz).
+     * To log a new motor, add it to the list below.
+     */
+    private void logMotors()
+    {
+        ArrayList<TrcMotor> motors = new ArrayList<>();
+
+        if (robotBase != null)
+        {
+            motors.addAll(Arrays.asList(robotBase.driveMotors));
+            if (robotBase instanceof FrcSwerveBase)
+            {
+                motors.addAll(Arrays.asList(((FrcSwerveBase) robotBase).steerMotors));
+            }
+        }
+        for (TrcShooter s: new TrcShooter[] {leftShooter, rightShooter})
+        {
+            if (s != null)
+            {
+                motors.addAll(Arrays.asList(s.shooterMotor1, s.shooterMotor2, s.tiltMotor, s.panMotor));
+            }
+        }
+        for (TrcRollerIntake t: new TrcRollerIntake[] {leftTransfer, rightTransfer})
+        {
+            if (t != null)
+            {
+                motors.add(t.motor);
+            }
+        }
+        motors.addAll(Arrays.asList(turret, feeder, intake, climber));
+
+        for (TrcMotor m: motors)
+        {
+            if (m == null)
+            {
+                continue;
+            }
+
+            String key = "Motors/" + m + "/";
+            if (m instanceof FrcCANPhoenix6Controller)
+            {
+                CoreTalonFX t = ((FrcCANPhoenix6Controller<?>) m).motor;
+                DogLog.log(key + "SupplyCurrent", t.getSupplyCurrent().getValueAsDouble(), "amps");
+                DogLog.log(key + "StatorCurrent", t.getStatorCurrent().getValueAsDouble(), "amps");
+                DogLog.log(key + "MotorVoltage", t.getMotorVoltage().getValueAsDouble(), "volts");
+                DogLog.log(key + "SupplyVoltage", t.getSupplyVoltage().getValueAsDouble(), "volts");
+                DogLog.log(key + "TempC", t.getDeviceTemp().getValueAsDouble(), "celsius");
+                DogLog.log(key + "Faults", t.getFaultField().getValue());
+            }
+            else if (m instanceof FrcCANSparkMax)
+            {
+                SparkMax s = ((FrcCANSparkMax) m).motor;
+                DogLog.log(key + "OutputCurrent", s.getOutputCurrent(), "amps");
+                DogLog.log(key + "BusVoltage", s.getBusVoltage(), "volts");
+                DogLog.log(key + "TempC", s.getMotorTemperature(), "celsius");
+            }
+            DogLog.log(key + "Power", m.getMotorPower());
+            DogLog.log(key + "VelocityRps", m.getMotorVelocity(), "rotations_per_second");
+            DogLog.log(key + "PositionRot", m.getMotorPosition(), "rotations");
+        }
+    }   //logMotors
 
     /**
      * This method checks if the team folder exists. If not, it will try creating the team folder in the VOL_PATH.
