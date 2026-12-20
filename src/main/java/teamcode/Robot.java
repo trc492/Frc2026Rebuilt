@@ -604,6 +604,55 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         {
             DogLog.log("Odometry/RobotPose", toPose2d(robotBase.driveBase.getFieldPosition()));
             DogLog.log("Vision/UsingPoseEstimator", hasVisionPoseEstimator);
+
+            // Auto path following: log the target next to the actual pose so tracking error can be graphed and
+            // several runs of the same auto can be compared.
+            TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
+            if (robotBase.purePursuitDrive != null)
+            {
+                boolean active = robotBase.purePursuitDrive.isActive();
+                DogLog.log("Auto/PurePursuitActive", active);
+                if (active)
+                {
+                    TrcPose2D target = robotBase.purePursuitDrive.getTargetFieldPosition();
+                    if (target != null)
+                    {
+                        DogLog.log("Auto/PathEndPose", toPose2d(target));
+                        DogLog.log(
+                            "Auto/DistanceToPathEnd", Units.inchesToMeters(Math.hypot(
+                                target.x - robotPose.x, target.y - robotPose.y)), "meters");
+                    }
+                    DogLog.log(
+                        "Auto/PathRemainingDistance",
+                        Units.inchesToMeters(robotBase.purePursuitDrive.getPathPositionTarget() -
+                                             robotBase.purePursuitDrive.getPathRelativePosition()), "meters");
+                    DogLog.log(
+                        "Auto/PathTargetVelocity",
+                        Units.inchesToMeters(robotBase.purePursuitDrive.getPathTargetVelocity()),
+                        "meters_per_second");
+                    DogLog.log(
+                        "Auto/PathRobotVelocity",
+                        Units.inchesToMeters(robotBase.purePursuitDrive.getPathRobotVelocity()),
+                        "meters_per_second");
+                }
+            }
+
+            if (robotBase.pidDrive != null)
+            {
+                boolean active = robotBase.pidDrive.isActive();
+                DogLog.log("Auto/PidDriveActive", active);
+                if (active && robotBase.pidDrive.isAbsoluteTargetModeEnabled())
+                {
+                    TrcPose2D target = robotBase.pidDrive.getAbsoluteTargetPose();
+                    if (target != null)
+                    {
+                        DogLog.log("Auto/PidTargetPose", toPose2d(target));
+                        DogLog.log(
+                            "Auto/DistanceToPidTarget", Units.inchesToMeters(Math.hypot(
+                                target.x - robotPose.x, target.y - robotPose.y)), "meters");
+                    }
+                }
+            }
         }
     }   //logRobotPose
 
