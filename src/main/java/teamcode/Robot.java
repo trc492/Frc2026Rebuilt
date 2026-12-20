@@ -43,6 +43,7 @@ import edu.wpi.first.math.util.Units;
 import com.revrobotics.spark.SparkMax;
 import dev.doglog.DogLog;
 import dev.doglog.DogLogOptions;
+import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.wpilibj.DataLogManager;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj.Timer;
@@ -125,6 +126,9 @@ public class Robot extends FrcRobot
     // Vision.
     public Vision vision;
     public boolean hasVisionPoseEstimator = false;
+    // relocalizeRobot runs on the fast loop, so remember the result and log it on the slow loop (DogLog drops
+    // entries if it is flooded).
+    private boolean lastSeenAprilTag = false;
     public TrcVisionRelocalize trcVisionRelocalize = null;
     // Hybrid mode objects.
     public Command m_autonomousCommand;
@@ -175,8 +179,15 @@ public class Robot extends FrcRobot
         dashboard = new Dashboard().getDashboard();
         createTeamFolderPath();
         DataLogManager.start();
-        // DataLogManager already captures console and DS, so don't duplicate them in DogLog.
-        DogLog.setOptions(new DogLogOptions().withCaptureConsole(false));
+        // DogLog.setOptions() also reconfigures DataLogManager. Capturing all of NT would record every DogLog value
+        // a second time (DogLog writes to the log directly and also publishes to NT), so turn full NT capture off and
+        // record only the NT tables we use: the dashboard (SmartDashboard) and PhotonVision. Keep console capture on.
+        // DS data is already captured by DataLogManager.start().
+        DogLog.setOptions(new DogLogOptions().withCaptureNt(false).withCaptureConsole(true));
+        NetworkTableInstance.getDefault().startEntryDataLog(
+            DataLogManager.getLog(), "/SmartDashboard/", "NT:/SmartDashboard/");
+        NetworkTableInstance.getDefault().startEntryDataLog(
+            DataLogManager.getLog(), "/photonvision/", "NT:/photonvision/");
         buildInfo = TrcBuildInfo.getBuildInfo();
         // Create and initialize inputs.
         if (RobotParams.Preferences.hasDriverGameController)
@@ -324,8 +335,8 @@ public class Robot extends FrcRobot
     {
         // Read FMS Match info and Build info.
         matchInfo = FrcMatchInfo.getMatchInfo();
-        DogLog.log("Robot/RunMode", runMode);
-        DogLog.log("Robot/Match", String.format(
+        DogLog.log("RunMode", runMode);
+        DogLog.log("Match", String.format(
             Locale.US, "%s %s%03d", matchInfo.eventName, matchInfo.matchType, matchInfo.matchNumber));
         if (runMode == RunMode.DISABLED_MODE)
         {
@@ -479,9 +490,9 @@ public class Robot extends FrcRobot
             {
                 ledIndicator.setStatusPatternState(LEDIndicator.APRILTAG_FOUND, seenAprilTag);
             }
-            DogLog.log("Vision/SeenAprilTag", seenAprilTag);
         }
 
+        lastSeenAprilTag = seenAprilTag;
         return seenAprilTag;
     }   //relocalizeRobot
 
@@ -604,6 +615,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         {
             DogLog.log("Odometry/RobotPose", toPose2d(robotBase.driveBase.getFieldPosition()));
             DogLog.log("Vision/UsingPoseEstimator", hasVisionPoseEstimator);
+            DogLog.log("Vision/SeenAprilTag", lastSeenAprilTag);
 
             // Auto path following: log the target next to the actual pose so tracking error can be graphed and
             // several runs of the same auto can be compared.
@@ -658,6 +670,8 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
     // Last seen controller error count of each motor, used to raise a fault when it increases.
     private final java.util.HashMap<TrcMotor, Integer> motorErrorCounts = new java.util.HashMap<>();
+    // Motors that threw while being logged, so the error is only reported once per motor.
+    private final java.util.HashSet<TrcMotor> failedLogMotors = new java.util.HashSet<>();
 
     /**
      * This method logs telemetry of all robot motors to DogLog. It is called from the slow loop (20 Hz).
@@ -693,43 +707,64 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
         for (TrcMotor m: motors)
         {
-            if (m == null)
+            try
             {
-                continue;
+                logMotor(m);
             }
-
-            String key = "Motors/" + m + "/";
-            if (m instanceof FrcCANPhoenix6Controller)
+            catch (Exception e)
             {
-                CoreTalonFX t = ((FrcCANPhoenix6Controller<?>) m).motor;
-                DogLog.log(key + "SupplyCurrent", t.getSupplyCurrent().getValueAsDouble(), "amps");
-                DogLog.log(key + "StatorCurrent", t.getStatorCurrent().getValueAsDouble(), "amps");
-                DogLog.log(key + "MotorVoltage", t.getMotorVoltage().getValueAsDouble(), "volts");
-                DogLog.log(key + "SupplyVoltage", t.getSupplyVoltage().getValueAsDouble(), "volts");
-                DogLog.log(key + "TempC", t.getDeviceTemp().getValueAsDouble(), "celsius");
-                DogLog.log(key + "Faults", t.getFaultField().getValue());
+                // Logging must never take down the robot code. Report each failing motor only once.
+                if (m != null && failedLogMotors.add(m))
+                {
+                    globalTracer.traceErr(moduleName, "Failed to log motor " + m + ": " + e);
+                }
             }
-            else if (m instanceof FrcCANSparkMax)
-            {
-                SparkMax s = ((FrcCANSparkMax) m).motor;
-                DogLog.log(key + "OutputCurrent", s.getOutputCurrent(), "amps");
-                DogLog.log(key + "BusVoltage", s.getBusVoltage(), "volts");
-                DogLog.log(key + "TempC", s.getMotorTemperature(), "celsius");
-            }
-            // Raise a fault whenever the controller reports new command errors.
-            int errors = m instanceof FrcCANPhoenix6Controller? ((FrcCANPhoenix6Controller<?>) m).getErrorCount():
-                         m instanceof FrcCANSparkMax? ((FrcCANSparkMax) m).getErrorCount(): 0;
-            if (errors > motorErrorCounts.getOrDefault(m, 0))
-            {
-                DogLog.logFault("Motor error: " + m);
-            }
-            motorErrorCounts.put(m, errors);
-            DogLog.log(key + "ErrorCount", errors);
-            DogLog.log(key + "Power", m.getMotorPower());
-            DogLog.log(key + "VelocityRps", m.getMotorVelocity(), "rotations_per_second");
-            DogLog.log(key + "PositionRot", m.getMotorPosition(), "rotations");
         }
     }   //logMotors
+
+    /**
+     * This method logs the telemetry of a single motor to DogLog.
+     *
+     * @param m specifies the motor, can be null.
+     */
+    private void logMotor(TrcMotor m)
+    {
+        if (m == null)
+        {
+            return;
+        }
+
+        String key = "Motors/" + m + "/";
+        if (m instanceof FrcCANPhoenix6Controller)
+        {
+            CoreTalonFX t = ((FrcCANPhoenix6Controller<?>) m).motor;
+            DogLog.log(key + "SupplyCurrent", t.getSupplyCurrent().getValueAsDouble(), "amps");
+            DogLog.log(key + "StatorCurrent", t.getStatorCurrent().getValueAsDouble(), "amps");
+            DogLog.log(key + "MotorVoltage", t.getMotorVoltage().getValueAsDouble(), "volts");
+            DogLog.log(key + "SupplyVoltage", t.getSupplyVoltage().getValueAsDouble(), "volts");
+            DogLog.log(key + "TempC", t.getDeviceTemp().getValueAsDouble(), "celsius");
+            DogLog.log(key + "Faults", t.getFaultField().getValue());
+        }
+        else if (m instanceof FrcCANSparkMax)
+        {
+            SparkMax s = ((FrcCANSparkMax) m).motor;
+            DogLog.log(key + "OutputCurrent", s.getOutputCurrent(), "amps");
+            DogLog.log(key + "BusVoltage", s.getBusVoltage(), "volts");
+            DogLog.log(key + "TempC", s.getMotorTemperature(), "celsius");
+        }
+        // Raise a fault whenever the controller reports new command errors.
+        int errors = m instanceof FrcCANPhoenix6Controller? ((FrcCANPhoenix6Controller<?>) m).getErrorCount():
+                     m instanceof FrcCANSparkMax? ((FrcCANSparkMax) m).getErrorCount(): 0;
+        if (errors > motorErrorCounts.getOrDefault(m, 0))
+        {
+            DogLog.logFault("Motor error: " + m);
+        }
+        motorErrorCounts.put(m, errors);
+        DogLog.log(key + "ErrorCount", errors);
+        DogLog.log(key + "Power", m.getMotorPower());
+        DogLog.log(key + "VelocityRps", m.getMotorVelocity(), "rotations_per_second");
+        DogLog.log(key + "PositionRot", m.getMotorPosition(), "rotations");
+    }   //logMotor
 
     /**
      * This method checks if the team folder exists. If not, it will try creating the team folder in the VOL_PATH.
