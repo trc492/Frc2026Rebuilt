@@ -33,15 +33,15 @@ import teamcode.subsystems.Shooter;
 import teamcode.subsystems.Intake.Params;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPurePursuitDrive;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;
-import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcStateMachine;
 import trclib.timer.TrcTimer;
 
 /**
  * This class implements an autonomous strategy.
  */
-public class CmdDisruptAuto implements TrcRobot.RobotCommand {
+public class CmdDisruptAuto extends TrcCommand {
     private static final String moduleName = CmdDisruptAuto.class.getSimpleName();
 
     private enum State {
@@ -72,6 +72,7 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
      * @param autoChoices specifies the autoChoices object.
      */
     public CmdDisruptAuto(Robot robot, FrcAuto.AutoChoices autoChoices) {
+        super(moduleName);
         this.robot = robot;
         this.autoChoices = autoChoices;
 
@@ -83,25 +84,24 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
     } // CmdDcmpAuto
 
     //
-    // Implements the TrcRobot.RobotCommand interface.
+    // Implements the TrcCommand abstract methods.
     //
 
     /**
-     * This method starts the RobotCommand. It is called to set the state to start
-     * from the beginning. Typically,
-     * you will reset the state machine to the initial state and reset any timers
-     * used by the command.
+     * This method is called by start to set up the command to run from the beginning.
      */
     @Override
-    public void start() {
+    protected void startCommand() {
         sm.start(State.START);
-    } // start
+    } // startCommand
 
     /**
-     * This method cancels the command if it is active.
+     * This method is called when the command is completed or canceled to stop what it is doing.
+     *
+     * @param completed specifies true if the command completed, false if it was canceled.
      */
     @Override
-    public void cancel() {
+    protected void stopCommand(boolean completed) {
         timer.cancel();
         if (robot.autoShootTask != null && robot.autoShootTask.isActive()) {
             robot.autoShootTask.cancel();
@@ -116,28 +116,17 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
             ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, false);
         }
         sm.stop();
-    } // cancel
+    } // stopCommand
 
     /**
-     * This method checks if the current RobotCommand is running.
-     *
-     * @return true if the command is running, false otherwise.
-     */
-    @Override
-    public boolean isActive() {
-        return sm.isEnabled();
-    } // isActive
-
-    /**
-     * This method must be called periodically by the caller to drive the command
-     * sequence forward.
+     * This method is called periodically on the main robot thread to run the command.
      *
      * @param elapsedTime specifies the elapsed time in seconds since the start of
      *                    the robot mode.
      * @return true if the command sequence is completed, false otherwise.
      */
     @Override
-    public boolean cmdPeriodic(double elapsedTime) {
+    protected boolean runCmdTask(double elapsedTime) {
         State state = sm.checkReadyAndGetState();
 
         if (state == null) {
@@ -182,7 +171,7 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                     if (startDelay > 0.0) {
                         robot.globalTracer.traceInfo(moduleName, "***** Do delay " + startDelay + "s.");
                         timer.set(startDelay, event);
-                        sm.waitForSingleEvent(event, State.GO_TO_NEUTRAL);
+                        sm.waitForEvents(State.GO_TO_NEUTRAL, event);
                     } else {
                         sm.setState(State.GO_TO_NEUTRAL);
                     }
@@ -191,19 +180,19 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                 case GO_TO_NEUTRAL:
                     atDepot = autoChoices.startPos == AutoStartPos.START_POS_DEPOT;
                     TrcPose2D[] neutralPathOutDepot = new TrcPose2D[] {
-                            new TrcPose2D(-295.80, 281.61, 90.00),
-                            new TrcPose2D(-272.02, 325.60, 130.00),
-                            new TrcPose2D(-217.66, 335.74, 180.00)
+                            new TrcPose2D(281.61, 295.80, -90.00),
+                            new TrcPose2D(325.60, 272.02, -130.00),
+                            new TrcPose2D(335.74, 217.66, -180.00)
                     };
                     TrcPose2D[] neutralPathOutOutpost = new TrcPose2D[] {
-                            new TrcPose2D(-21.89, 281.61, -90.00),
-                            new TrcPose2D(-45.67, 325.60, -130.00),
-                            new TrcPose2D(-100.03, 335.74, -180.00)
+                            new TrcPose2D(281.61, 21.89, 90.00),
+                            new TrcPose2D(325.60, 45.67, 130.00),
+                            new TrcPose2D(335.74, 100.03, 180.00)
                     };
                     TrcPose2D[] exitPath = atDepot ? neutralPathOutDepot : neutralPathOutOutpost;
                     robot.robotBase.purePursuitDrive.start(null, event, 0.0, false, null,
                             robot.adjustPathByAlliance(autoChoices.alliance, exitPath));
-                    sm.waitForSingleEvent(event, State.X_AND_WAIT);
+                    sm.waitForEvents(State.X_AND_WAIT, event);
                     break;
 
                 case X_AND_WAIT:
@@ -211,7 +200,7 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                         ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, true);
                     }
                     timer.set(5.0, event); // TODO: Make configurable
-                    sm.waitForSingleEvent(event, State.NEUTRAL_ZONE_RETURN_AND_SHOOT);
+                    sm.waitForEvents(State.NEUTRAL_ZONE_RETURN_AND_SHOOT, event);
                     break;
 
                 case NEUTRAL_ZONE_RETURN_AND_SHOOT:
@@ -224,20 +213,20 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
                     }
                     TrcPose2D[] neutralPathReturnDepot = new TrcPose2D[] {
-                            new TrcPose2D(-260.45, 300.73, 90.00),
-                            new TrcPose2D(-164.45, 293.79, 90.00),
-                            new TrcPose2D(-278.80, 301.61, 0.00),
-                            new TrcPose2D(-287.80, 151.73, 0.00), // Standard Trench Auton End Point
-                            new TrcPose2D(-258.14, 78.07, -45.00), // Climb wp1
-                            new TrcPose2D(-208.40, 48.00, -90.00) // Climb Pos End Point
+                            new TrcPose2D(300.73, 260.45, -90.00),
+                            new TrcPose2D(293.79, 164.45, -90.00),
+                            new TrcPose2D(301.61, 278.80, 0.00),
+                            new TrcPose2D(151.73, 287.80, 0.00), // Standard Trench Auton End Point
+                            new TrcPose2D(78.07, 258.14, 45.00), // Climb wp1
+                            new TrcPose2D(48.00, 208.40, 90.00) // Climb Pos End Point
                     };
                     TrcPose2D[] neutralPathReturnOutpost = new TrcPose2D[] {
-                            new TrcPose2D(-57.24, 300.73, -90.00),
-                            new TrcPose2D(-153.24, 293.79, -90.00),
-                            new TrcPose2D(-38.89, 301.61, 0.00),
-                            new TrcPose2D(-29.89, 151.73, 0.00), // Standard Trench Auton End Point
-                            new TrcPose2D(-59.55, 78.07, 45.00), // Climb wp1
-                            new TrcPose2D(-109.29, 48.00, 90.00) // Climb Pos End Point
+                            new TrcPose2D(300.73, 57.24, 90.00),
+                            new TrcPose2D(293.79, 153.24, 90.00),
+                            new TrcPose2D(301.61, 38.89, 0.00),
+                            new TrcPose2D(151.73, 29.89, 0.00), // Standard Trench Auton End Point
+                            new TrcPose2D(78.07, 59.55, -45.00), // Climb wp1
+                            new TrcPose2D(48.00, 109.29, -90.00) // Climb Pos End Point
                     };
 
                     TrcPose2D[] returnPath = atDepot ? neutralPathReturnDepot : neutralPathReturnOutpost;
@@ -283,11 +272,11 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                             },
                             robot.adjustPathByAlliance(autoChoices.alliance, returnPath));
                     if (autoChoices.doClimb) {
-                        sm.waitForSingleEvent(driveEvent, State.AUTO_CLIMB, 6.0);
+                        sm.waitForEvents(State.AUTO_CLIMB, 6.0, driveEvent);
                     } else if (robot.autoShootTask != null) {
-                        sm.waitForSingleEvent(shootEvent, State.DONE, 6.0);
+                        sm.waitForEvents(State.DONE, 6.0, shootEvent);
                     } else {
-                        sm.waitForSingleEvent(driveEvent, State.DONE, 6.0);
+                        sm.waitForEvents(State.DONE, 6.0, driveEvent);
                     }
                     break;
 
@@ -301,7 +290,7 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                         robot.autoClimbTask.autoClimb(
                                 null, event, autoChoices.alliance, atDepot ? ClimbSide.DEPOT : ClimbSide.OUTPOST,
                                 climbDelay > 0.0 ? climbDelay : 0.0);
-                        sm.waitForSingleEvent(event, State.DONE);
+                        sm.waitForEvents(State.DONE, event);
                     } else {
                         sm.setState(State.DONE);
                     }
@@ -310,7 +299,7 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
                 case DONE:
                 default:
                     // We are done.
-                    cancel();
+                    sm.stop();
                     break;
             }
             robot.globalTracer.tracePostStateInfo(
@@ -319,6 +308,6 @@ public class CmdDisruptAuto implements TrcRobot.RobotCommand {
         }
 
         return !sm.isEnabled();
-    } // cmdPeriodic
+    } // runCmdTask
 
 } // class CmdDcmpAuto

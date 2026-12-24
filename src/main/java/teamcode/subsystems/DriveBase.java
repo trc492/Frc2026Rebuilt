@@ -23,7 +23,6 @@
 package teamcode.subsystems;
 
 import com.ctre.phoenix6.StatusCode;
-import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
 import com.studica.frc.AHRS.NavXComType;
 
 import frclib.drivebase.FrcRobotBase;
@@ -33,7 +32,6 @@ import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
-import frclib.sensor.FrcCANCoder;
 import frclib.sensor.FrcEncoder.EncoderType;
 import teamcode.Dashboard;
 import teamcode.RobotParams;
@@ -45,7 +43,9 @@ import trclib.drivebase.TrcDriveBase.DriveOrientation;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.drivebase.TrcSwerveDrive;
 import trclib.motor.TrcMotor;
+import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcDbgTrace;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.sensor.TrcEncoder;
 import trclib.subsystem.TrcSubsystem;
@@ -53,7 +53,7 @@ import trclib.subsystem.TrcSubsystem;
 /**
  * This class creates the appropriate Robot Drive Base according to the specified robot type.
  */
-public class DriveBase extends TrcSubsystem
+public class DriveBase extends TrcSubsystem<Void>
 {
     private static final String moduleName = DriveBase.class.getSimpleName();
 
@@ -83,6 +83,9 @@ public class DriveBase extends TrcSubsystem
         public final static double ROBOT_LENGTH                 = RobotParams.Robot.ROBOT_LENGTH;
         public final static double WHEEL_BASE_WIDTH             = 22.249;
         public final static double WHEEL_BASE_LENGTH            = 22.249;
+        // maxVel:184.4, maxAcc: 6845.1, maxDecel: 14318.0, turnVel: 423.4
+        public final static double MAX_DRIVE_VELOCITY           = 175.0 ;        // inches per second
+        public final static double MAX_TURN_VELOCITY            = 400.0 ;        // degrees per second
         //0.368615
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.18, 0.0, 0.0, 0.0, 0.0);
@@ -100,14 +103,19 @@ public class DriveBase extends TrcSubsystem
             new TrcPidController.FFCoefficients(0.0, 0.82872, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
-            .setDriveMotorVelocityControl(
-                driveMotorVelPidCoeffs, driveMotorVelFFCoeffs, DRIVE_WHEEL_DIAMETER*Math.PI/DRIVE_MOTOR_GEAR_RATIO,
-                false)
+            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)
+            .setDriveVelocityControl(
+                new TrcDriveBase.DriveVelocityParams(MAX_DRIVE_VELOCITY)
+                    .setWheelPosScale(DRIVE_WHEEL_DIAMETER*Math.PI/DRIVE_MOTOR_GEAR_RATIO)
+                    .setPidCoefficients(driveMotorVelPidCoeffs)
+                    .setFFCoefficients(driveMotorVelFFCoeffs)
+                    .setVoltageGainEnabled(false)
+                    .setSoftwarePidEnabled(false))
             .setPidTolerances(2.0, 2.0)
             .setXPidParams(drivePidCoeffs, 0.5)
             .setYPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 0.5)
-            .setVelocityPidParams(velPidCoeffs)
+            .setPathVelocityPidParams(velPidCoeffs)
             .setMotionProfileParams(175.0, 210.0, 105.0);
         public static TrcSwerveDrive.SwerveParams swerveParams = new TrcSwerveDrive.SwerveParams()
             .setSteerMotorPidParams(
@@ -118,11 +126,8 @@ public class DriveBase extends TrcSubsystem
 
         public RebuiltRobotInfo()
         {
+            this.setMaxVelocities(MAX_DRIVE_VELOCITY, MAX_TURN_VELOCITY);
             this.setBaseParams(baseParams)
-                // maxVel:184.4, maxAcc: 6845.1, maxDecel: 14318.0, turnVel: 423.4
-                .setRobotInfo(
-                    RobotType.RebuiltRobot.toString(), ROBOT_WIDTH, ROBOT_LENGTH,
-                    WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH, 175.0, 400.0)
                 .setPigeon2ImuInfo("Pigeon2", RobotParams.HwConfig.CANID_PIGEON2, RobotParams.HwConfig.CANBUS_CANIVORE)
                 .setDriveMotorInfo(
                     MotorType.CanTalonFx, RobotParams.HwConfig.CANBUS_CANIVORE, null,
@@ -179,6 +184,8 @@ public class DriveBase extends TrcSubsystem
         public final static double ROBOT_LENGTH                 = RobotParams.Robot.ROBOT_LENGTH;
         public final static double WHEEL_BASE_WIDTH             = 23.2;
         public final static double WHEEL_BASE_LENGTH            = 23.2;
+        public final static double MAX_DRIVE_VELOCITY           = 110.0 ;        // inches per second
+        public final static double MAX_TURN_VELOCITY            = 200.0 ;        // degrees per second
 
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.35, 0.0, 0.0, 0.12, 0.0);
@@ -192,13 +199,18 @@ public class DriveBase extends TrcSubsystem
             new TrcPidController.PidCoefficients(3.0, 0.0, 0.0, 0.0, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
-            .setDriveMotorVelocityControl(
-                driveMotorVelPidCoeffs, null, DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO, false)
+            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)
+            .setDriveVelocityControl(
+                new TrcDriveBase.DriveVelocityParams(MAX_DRIVE_VELOCITY)
+                    .setWheelPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
+                    .setPidCoefficients(driveMotorVelPidCoeffs)
+                    .setVoltageGainEnabled(false)
+                    .setSoftwarePidEnabled(false))
             .setPidTolerances(1.0, 1.0)
             .setXPidParams(drivePidCoeffs, 0.5)
             .setYPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 0.5)
-            .setVelocityPidParams(velPidCoeffs)
+            .setPathVelocityPidParams(velPidCoeffs)
             .setMotionProfileParams(110.0, 200.0, 90.0);
         public static TrcSwerveDrive.SwerveParams swerveParams = new TrcSwerveDrive.SwerveParams()
             .setSteerMotorPidParams(
@@ -208,10 +220,8 @@ public class DriveBase extends TrcSubsystem
 
         public ReefscapeRobotInfo()
         {
+            this.setMaxVelocities(MAX_DRIVE_VELOCITY, MAX_TURN_VELOCITY);
             this.setBaseParams(baseParams)
-                .setRobotInfo(
-                    RobotType.ReefscapeRobot.toString(), ROBOT_WIDTH, ROBOT_LENGTH,
-                    WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH, 110.0, 200.0)
                 .setNavXImuInfo("NavX", NavXComType.kMXP_SPI)
                 .setDriveMotorInfo(
                     MotorType.CanTalonFx, null, null,
@@ -266,6 +276,8 @@ public class DriveBase extends TrcSubsystem
         public final static double ROBOT_LENGTH                 = RobotParams.Robot.ROBOT_LENGTH;
         public final static double WHEEL_BASE_WIDTH             = 23.25;
         public final static double WHEEL_BASE_LENGTH            = 23.25;
+        public final static double MAX_DRIVE_VELOCITY           = 157.48;        // inches per second
+        public final static double MAX_TURN_VELOCITY            = 180.0 ;        // degrees per second
 
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.35, 0.0, 0.0, 0.12, 0.0);
@@ -279,13 +291,18 @@ public class DriveBase extends TrcSubsystem
             new TrcPidController.PidCoefficients(3.0, 0.0, 0.0, 0.0, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
-            .setDriveMotorVelocityControl(
-                driveMotorVelPidCoeffs, null, DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO, false)
+            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)
+            .setDriveVelocityControl(
+                new TrcDriveBase.DriveVelocityParams(MAX_DRIVE_VELOCITY)
+                    .setWheelPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
+                    .setPidCoefficients(driveMotorVelPidCoeffs)
+                    .setVoltageGainEnabled(false)
+                    .setSoftwarePidEnabled(false))
             .setPidTolerances(1.0, 2.0)
             .setXPidParams(drivePidCoeffs, 0.5)
             .setYPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 1.0)
-            .setVelocityPidParams(velPidCoeffs)
+            .setPathVelocityPidParams(velPidCoeffs)
             .setMotionProfileParams(157.48, 10000.0, 10000.0);
         public static TrcSwerveDrive.SwerveParams swerveParams = new TrcSwerveDrive.SwerveParams()
             .setSteerMotorPidParams(
@@ -295,10 +312,8 @@ public class DriveBase extends TrcSubsystem
 
         public MaestroRobotInfo()
         {
+            this.setMaxVelocities(MAX_DRIVE_VELOCITY, MAX_TURN_VELOCITY);
             this.setBaseParams(baseParams)
-                .setRobotInfo(
-                    RobotType.MaestroRobot.toString(), ROBOT_WIDTH, ROBOT_LENGTH,
-                    WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH, 157.48, 180.0)
                 .setNavXImuInfo("NavX", NavXComType.kMXP_SPI)
                 .setDriveMotorInfo(
                     MotorType.CanTalonFx, null, null,
@@ -338,7 +353,7 @@ public class DriveBase extends TrcSubsystem
                     new boolean[] {false, false, false, false})
                 .setSteerPosScale(STEER_MOTOR_GEAR_RATIO, 360.0 / STEER_MOTOR_GEAR_RATIO)
                 .setSwerveModuleNames(new String[] {"flWheel", "frWheel", "blWheel", "brWheel"});
-        }   //ReefscapeRobotInfo
+        }   //MaestroRobotInfo
     }   //class MaestroRobotInfo
 
     /**
@@ -349,8 +364,7 @@ public class DriveBase extends TrcSubsystem
     {
         public VisionOnlyInfo()
         {
-            this.setRobotInfo("VisionOnly")
-                .setVisionInfo(Vision.leftShooterCamInfo, Vision.rightShooterCamInfo);
+            this.setVisionInfo(Vision.leftShooterCamInfo, Vision.rightShooterCamInfo);
         }   //VisionOnlyInfo
     }   //class VisionOnlyInfo
 
@@ -358,22 +372,25 @@ public class DriveBase extends TrcSubsystem
     private final FrcRobotBase.RobotInfo robotInfo;
     private final FrcRobotBase robotBase;
     private Double fieldForwardGyroHeading = null;
+    // Data log entries (see updateDataLog).
+    private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry("DriveBase/pose");
+    private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry("DriveBase/targetPose");
 
     /** Keeps driver field orientation tied to the IMU while vision corrects the estimated field pose. */
     public void setDriveOrientation(DriveOrientation orientation, boolean resetHeading)
     {
         robotBase.driveBase.setDriveOrientation(orientation, resetHeading);
-        if (orientation == DriveOrientation.FIELD && robotBase.imu != null)
+        if (orientation == DriveOrientation.Field && robotBase.imu != null)
         {
             double gyroHeading = robotBase.imu.getZHeading().value;
             fieldForwardGyroHeading = resetHeading?
                 gyroHeading: gyroHeading - robotBase.driveBase.getDriveGyroAngle();
         }
-    }
+    }   //setDriveOrientation
 
     public void resetFieldForwardHeading()
     {
-        if (robotBase.driveBase.getDriveOrientation() == DriveOrientation.FIELD)
+        if (robotBase.driveBase.getDriveOrientation() == DriveOrientation.Field)
         {
             robotBase.driveBase.resetFieldForwardHeading();
             if (robotBase.imu != null)
@@ -381,12 +398,12 @@ public class DriveBase extends TrcSubsystem
                 fieldForwardGyroHeading = robotBase.imu.getZHeading().value;
             }
         }
-    }
+    }   //resetFieldForwardHeading
 
     public Double getTeleopDriveGyroAngle()
     {
         Double angle = robotBase.driveBase.getDriveGyroAngle();
-        if (robotBase.driveBase.getDriveOrientation() == DriveOrientation.FIELD && robotBase.imu != null)
+        if (robotBase.driveBase.getDriveOrientation() == DriveOrientation.Field && robotBase.imu != null)
         {
             double gyroHeading = robotBase.imu.getZHeading().value;
             if (fieldForwardGyroHeading == null)
@@ -396,7 +413,7 @@ public class DriveBase extends TrcSubsystem
             angle = gyroHeading - fieldForwardGyroHeading;
         }
         return angle;
-    }
+    }   //getTeleopDriveGyroAngle
 
     /**
      * Constructor: Create an instance of the object.
@@ -435,7 +452,7 @@ public class DriveBase extends TrcSubsystem
                 break;
         }
         configureRobotDrive();
-    }   //RobotBase
+    }   //DriveBase
 
     /**
      * This method returns the created RobotInfo object.
@@ -492,24 +509,10 @@ public class DriveBase extends TrcSubsystem
                     }
                     else if ((swerveInfo.steerEncoderMode == SteerEncoderMode.CtreFusedCanCoder ||
                               swerveInfo.steerEncoderMode == SteerEncoderMode.CtreSyncCanCoder) &&
-                             swerveBase.steerEncoders[i] instanceof FrcCANCoder &&
                              swerveBase.steerMotors[i] instanceof FrcCANTalonFX)
                     {
-                        FrcCANCoder cancoder = (FrcCANCoder) swerveBase.steerEncoders[i];
-                        FrcCANTalonFX steerMotor = (FrcCANTalonFX) swerveBase.steerMotors[i];
-
-                        cancoder.setAbsoluteRange(false);
-                        cancoder.setZeroOffset(swerveInfo.steerEncoderZeros[i]);
-                        steerMotor.setFOCEnabled(true);
-                        steerMotor.setFeedbackDevice(
-                            swerveInfo.steerEncoderMode == SteerEncoderMode.CtreFusedCanCoder?
-                                FeedbackSensorSourceValue.FusedCANcoder: FeedbackSensorSourceValue.SyncCANcoder,
-                            cancoder.getDeviceID(), swerveInfo.steerGearRatio, 1.0, true);
-                        // CTRE expects CCW+ but we are CW+, invert steering to correct it.
-                        // swerveBase.swerveModules[i].setSteerInverted(true);
-                        // TrcDbgTrace.globalTraceDebug(
-                        //     moduleName, "%s: Setting ZeroOffset=%f", swerveInfo.steerEncoderZeros[i]);
-
+                        // FrcSwerveBase configures the CANcoder zeros and the TalonFX feedback.
+                        ((FrcCANTalonFX) swerveBase.steerMotors[i]).setFOCEnabled(true);
                     }
                 }
             }
@@ -551,6 +554,20 @@ public class DriveBase extends TrcSubsystem
         }
     }   //syncSteerEncoder
 
+    /**
+     * This method returns the PID controller state for display.
+     *
+     * @param pidCtrl specifies the PID controller.
+     * @return PID controller state string.
+     */
+    private String getPidStateInfo(TrcPidController pidCtrl)
+    {
+        return String.format(
+            "%s: Input=%.3f, Target=%.3f, Error=%.3f, Output=%.3f",
+            pidCtrl, pidCtrl.getCurrentInput(), pidCtrl.getPositionSetpoint(), pidCtrl.getError(),
+            pidCtrl.getOutput());
+    }   //getPidStateInfo
+
     //
     // Implements TrcSubsystem abstract methods.
     //
@@ -588,6 +605,75 @@ public class DriveBase extends TrcSubsystem
     {
         // DriveBase does not support resetState.
     }   //resetState
+
+    /**
+     * This method is called when gamepad analog control is operated on the subsystem.
+     *
+     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
+     * @param inputs specifies an array of analog values.
+     */
+    @Override
+    public void subsystemControl(boolean altFunc, double... inputs)
+    {
+        // TeleOp drives the robot through the drive base directly.
+    }   //subsystemControl
+
+    /**
+     * This method is called to perform the subsystem action.
+     *
+     * @param action specifies the subsystem action to perform.
+     * @param context specifies the context object for the action.
+     */
+    @Override
+    public void subsystemAction(Void action, Object context)
+    {
+        // TeleOp drives the robot through the drive base directly.
+    }   //subsystemAction
+
+    /**
+     * This method is called to move the tune item if the subsystem owns it.
+     *
+     * @param action specifies the tune action to perform.
+     * @param subsystemName specifies the name of the tune item.
+     */
+    @Override
+    public void tuneSubsystem(TuneAction action, String subsystemName)
+    {
+        // FrcTest tunes the drive base PID with its own Dashboard entries.
+    }   //tuneSubsystem
+
+    /**
+     * This method is called to publish the NetworkTable entries for the subsystem to the Dashboard at Subsystem
+     * construction time.
+     */
+    @Override
+    public void publishToDashboard()
+    {
+        // The subsystem puts its status entries in updateStatus.
+    }   //publishToDashboard
+
+    /**
+     * This method appends the subsystem state to its data log entries.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        if (robotBase != null)
+        {
+            poseEntry.append(robotBase.driveBase.getFieldPosition());
+            if (robotBase.purePursuitDrive != null && robotBase.purePursuitDrive.isActive())
+            {
+                TrcPose2D targetPose = robotBase.purePursuitDrive.getTargetFieldPosition();
+
+                if (targetPose != null)
+                {
+                    targetPoseEntry.append(targetPose);
+                }
+            }
+        }
+    }   //updateDataLog
 
     /**
      * This method update the dashboard with the subsystem status.
@@ -662,33 +748,17 @@ public class DriveBase extends TrcSubsystem
                 Dashboard.DBKEY_PREFERENCE_DEBUG_PIDDRIVE, RobotParams.Preferences.debugPidDrive))
             {
                 TrcPidController pidCtrl = robotBase.pidDrive.getXPidCtrl();
-                double[] pidInfo;
                 if (pidCtrl != null)
                 {
-                    pidInfo = pidCtrl.getPidStateInfo();
-                    dashboard.putString(
-                        Dashboard.DBKEY_XPID_INFO,
-                        String.format(
-                            "%s: Input=%.3f, Target=%.3f, Error=%.3f, Output=%.3f(%.3f/%.3f)",
-                            pidCtrl, pidInfo[0], pidInfo[1], pidInfo[2], pidInfo[3], pidInfo[4], pidInfo[5],
-                            pidInfo[6]));
+                    dashboard.putString(Dashboard.DBKEY_XPID_INFO, getPidStateInfo(pidCtrl));
                 }
                 pidCtrl = robotBase.pidDrive.getYPidCtrl();
-                pidInfo = pidCtrl.getPidStateInfo();
-                dashboard.putString(
-                    Dashboard.DBKEY_YPID_INFO,
-                    String.format(
-                        "%s: Input=%.3f, Target=%.3f, Error=%.3f, Output=%.3f(%.3f/%.3f)",
-                        pidCtrl, pidInfo[0], pidInfo[1], pidInfo[2], pidInfo[3], pidInfo[4], pidInfo[5],
-                        pidInfo[6]));
+                if (pidCtrl != null)
+                {
+                    dashboard.putString(Dashboard.DBKEY_YPID_INFO, getPidStateInfo(pidCtrl));
+                }
                 pidCtrl = robotBase.pidDrive.getTurnPidCtrl();
-                pidInfo = pidCtrl.getPidStateInfo();
-                dashboard.putString(
-                    Dashboard.DBKEY_YPID_INFO,
-                    String.format(
-                        "%s: Input=%.3f, Target=%.3f, Error=%.3f, Output=%.3f(%.3f/%.3f)",
-                        pidCtrl, pidInfo[0], pidInfo[1], pidInfo[2], pidInfo[3], pidInfo[4], pidInfo[5],
-                        pidInfo[6]));
+                dashboard.putString(Dashboard.DBKEY_TURNPID_INFO, getPidStateInfo(pidCtrl));
             }
         }
 
@@ -696,19 +766,26 @@ public class DriveBase extends TrcSubsystem
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the
+     * subsystem owns it.
+     *
+     * @param subsystemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard()
+    public void updateParamsToDashboard(String subsystemName)
     {
+        // FrcTest tunes the drive base PID with its own Dashboard entries.
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item if the subsystem owns it.
+     *
+     * @param subsystemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard()
+    public void updateParamsFromDashboard(String subsystemName)
     {
+        // FrcTest tunes the drive base PID with its own Dashboard entries.
     }   //updateParamsFromDashboard
 
-}   //class RobotDrive
+}   //class DriveBase

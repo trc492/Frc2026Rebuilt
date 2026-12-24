@@ -36,15 +36,15 @@ import teamcode.subsystems.Shooter;
 import teamcode.subsystems.Intake.Params;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPurePursuitDrive;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;
-import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcStateMachine;
 import trclib.timer.TrcTimer;
 
 /**
  * This class implements an autonomous strategy.
  */
-public class CmdDcmpAuto implements TrcRobot.RobotCommand
+public class CmdDcmpAuto extends TrcCommand
 {
     private static final String moduleName = CmdDcmpAuto.class.getSimpleName();
 
@@ -86,24 +86,25 @@ public class CmdDcmpAuto implements TrcRobot.RobotCommand
     public TrcPose2D[] getAdjustedSweepPath(TrcPose2D[] basePath, SweepDistance distance)
     {
         TrcPose2D[] adjustedPath = basePath.clone();
+        // The sweep heading keeps the sign of the base path's second waypoint (110 or 90 degrees either way).
         double sign = (basePath[1].angle < 0) ? -1.0 : 1.0;
         if (distance == SweepDistance.PUSH_FUEL)
         {
-            adjustedPath[1] = new TrcPose2D(adjustedPath[1].x, 311.61, 110.0 * sign);
-            adjustedPath[2] = new TrcPose2D(adjustedPath[2].x, 311.61, 110.0 * sign);
+            adjustedPath[1] = new TrcPose2D(311.61, adjustedPath[1].y, 110.0 * sign);
+            adjustedPath[2] = new TrcPose2D(311.61, adjustedPath[2].y, 110.0 * sign);
         }
         else if (distance == SweepDistance.STANDARD)
         {
-            adjustedPath[1] = new TrcPose2D(adjustedPath[1].x, 306.61, 90.0 * sign);
-            adjustedPath[2] = new TrcPose2D(adjustedPath[2].x, 306.61, 90.0 * sign);
+            adjustedPath[1] = new TrcPose2D(306.61, adjustedPath[1].y, 90.0 * sign);
+            adjustedPath[2] = new TrcPose2D(306.61, adjustedPath[2].y, 90.0 * sign);
         }
         else if (distance == SweepDistance.SHALLOW_SWEEP)
         {
-            adjustedPath[1] = new TrcPose2D(adjustedPath[1].x, 288.61, 110.0 * sign);
-            adjustedPath[2] = new TrcPose2D(adjustedPath[2].x, 288.61, 110.0 * sign);
+            adjustedPath[1] = new TrcPose2D(288.61, adjustedPath[1].y, 110.0 * sign);
+            adjustedPath[2] = new TrcPose2D(288.61, adjustedPath[2].y, 110.0 * sign);
         }
         return adjustedPath;
-    }
+    }   //getAdjustedSweepPath
 
     /**
      * Constructor: Create an instance of the object.
@@ -113,6 +114,7 @@ public class CmdDcmpAuto implements TrcRobot.RobotCommand
      */
     public CmdDcmpAuto(Robot robot, FrcAuto.AutoChoices autoChoices)
     {
+        super(moduleName);
         this.robot = robot;
         this.autoChoices = autoChoices;
 
@@ -122,24 +124,25 @@ public class CmdDcmpAuto implements TrcRobot.RobotCommand
     }   //CmdDcmpAuto
 
     //
-    // Implements the TrcRobot.RobotCommand interface.
+    // Implements the TrcCommand abstract methods.
     //
 
     /**
-     * This method starts the RobotCommand. It is called to set the state to start from the beginning. Typically,
-     * you will reset the state machine to the initial state and reset any timers used by the command.
+     * This method is called by start to set up the command to run from the beginning.
      */
     @Override
-    public void start()
+    protected void startCommand()
     {
         sm.start(State.START);
-    }   //start
+    }   //startCommand
 
     /**
-     * This method cancels the command if it is active.
+     * This method is called when the command is completed or canceled to stop what it is doing.
+     *
+     * @param completed specifies true if the command completed, false if it was canceled.
      */
     @Override
-    public void cancel()
+    protected void stopCommand(boolean completed)
     {
         timer.cancel();
         if (robot.shooterSubsystem != null)
@@ -151,27 +154,16 @@ public class CmdDcmpAuto implements TrcRobot.RobotCommand
             robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
         }
         sm.stop();
-    }   //cancel
+    }   //stopCommand
 
     /**
-     * This method checks if the current RobotCommand  is running.
-     *
-     * @return true if the command is running, false otherwise.
-     */
-    @Override
-    public boolean isActive()
-    {
-        return sm.isEnabled();
-    }   //isActive
-
-    /**
-     * This method must be called periodically by the caller to drive the command sequence forward.
+     * This method is called periodically on the main robot thread to run the command.
      *
      * @param elapsedTime specifies the elapsed time in seconds since the start of the robot mode.
      * @return true if the command sequence is completed, false otherwise.
      */
     @Override
-    public boolean cmdPeriodic(double elapsedTime)
+    protected boolean runCmdTask(double elapsedTime)
     {
         State state = sm.checkReadyAndGetState();
 
@@ -225,8 +217,8 @@ double[] timestamps = new double[8];
                     {
                         robot.globalTracer.traceInfo(moduleName, "***** Do delay " + autoChoices.startDelay + "s.");
                         timer.set(autoChoices.startDelay, event);
-                        sm.waitForSingleEvent(
-                            event, autoChoices.autoType != Type.CENTER ? State.NEUTRAL_ZONE_PICKUP: State.PICKUP_DEPOT);
+                        sm.waitForEvents(
+                            autoChoices.autoType != Type.CENTER ? State.NEUTRAL_ZONE_PICKUP: State.PICKUP_DEPOT, event);
                     }
                     else
                     {
@@ -237,7 +229,7 @@ double[] timestamps = new double[8];
                 case PICKUP_DEPOT:
                     TrcPose2D depotPickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
                     TrcPose2D depotEndPose = depotPickupPose.clone();
-                    depotEndPose.y -= 35.0;
+                    depotEndPose.x -= 35.0;
                     TrcPose2D[] depotPickupPath = new TrcPose2D[] {depotPickupPose, depotEndPose};
 
                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.5);
@@ -257,16 +249,16 @@ double[] timestamps = new double[8];
                         },
                         robot.adjustPathByAlliance(autoChoices.alliance, depotPickupPath));
                     robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
-                    sm.waitForSingleEvent(event, State.SHOOT_DEPOT);
+                    sm.waitForEvents(State.SHOOT_DEPOT, event);
                     break;
             
                 case SHOOT_DEPOT:
                     if (robot.autoShootTask != null)
                     {
                         robot.autoShootTask.autoShoot(null, event, true, true, false);
-                        sm.waitForSingleEvent(
-                            event, autoChoices.doClimb ? State.GO_TO_CLIMB_POS: State.DONE,
-                            autoChoices.doClimb ? 7.0: 15.0);
+                        sm.waitForEvents(
+                            autoChoices.doClimb ? State.GO_TO_CLIMB_POS: State.DONE, autoChoices.doClimb ? 7.0: 15.0,
+                            event);
                     }
                     else
                     {
@@ -287,8 +279,8 @@ double[] timestamps = new double[8];
                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
                     robot.robotBase.purePursuitDrive.start(
                         null, event, 0.0, true, null,
-                        new TrcPose2D(0.0, -25.0, 0.0));
-                    sm.waitForSingleEvent(event, State.AUTO_CLIMB);
+                        new TrcPose2D(-25.0, 0.0, 0.0));
+                    sm.waitForEvents(State.AUTO_CLIMB, event);
                     break;
                 
                 case AUTO_CLIMB:
@@ -298,7 +290,7 @@ double[] timestamps = new double[8];
                         //     RobotParams.Game.AUTONOMOUS_PERIOD - TrcTimer.getModeElapsedTime() - 3.5;
                         robot.autoClimbTask.autoClimb(
                             null, event, autoChoices.alliance, ClimbSide.DEPOT, 0.0);
-                        sm.waitForSingleEvent(event, State.DONE);
+                        sm.waitForEvents(State.DONE, event);
                     }
                     else
                     {
@@ -323,10 +315,10 @@ double[] timestamps = new double[8];
 
 //                     TrcPose2D[] adjustedFullPath = getAdjustedSweepPath(fullPath, sweepDistance);
 //                     TrcPose2D neutralExtraPoint = adjustedFullPath[4].clone();
-//                     neutralExtraPoint.y -= 13.0;
+//                     neutralExtraPoint.x -= 13.0;
 //                     if (sweepDistance == SweepDistance.SHALLOW_SWEEP)
 //                     {
-//                         adjustedFullPath[3].y = 276.61;
+//                         adjustedFullPath[3].x = 276.61;
 //                     }
 //                     neutralZonePath = new TrcPose2D[] {adjustedFullPath[0], adjustedFullPath[1], adjustedFullPath[2], adjustedFullPath[3], adjustedFullPath[4], neutralExtraPoint};
 
@@ -385,7 +377,7 @@ double[] timestamps = new double[8];
 // timestamps[3] = TrcTimer.getModeElapsedTime();
 //                     // robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
 // timestamps[4] = TrcTimer.getModeElapsedTime();
-//                     sm.waitForSingleEvent(event, State.SHOOT_NEUTRAL_FUEL);
+//                     sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
 // robot.globalTracer.traceErr("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arrays.toString(timestamps));
 
 timestamps[0] = TrcTimer.getModeElapsedTime();
@@ -404,10 +396,10 @@ timestamps[0] = TrcTimer.getModeElapsedTime();
 
                     // TrcPose2D[] adjustedFullPath = getAdjustedSweepPath(fullPath, sweepDistance);
                     TrcPose2D neutralExtraPoint = fullPath[6].clone();
-                    neutralExtraPoint.y -= 13.0;
+                    neutralExtraPoint.x -= 13.0;
                     // if (sweepDistance == SweepDistance.SHALLOW_SWEEP)
                     // {
-                    //     adjustedFullPath[3].y = 276.61;
+                    //     adjustedFullPath[3].x = 276.61;
                     // }
                     neutralZonePath = new TrcPose2D[] {fullPath[0], fullPath[1], fullPath[2], fullPath[3], fullPath[4], fullPath[5], fullPath[6], neutralExtraPoint};
 
@@ -489,7 +481,7 @@ timestamps[2] = TrcTimer.getModeElapsedTime();
 timestamps[3] = TrcTimer.getModeElapsedTime();
                     // robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
 timestamps[4] = TrcTimer.getModeElapsedTime();
-                    sm.waitForSingleEvent(event, State.SHOOT_NEUTRAL_FUEL);
+                    sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
 robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arrays.toString(timestamps));
                     break;
                 
@@ -528,7 +520,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //             }
                 //         },
                 //         robot.adjustPathByAlliance(alliance, neutralZoneReturnPath));
-                //     sm.waitForSingleEvent(event, State.SHOOT_NEUTRAL_FUEL);
+                //     sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
                 //     break;
                 
                 case SHOOT_NEUTRAL_FUEL:
@@ -540,7 +532,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                     if (robot.autoShootTask != null)
                     {
                         robot.autoShootTask.autoShoot(null, event, true, true, false);
-                        sm.waitForSingleEvent(event, State.HUB_PICKUP, 4.5);
+                        sm.waitForEvents(State.HUB_PICKUP, 4.5, event);
                     }
                     else
                     {
@@ -557,7 +549,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                     if (atDepot)
                     {
                         TrcPose2D hubDepotExtraPose = isTrench ? depotTrenchSweep[12].clone(): depotBumpSweep[12].clone();
-                        hubDepotExtraPose.y -= 13.0;
+                        hubDepotExtraPose.x -= 13.0;
                         hubPath = isTrench ?
                             new TrcPose2D[] {depotTrenchSweep[5], depotTrenchSweep[6], depotTrenchSweep[7], depotTrenchSweep[8], depotTrenchSweep[9], depotTrenchSweep[10], depotTrenchSweep[11], depotTrenchSweep[12], hubDepotExtraPose}:
                             new TrcPose2D[] {depotBumpSweep[5], depotBumpSweep[6], depotBumpSweep[7], depotBumpSweep[8], depotBumpSweep[9], depotBumpSweep[10], depotBumpSweep[11], depotBumpSweep[12], hubDepotExtraPose};
@@ -565,7 +557,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                     else
                     {
                         TrcPose2D hubOutpostExtraPose = isTrench ? outpostTrenchSweep[12].clone() : outpostBumpSweep[12].clone();
-                        hubOutpostExtraPose.y -= 13.0;
+                        hubOutpostExtraPose.x -= 13.0;
                         hubPath = isTrench ?
                             new TrcPose2D[] {outpostTrenchSweep[5], outpostTrenchSweep[6], outpostTrenchSweep[7], outpostTrenchSweep[8], outpostTrenchSweep[9], outpostTrenchSweep[10], outpostTrenchSweep[11], outpostTrenchSweep[12], hubOutpostExtraPose}:
                             new TrcPose2D[] {outpostBumpSweep[5], outpostBumpSweep[6], outpostBumpSweep[7], outpostBumpSweep[8], outpostBumpSweep[9], outpostBumpSweep[10], outpostBumpSweep[11], outpostBumpSweep[12], hubOutpostExtraPose};
@@ -603,7 +595,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                             }
                         },
                         robot.adjustPathByAlliance(autoChoices.alliance, hubPath));
-                    sm.waitForSingleEvent(event, State.SHOOT_HUB_FUEL);
+                    sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
                     break;
 
                 // case RETURN_TO_SCORE_HUB:
@@ -630,7 +622,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //             robot.setRelocalizationMode(i == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
                 //         },
                 //         robot.adjustPathByAlliance(alliance, hubReturnPath));
-                //     sm.waitForSingleEvent(event, State.SHOOT_HUB_FUEL);
+                //     sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
                 //     break;
                 
                 case SHOOT_HUB_FUEL:
@@ -642,7 +634,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                     if (robot.autoShootTask != null)
                     {
                         robot.autoShootTask.autoShoot(null, event, true, true, false);
-                        sm.waitForSingleEvent(event, State.DONE, 0.0);
+                        sm.waitForEvents(State.DONE, 0.0, event);
                     }
                     else
                     {
@@ -653,7 +645,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 case DONE:
                 default:
                     // We are done.
-                    cancel();
+                    sm.stop();
                     break;
             }
             robot.globalTracer.tracePostStateInfo(
@@ -662,6 +654,6 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
         }
 
         return !sm.isEnabled();
-    }   //cmdPeriodic
+    }   //runCmdTask
 
 }   //class CmdDcmpAuto

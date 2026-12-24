@@ -36,14 +36,14 @@ public final class DriverProfiles
 
     public static final DriverProfile WYNSTON =
         DriverProfile.builder("Wynston")
-            .setDefaultDriveOrientation(DriveOrientation.FIELD)
+            .setDefaultDriveOrientation(DriveOrientation.Field)
             .setIntakeControlMode(IntakeControlMode.HOLD)
             .setJoystickResponseCurve(JoystickResponseCurve.S_CURVE)
             .build();
 
     public static final DriverProfile ANDREW =
         DriverProfile.builder("Andrew")
-            .setDefaultDriveOrientation(DriveOrientation.ROBOT)
+            .setDefaultDriveOrientation(DriveOrientation.Robot)
             .setIntakeControlMode(IntakeControlMode.TOGGLE)
             .setJoystickResponseCurve(JoystickResponseCurve.LINEAR)
             .build();

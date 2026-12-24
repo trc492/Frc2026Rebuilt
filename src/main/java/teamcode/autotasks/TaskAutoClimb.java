@@ -79,6 +79,7 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
     private final TrcTimer timer;
     private final TrcEvent event;
     private final TrcEvent climberEvent;
+    private TaskParams taskParams = null;
 
     /**
      * Constructor: Create an instance of the object.
@@ -103,11 +104,11 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
      */
     public void autoClimb(String owner, TrcEvent completionEvent, Alliance alliance, ClimbSide climbSide, double climbDelay)
     {
-        TaskParams autoClimbParams = new TaskParams(climbSide, alliance, climbDelay > 0.0? climbDelay: 0.0);
+        taskParams = new TaskParams(climbSide, alliance, climbDelay > 0.0? climbDelay: 0.0);
         tracer.traceInfo(
             moduleName,
-            "autoClimb(owner=" + owner + ", event=" + completionEvent + ", taskParams=" + autoClimbParams + ")");
-        startAutoTask(owner, State.START, autoClimbParams, completionEvent);
+            "autoClimb(owner=" + owner + ", event=" + completionEvent + ", taskParams=" + taskParams + ")");
+        startAutoTask(owner, State.START, completionEvent);
     }   //autoClimb
 
     //
@@ -176,7 +177,6 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
      * This methods is called periodically to run the auto-assist task.
      *
      * @param owner specifies the owner that acquired the subsystem ownerships.
-     * @param params specifies the task parameters.
      * @param state specifies the current state of the task.
      * @param taskType specifies the type of task being run.
      * @param runMode specifies the competition mode (e.g. Autonomous, TeleOp, Test).
@@ -185,11 +185,8 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
      */
     @Override
     protected void runTaskState(
-        String owner, Object params, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode,
-        boolean slowPeriodicLoop)
+        String owner, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
     {
-        TaskParams taskParams = (TaskParams) params;
-
         switch (state)
         {
             case START:
@@ -200,7 +197,6 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
                 }
 
                 climberEvent.clear();
-                sm.addEvent(climberEvent);
                 robot.climber.setPosition(
                     owner, 0.0, Climber.Params.CLIMBER_EXTEND_POS, true, Climber.Params.CLIMBER_POWER_LIMIT,
                     climberEvent, 0.0);
@@ -209,31 +205,31 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
                     RobotParams.Game.BLUE_DEPOT_CLIMB_POSE: RobotParams.Game.BLUE_OUTPOST_CLIMB_POSE;
                 TrcPose2D intermediatePose = climbSidePose.clone();
 
-                intermediatePose.x += taskParams.climbSide == ClimbSide.DEPOT? -12.0: 12.0;
+                // Approach from 12 inches to the side (depot side: left in the blue field frame).
+                intermediatePose.y += taskParams.climbSide == ClimbSide.DEPOT? 12.0: -12.0;
                 event.clear();
-                sm.addEvent(event);
                 robot.robotBase.purePursuitDrive.getTurnPidCtrl().setNoOscillation(true);
                 robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.35);
                 robot.robotBase.purePursuitDrive.start(
                     owner, event, 0.0, false, null,
                     robot.adjustPathByAlliance(taskParams.alliance, intermediatePose, climbSidePose));
 
-                sm.waitForEvents(State.ALIGN_CLIMBER, true);
+                sm.waitForEvents(State.ALIGN_CLIMBER, true, climberEvent, event);
                 break;
 
             case ALIGN_CLIMBER:
                 robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.15);
                 robot.robotBase.purePursuitDrive.start(
                     owner, event, 0.0, true, null,
-                    new TrcPose2D(0.0, -21.0, 0.0)); // TODO: Tune this
-                sm.waitForSingleEvent(event, State.CLIMB, 1.5);
+                    new TrcPose2D(-21.0, 0.0, 0.0)); // TODO: Tune this
+                sm.waitForEvents(State.CLIMB, 1.5, event);
                 break;
             
             // case CLIMB_DELAY:
             //     if (taskParams.climbDelay > 0.0)
             //     {
             //         timer.set(taskParams.climbDelay, event);
-            //         sm.waitForSingleEvent(event, State.CLIMB);
+            //         sm.waitForEvents(State.CLIMB, event);
             //     }
             //     else
             //     {
@@ -245,7 +241,7 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
                 robot.climber.setPosition(
                     owner, 0.0, Climber.Params.CLIMBER_RETRACT_POS, true, Climber.Params.CLIMBER_POWER_LIMIT,
                     climberEvent, 0.0);
-                sm.waitForSingleEvent(climberEvent, State.DONE);
+                sm.waitForEvents(State.DONE, climberEvent);
                 break;
 
             case DONE:

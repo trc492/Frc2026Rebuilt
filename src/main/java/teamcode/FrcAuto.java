@@ -26,7 +26,7 @@ import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcMatchInfo;
-import frclib.driverio.FrcUserChoices;
+import frclib.driverio.FrcDashboard;
 import teamcode.autocommands.CmdRebuiltAuto;
 import teamcode.autocommands.CmdDcmpAuto;
 import teamcode.autocommands.CmdDisruptAuto;
@@ -36,6 +36,7 @@ import trclib.command.CmdPidDrive;
 import trclib.command.CmdPurePursuitDrive;
 import trclib.command.CmdTimedDrive;
 import trclib.pathdrive.TrcPose2D;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcRobot.RunMode;
 
@@ -116,13 +117,13 @@ public class FrcAuto implements TrcRobot.RobotMode
      * 1. Add a DBKEY string constant.
      * 2. If the choice is a choice menu, create a FrcChoiceMenu variable for it, create the enum type if necessary,
      *    add code to create the FrcChoiceMenu object and add choices to it.
-     * 3. Call userChoices to add the new choice object and provide default value if necessary.
+     * 3. Publish the new choice to the Dashboard (refreshKey) with its default value if necessary.
      * 4. Add a getter method for the new choice.
      * 5. Add an entry of the new choice to the toString method.
      */
     public static class AutoChoices
     {
-        private final FrcUserChoices userChoices = new FrcUserChoices();
+        private final FrcDashboard dashboard = FrcDashboard.getInstance();
         // Choice menus
         private final FrcChoiceMenu<DriverStation.Alliance> allianceMenu;
         private final FrcChoiceMenu<AutoStrategy> autoStrategyMenu;
@@ -216,27 +217,20 @@ public class FrcAuto implements TrcRobot.RobotMode
             //
             // Initialize dashboard with default choice values.
             //
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_ALLIANCE, allianceMenu);
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_STRATEGY, autoStrategyMenu);
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_START_POS, autoStartPosMenu);
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
 
-            userChoices.addBoolean(Dashboard.DBKEY_AUTO_DEPOT_PICKUP, false);
-            userChoices.addBoolean(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP, false);
-            userChoices.addBoolean(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP, true);
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_MOVE_TO, moveToChoiceMenu);
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_PASS_BACK, passBackChoiceMenu);
-            userChoices.addBoolean(Dashboard.DBKEY_AUTO_CLIMB, false);
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_TYPE, typeChoiceMenu);
-            userChoices.addChoiceMenu(Dashboard.DBKEY_AUTO_SWEEP_DISTANCE, sweepDistanceChoiceMenu);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_DEPOT_PICKUP, false);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP, false);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP, true);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_CLIMB, false);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
 
-            userChoices.addString(Dashboard.DBKEY_AUTO_PATHFILE, "DrivePath.csv");
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE, 0.0);      // in feet
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE, 0.0);      // in feet
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_TURN_ANGLE, 0.0);            // in degrees
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_DRIVE_TIME, 0.0);            // in seconds
-            userChoices.addNumber(Dashboard.DBKEY_AUTO_DRIVE_POWER, 0.0);
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_PATHFILE, "DrivePath.csv");
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE, 0.0);      // in feet
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE, 0.0);      // in feet
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_TURN_ANGLE, 0.0);            // in degrees
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_DRIVE_TIME, 0.0);            // in seconds
+            dashboard.refreshKey(Dashboard.DBKEY_AUTO_DRIVE_POWER, 0.0);
         }   //AutoChoices
 
         //
@@ -262,22 +256,22 @@ public class FrcAuto implements TrcRobot.RobotMode
 
         // public double getStartDelay()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_START_DELAY);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
         // }   //getStartDelay
 
         // public boolean depotPickup()
         // {
-        //     return userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_DEPOT_PICKUP);
+        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_DEPOT_PICKUP, false);
         // }   //depotPickup
 
         // public boolean outpostPickup()
         // {
-        //     return userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP);
+        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP, false);
         // }   //outpostPickup
 
         // public boolean neutralZonePickup()
         // {
-        //     return userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP);
+        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP, true);
         // }   //neutralZonePickup
 
         // public MoveTo getMoveTo()
@@ -292,7 +286,7 @@ public class FrcAuto implements TrcRobot.RobotMode
 
         // public boolean getClimb()
         // {
-        //     return userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_CLIMB);
+        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_CLIMB, false);
         // }   //getClimb
 
         // public TaskAutoClimb.ClimbSide getClimbSide()
@@ -302,7 +296,7 @@ public class FrcAuto implements TrcRobot.RobotMode
 
         // public double getNeutralZoneCycles()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
         // }   //getNeutralZoneCycles
 
         // public Type getType()
@@ -317,32 +311,32 @@ public class FrcAuto implements TrcRobot.RobotMode
 
         // public String getPathFile()
         // {
-        //     return userChoices.getUserString(Dashboard.DBKEY_AUTO_PATHFILE);
+        //     return dashboard.getString(Dashboard.DBKEY_AUTO_PATHFILE, "DrivePath.csv");
         // }   //getPathFile
 
         // public double getXDriveDistance()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE, 0.0);
         // }   //getXDriveDistance
 
         // public double getYDriveDistance()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE, 0.0);
         // }   //getYDriveDistance
 
         // public double getTurnAngle()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_TURN_ANGLE);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_TURN_ANGLE, 0.0);
         // }   //getTurnAngle
 
         // public double getDriveTime()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_DRIVE_TIME);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_DRIVE_TIME, 0.0);
         // }   //getDriveTime
 
         // public double getDrivePower()
         // {
-        //     return userChoices.getUserNumber(Dashboard.DBKEY_AUTO_DRIVE_POWER);
+        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_DRIVE_POWER, 0.0);
         // }   //getDrivePower
 
         public void fetchChoices()
@@ -352,24 +346,24 @@ public class FrcAuto implements TrcRobot.RobotMode
             alliance = matchInfo.eventName != null? matchInfo.alliance: allianceMenu.getCurrentChoiceObject();
             strategy = autoStrategyMenu.getCurrentChoiceObject();
             startPos = autoStartPosMenu.getCurrentChoiceObject();
-            startDelay = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_START_DELAY);
-            depotPickup = userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_DEPOT_PICKUP);
-            outpostPickup = userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP);
-            neutralZonePickup = userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP);
+            startDelay = dashboard.getNumber(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
+            depotPickup = dashboard.getBoolean(Dashboard.DBKEY_AUTO_DEPOT_PICKUP, false);
+            outpostPickup = dashboard.getBoolean(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP, false);
+            neutralZonePickup = dashboard.getBoolean(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP, true);
             moveTo = moveToChoiceMenu.getCurrentChoiceObject();
             passback = passBackChoiceMenu.getCurrentChoiceObject();
-            doClimb = userChoices.getUserBoolean(Dashboard.DBKEY_AUTO_CLIMB);
+            doClimb = dashboard.getBoolean(Dashboard.DBKEY_AUTO_CLIMB, false);
             climbSide = climbSideChoiceMenu.getCurrentChoiceObject();
-            neutralZoneCycles = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES);
+            neutralZoneCycles = dashboard.getNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
             autoType = typeChoiceMenu.getCurrentChoiceObject();
             sweepDistance = sweepDistanceChoiceMenu.getCurrentChoiceObject();
 
-            pathFile = userChoices.getUserString(Dashboard.DBKEY_AUTO_PATHFILE);
-            xDriveDistance = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE);
-            yDriveDistance = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE);
-            turnAngle = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_TURN_ANGLE);
-            driveTime = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_DRIVE_TIME);
-            drivePower = userChoices.getUserNumber(Dashboard.DBKEY_AUTO_DRIVE_POWER);
+            pathFile = dashboard.getString(Dashboard.DBKEY_AUTO_PATHFILE, "DrivePath.csv");
+            xDriveDistance = dashboard.getNumber(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE, 0.0);
+            yDriveDistance = dashboard.getNumber(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE, 0.0);
+            turnAngle = dashboard.getNumber(Dashboard.DBKEY_AUTO_TURN_ANGLE, 0.0);
+            driveTime = dashboard.getNumber(Dashboard.DBKEY_AUTO_DRIVE_TIME, 0.0);
+            drivePower = dashboard.getNumber(Dashboard.DBKEY_AUTO_DRIVE_POWER, 0.0);
         }   //fetchChoices
 
         @Override
@@ -407,10 +401,10 @@ public class FrcAuto implements TrcRobot.RobotMode
 
     public static final AutoChoices autoChoices = new AutoChoices();
     private final Robot robot;
-    private final TrcRobot.RobotCommand rebuiltAuto;
-    private final TrcRobot.RobotCommand dcmpAuto;
-    private final TrcRobot.RobotCommand disruptAuto;
-    private TrcRobot.RobotCommand autoCommand;
+    private final TrcCommand rebuiltAuto;
+    private final TrcCommand dcmpAuto;
+    private final TrcCommand disruptAuto;
+    private TrcCommand autoCommand;
 
     /**
      * Constructor: Create an instance of the object.
@@ -488,14 +482,14 @@ public class FrcAuto implements TrcRobot.RobotMode
                 if (robot.robotBase != null)
                 {
                     autoCommand = new CmdPurePursuitDrive(
-                        robot.robotBase.driveBase, robot.robotInfo.baseParams.xDrivePidCoeffs,
-                        robot.robotInfo.baseParams.yDrivePidCoeffs, robot.robotInfo.baseParams.turnPidCoeffs,
-                        robot.robotInfo.baseParams.velPidCoeffs);
-                    ((CmdPurePursuitDrive) autoCommand).startPath(
+                        moduleName + ".autoCommand", robot.robotBase.driveBase,
+                        robot.robotInfo.baseParams.xDrivePidCoeffs, robot.robotInfo.baseParams.yDrivePidCoeffs,
+                        robot.robotInfo.baseParams.turnPidCoeffs, robot.robotInfo.baseParams.pathVelPidCoeffs);
+                    ((CmdPurePursuitDrive) autoCommand).setPath(
                         0.0, false,
                         robot.robotInfo.baseParams.profiledMaxDriveVelocity,
                         robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
-                        robot.robotInfo.baseParams.profiledMaxDriveDeceleration,
+                        robot.robotInfo.baseParams.profiledMaxDriveDeceleration, null, null,
                         RobotParams.Robot.teamFolderPath + "/" + autoChoices.pathFile, false);
                 }
                 break;
@@ -503,9 +497,11 @@ public class FrcAuto implements TrcRobot.RobotMode
             case PID_DRIVE:
                 if (robot.robotBase != null)
                 {
-                    autoCommand = new CmdPidDrive(robot.robotBase.driveBase, robot.robotBase.pidDrive);
-                    ((CmdPidDrive) autoCommand).startPath(
-                        autoChoices.startDelay, autoChoices.drivePower, null,
+                    autoCommand = new CmdPidDrive(
+                        moduleName + ".autoCommand", robot.robotBase.driveBase, robot.robotBase.pidDrive);
+                    // X is forward, Y is left (the Dashboard X/Y drive distances follow the robot frame).
+                    ((CmdPidDrive) autoCommand).setPath(
+                        autoChoices.startDelay, autoChoices.drivePower, null, null,
                         new TrcPose2D(autoChoices.xDriveDistance*12.0,
                                       autoChoices.yDriveDistance*12.0,
                                       autoChoices.turnAngle));
@@ -515,9 +511,10 @@ public class FrcAuto implements TrcRobot.RobotMode
             case TIMED_DRIVE:
                 if (robot.robotBase != null)
                 {
+                    // Drive forward (X) for the drive time.
                     autoCommand = new CmdTimedDrive(
-                        robot.robotBase.driveBase, autoChoices.startDelay, autoChoices.driveTime, 0.0,
-                        autoChoices.drivePower, 0.0);
+                        moduleName + ".autoCommand", robot.robotBase.driveBase, autoChoices.startDelay,
+                        autoChoices.driveTime, autoChoices.drivePower, 0.0, 0.0);
                 }
                 break;
 
@@ -525,8 +522,8 @@ public class FrcAuto implements TrcRobot.RobotMode
             case DO_NOTHING:
             default:
                 autoCommand = null;
-                robot.globalTracer.logInfo(moduleName, "MatchInfo", FrcMatchInfo.getMatchInfo().toString());
-                robot.globalTracer.logInfo(moduleName, "AutoChoices", autoChoices.toString());
+                robot.globalTracer.traceInfo(moduleName, "MatchInfo: " + FrcMatchInfo.getMatchInfo());
+                robot.globalTracer.traceInfo(moduleName, "AutoChoices: " + autoChoices);
                 break;
         }
 
@@ -567,13 +564,7 @@ public class FrcAuto implements TrcRobot.RobotMode
     @Override
     public void periodic(double elapsedTime, boolean slowPeriodicLoop)
     {
-        if (autoCommand != null)
-        {
-            //
-            // Run the autonomous command.
-            //
-            autoCommand.cmdPeriodic(elapsedTime);
-        }
+        // The autonomous command runs itself (TrcCommand) once started.
     }   //periodic
 
 }   //class FrcAuto

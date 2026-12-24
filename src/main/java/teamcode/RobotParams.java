@@ -48,6 +48,8 @@ public class RobotParams
         public static final boolean inCompetition               = false;
         public static final boolean hybridMode                  = false;
         public static final boolean useTraceLog                 = true;
+        // Data log: the subsystem data of each mode in a wpilog file next to the trace log, for AdvantageScope.
+        public static final boolean useDataLog                  = true;
         public static final boolean useCommStatusMonitor        = false;
         // Sensors and Indicators
         public static final boolean usePdp                      = false;
@@ -231,18 +233,18 @@ public class RobotParams
         //
         // Robot starting positions.
         //
-        public static final double STARTPOS_BLUE_SIDE_Y         = 156.61 + Robot.ROBOT_LENGTH / 2.0;    //167.7345
-        public static final double STARTPOS_BLUE_CENTER_Y       = 156.61 - Robot.ROBOT_LENGTH / 2.0;    //145.4855
-        public static final double STARTPOS_OUTPOST_X           = -17.22;
-        public static final double STARTPOS_CENTER_X            = -fieldWidth / 2.0;                    //-158.845
-        public static final double STARTPOS_DEPOT_X             = -fieldWidth - STARTPOS_OUTPOST_X;     //-300.47
+        public static final double STARTPOS_BLUE_SIDE_X         = 156.61 + Robot.ROBOT_LENGTH / 2.0;    //167.7345
+        public static final double STARTPOS_BLUE_CENTER_X       = 156.61 - Robot.ROBOT_LENGTH / 2.0;    //145.4855
+        public static final double STARTPOS_OUTPOST_Y           = 17.22;
+        public static final double STARTPOS_CENTER_Y            = fieldWidth / 2.0;                     //158.845
+        public static final double STARTPOS_DEPOT_Y             = fieldWidth - STARTPOS_OUTPOST_Y;      //300.47
 
-        public static final TrcPose2D STARTPOS_BLUE_OUTPOST     =           // (-17.22,167.7345,-90.0)
-            new TrcPose2D(STARTPOS_OUTPOST_X, STARTPOS_BLUE_SIDE_Y, -90.0);
-        public static final TrcPose2D STARTPOS_BLUE_CENTER      =           // (-158.845,145.4855,180.0)
-            new TrcPose2D(STARTPOS_CENTER_X, STARTPOS_BLUE_CENTER_Y, 180.0);
-        public static final TrcPose2D STARTPOS_BLUE_DEPOT       =           // (-300.47,167.7345,90.0)
-            new TrcPose2D(STARTPOS_DEPOT_X, STARTPOS_BLUE_SIDE_Y, 90.0);
+        public static final TrcPose2D STARTPOS_BLUE_OUTPOST     =           // (167.7345,17.22,90.0)
+            new TrcPose2D(STARTPOS_BLUE_SIDE_X, STARTPOS_OUTPOST_Y, 90.0);
+        public static final TrcPose2D STARTPOS_BLUE_CENTER      =           // (145.4855,158.845,-180.0)
+            new TrcPose2D(STARTPOS_BLUE_CENTER_X, STARTPOS_CENTER_Y, -180.0);
+        public static final TrcPose2D STARTPOS_BLUE_DEPOT       =           // (167.7345,300.47,-90.0)
+            new TrcPose2D(STARTPOS_BLUE_SIDE_X, STARTPOS_DEPOT_Y, -90.0);
         public static final TrcPose2D[] blueStartPoses          =
         {
             STARTPOS_BLUE_OUTPOST, STARTPOS_BLUE_CENTER, STARTPOS_BLUE_DEPOT
@@ -250,242 +252,244 @@ public class RobotParams
         //
         // Robot field positions.
         //
-        public static final TrcPose2D BLUE_HUB_POSE             =           // (-158.845,182.11,0.0)
-            new TrcPose2D(-fieldWidth/2.0, 182.11, 0.0);
-        public static final TrcPose2D BLUE_HUB_BACK_CENTER_POSE =           // (-158.845, 215.87, 0.0)
-            new TrcPose2D(-fieldWidth/2.0, 182.11 + 33.76, 0.0);
-        public static final TrcPose2D BLUE_PASSBACK_AUDIENCE_SIDE =         // (-238.2675,78.305,0.0)
-            new TrcPose2D(-fieldWidth*3.0/4.0, 78.305, 0.0);
-        public static final TrcPose2D BLUE_PASSBACK_SCORETABLE_SIDE =       // (-79.4225,78.305.0,0.0)
-            new TrcPose2D(-fieldWidth/4.0, 78.305, 0.0);
-        public static final TrcPose2D RED_PASSBACK_AUDIENCE_SIDE =          // (-238.2675,572.915,0.0)
-            new TrcPose2D(-fieldWidth*3.0/4.0, fieldLength - 78.305, 0.0);
-        public static final TrcPose2D RED_PASSBACK_SCORETABLE_SIDE =        // (-79.4225,572.915,0.0)
-            new TrcPose2D(-fieldWidth/4.0, fieldLength - 78.305, 0.0);
+        public static final TrcPose2D BLUE_HUB_POSE             =           // (182.11,158.845,0.0)
+            new TrcPose2D(182.11, fieldWidth/2.0, 0.0);
+        public static final TrcPose2D BLUE_HUB_BACK_CENTER_POSE =           // (215.87,158.845,0.0)
+            new TrcPose2D(182.11 + 33.76, fieldWidth/2.0, 0.0);
+        public static final TrcPose2D BLUE_PASSBACK_AUDIENCE_SIDE =         // (78.305,238.2675,0.0)
+            new TrcPose2D(78.305, fieldWidth*3.0/4.0, 0.0);
+        public static final TrcPose2D BLUE_PASSBACK_SCORETABLE_SIDE =       // (78.305,79.4225,0.0)
+            new TrcPose2D(78.305, fieldWidth/4.0, 0.0);
+        public static final TrcPose2D RED_PASSBACK_AUDIENCE_SIDE =          // (572.915,238.2675,0.0)
+            new TrcPose2D(fieldLength - 78.305, fieldWidth*3.0/4.0, 0.0);
+        public static final TrcPose2D RED_PASSBACK_SCORETABLE_SIDE =        // (572.915,79.4225,0.0)
+            new TrcPose2D(fieldLength - 78.305, fieldWidth/4.0, 0.0);
         public static final double HUB_WIDTH                    = 60.0;     // inches
         public static final double deadZoneAngleRad             =           // 19.761664387128421576707179475099 deg
-            Math.atan2(fieldWidth/2.0 - Math.abs(BLUE_PASSBACK_SCORETABLE_SIDE.x) - HUB_WIDTH/2.0,  //49.4225
-                       BLUE_HUB_BACK_CENTER_POSE.y - BLUE_PASSBACK_SCORETABLE_SIDE.y);              //137.565
+            Math.atan2(fieldWidth/2.0 - Math.abs(BLUE_PASSBACK_SCORETABLE_SIDE.y) - HUB_WIDTH/2.0,  //49.4225
+                       BLUE_HUB_BACK_CENTER_POSE.x - BLUE_PASSBACK_SCORETABLE_SIDE.x);              //137.565
         public static final double deadZoneLength               = HUB_WIDTH/2.0/Math.tan(deadZoneAngleRad); //83.503465020992462947038292275785
-        public static final TrcPose2D BLUE_HUB_DEAD_ZONE_CENTER_POSE =      // (-158.845, 299.373465, 0.0)
-            new TrcPose2D(-fieldWidth/2.0, BLUE_HUB_BACK_CENTER_POSE.y + deadZoneLength, 0.0);
-        public static final TrcPose2D BLUE_OUTPOST_PICKUP_POSE  =           // (-26.22,33.249,-180.0)
-            new TrcPose2D(-26.22, Robot.ROBOT_LENGTH/2.0 - 3.0, -180.0);
-        public static final TrcPose2D BLUE_DEPOT_PICKUP_POSE    =           // (-277.69,11.1245,90.0)
-            new TrcPose2D(-fieldWidth + 84.0, 60.0, 180.0);
-        public static final TrcPose2D BLUE_OUTPOST_NEUTRAL_PICKUP_POSE =    // (-55.89,301.61,-90.0)
-            new TrcPose2D(-55.89, fieldLength / 2.0 - 24.0, -90.0);
-        public static final TrcPose2D BLUE_DEPOT_NEUTRAL_PICKUP_POSE =      // (-261.8,301.61,90.0)
-            new TrcPose2D(-fieldWidth + 55.89, fieldLength / 2.0 - 24.0, 90.0);
+        public static final TrcPose2D BLUE_HUB_DEAD_ZONE_CENTER_POSE =      // (299.373465,158.845,0.0)
+            new TrcPose2D(BLUE_HUB_BACK_CENTER_POSE.x + deadZoneLength, fieldWidth/2.0, 0.0);
+        public static final TrcPose2D BLUE_OUTPOST_PICKUP_POSE  =           // (33.249,26.22,180.0)
+            new TrcPose2D(Robot.ROBOT_LENGTH/2.0 - 3.0, 26.22, 180.0);
+        public static final TrcPose2D BLUE_DEPOT_PICKUP_POSE    =           // (11.1245,277.69,-90.0)
+            new TrcPose2D(60.0, fieldWidth - 84.0, -180.0);
+        public static final TrcPose2D BLUE_OUTPOST_NEUTRAL_PICKUP_POSE =    // (301.61,55.89,90.0)
+            new TrcPose2D(fieldLength / 2.0 - 24.0, 55.89, 90.0);
+        public static final TrcPose2D BLUE_DEPOT_NEUTRAL_PICKUP_POSE =      // (301.61,261.8,-90.0)
+            new TrcPose2D(fieldLength / 2.0 - 24.0, fieldWidth - 55.89, -90.0);
 
         public static final TrcPose2D BLUE_CLIMB_LOOKOUT_POSE   =
-            new TrcPose2D(170.22, 65.0, -180.0); // TODO: Fine tune x and y
+            new TrcPose2D(65.0, -170.22, 180.0); // TODO: Fine tune x and y
         public static final TrcPose2D BLUE_DEPOT_CLIMB_POSE     =
-            new TrcPose2D(-190.95, 42.29, -90.0); // TODO: Determine x and y
+            new TrcPose2D(42.29, 190.95, 90.0); // TODO: Determine x and y
         public static final TrcPose2D BLUE_OUTPOST_CLIMB_POSE   =
-            new TrcPose2D(-105.95, 43.29, 90.0); // TODO: Determine x and y
+            new TrcPose2D(43.29, 105.95, -90.0); // TODO: Determine x and y
 
         // Alliance zone ends at the far edge of the 2-inch robot starting line (156.61 + 2.0 inches).
         // A robot may shoot while its bumpers overlap the alliance zone. The robot is 34 inches square, so
         // its bumpers still overlap the line with its center up to half a robot length beyond it.
-        public static final double allianceZoneBoundaryY       = 156.61 + 2.0;
-        public static final double allianceShootingLimitY      = allianceZoneBoundaryY + Robot.ROBOT_LENGTH/2.0;
+        public static final double allianceZoneBoundaryX       = 156.61 + 2.0;
+        public static final double allianceShootingLimitX      = allianceZoneBoundaryX + Robot.ROBOT_LENGTH/2.0;
         public static final double[] fieldLengthTriggerPoints   = new double[]
         {
             // 175.61, 215.87, 299.373465, 325.61
-            allianceShootingLimitY, BLUE_HUB_BACK_CENTER_POSE.y, BLUE_HUB_DEAD_ZONE_CENTER_POSE.y, halfFieldLength,
+            allianceShootingLimitX, BLUE_HUB_BACK_CENTER_POSE.x, BLUE_HUB_DEAD_ZONE_CENTER_POSE.x, halfFieldLength,
             // 351.846535, 435.35
-            fieldLength - BLUE_HUB_DEAD_ZONE_CENTER_POSE.y, fieldLength - BLUE_HUB_BACK_CENTER_POSE.y,
+            fieldLength - BLUE_HUB_DEAD_ZONE_CENTER_POSE.x, fieldLength - BLUE_HUB_BACK_CENTER_POSE.x,
             // 475.61
-            fieldLength - allianceShootingLimitY
+            fieldLength - allianceShootingLimitX
         };
+        // Field width zones along Y (left positive): zone 0 is the scoring table side (Y below the hub), zone 3 the
+        // far side.
         public static final double[] fieldWidthTriggerPoints    = new double[]
         {
-            // -188.846, -158.845, -128.845
-            -halfFieldWidth - HUB_WIDTH/2.0, -halfFieldWidth, -halfFieldWidth + HUB_WIDTH/2.0
+            // 128.845, 158.845, 188.845
+            halfFieldWidth - HUB_WIDTH/2.0, halfFieldWidth, halfFieldWidth + HUB_WIDTH/2.0
         };
 
         // public static final TrcPose2D[] blueDoubleSweepMainDepotPath = new TrcPose2D[] {
-        //     new TrcPose2D(-295.80, 281.61, 90.00),
-        //     new TrcPose2D(-261.80, 301.61, 90.00),
-        //     new TrcPose2D(-166.80, 301.61, 90.00),
-        //     new TrcPose2D(-285.80, 301.61, 0.00),
-        //     new TrcPose2D(-292.80, 143.73, 0.00),
-        //     new TrcPose2D(-292.80, 257.41, 0.00),
-        //     new TrcPose2D(-187.68, 268.61, 90.00),
-        //     new TrcPose2D(-139.89, 246.89, 180.00),
-        //     new TrcPose2D(-190.62, 230.60, -90.00),
-        //     new TrcPose2D(-210.61, 227.88, -45.00),
-        //     new TrcPose2D(-210.61, 60.82, -45.00)
+        //     new TrcPose2D(281.61, 295.80, -90.00),
+        //     new TrcPose2D(301.61, 261.80, -90.00),
+        //     new TrcPose2D(301.61, 166.80, -90.00),
+        //     new TrcPose2D(301.61, 285.80, 0.00),
+        //     new TrcPose2D(143.73, 292.80, 0.00),
+        //     new TrcPose2D(257.41, 292.80, 0.00),
+        //     new TrcPose2D(268.61, 187.68, -90.00),
+        //     new TrcPose2D(246.89, 139.89, -180.00),
+        //     new TrcPose2D(230.60, 190.62, 90.00),
+        //     new TrcPose2D(227.88, 210.61, 45.00),
+        //     new TrcPose2D(60.82, 210.61, 45.00)
         // };
 
         // public static final TrcPose2D[] blueDoubleSweepMainOutpostPath = new TrcPose2D[] {
-        //     new TrcPose2D(-21.89, 281.61, -90.00),
-        //     new TrcPose2D(-55.89, 301.61, -90.00),
-        //     new TrcPose2D(-150.89, 301.61, -90.00),
-        //     new TrcPose2D(-31.89, 301.61, 0.00),
-        //     new TrcPose2D(-24.89, 143.73, 0.00),
-        //     new TrcPose2D(-24.89, 257.41, 0.00),
-        //     new TrcPose2D(-130.01, 268.61, -90.00),
-        //     new TrcPose2D(-177.80, 246.89, -180.00),
-        //     new TrcPose2D(-137.07, 230.60, 90.00),
-        //     new TrcPose2D(-107.08, 227.88, 135.00),
-        //     new TrcPose2D(-107.08, 119.82, 135.00)
+        //     new TrcPose2D(281.61, 21.89, 90.00),
+        //     new TrcPose2D(301.61, 55.89, 90.00),
+        //     new TrcPose2D(301.61, 150.89, 90.00),
+        //     new TrcPose2D(301.61, 31.89, 0.00),
+        //     new TrcPose2D(143.73, 24.89, 0.00),
+        //     new TrcPose2D(257.41, 24.89, 0.00),
+        //     new TrcPose2D(268.61, 130.01, 90.00),
+        //     new TrcPose2D(246.89, 177.80, 180.00),
+        //     new TrcPose2D(230.60, 137.07, -90.00),
+        //     new TrcPose2D(227.88, 107.08, -135.00),
+        //     new TrcPose2D(119.82, 107.08, -135.00)
         // };
 
         // public static final TrcPose2D[] blueDoubleSweepDepotTrenchPath = new TrcPose2D[] {
-        //     new TrcPose2D(-295.80, 281.61, 90.00),
-        //     new TrcPose2D(-261.80, 301.61, 90.00),
-        //     new TrcPose2D(-166.80, 301.61, 90.00),
-        //     new TrcPose2D(-285.80, 301.61, 0.00),
-        //     new TrcPose2D(-292.80, 147.73, 0.00),
-        //     new TrcPose2D(-292.80, 257.41, 0.00),
-        //     new TrcPose2D(-187.68, 268.61, 90.00),
-        //     new TrcPose2D(-139.89, 246.89, 180.00),
-        //     new TrcPose2D(-186.60, 232.34, -90.00),
-        //     new TrcPose2D(-235.47, 227.34, -90.00),
-        //     new TrcPose2D(-275.60, 270.81, -90.00),
-        //     new TrcPose2D(-290.20, 250.01, 0.00),
-        //     new TrcPose2D(-293.52, 147.73, 0.00)
+        //     new TrcPose2D(281.61, 295.80, -90.00),
+        //     new TrcPose2D(301.61, 261.80, -90.00),
+        //     new TrcPose2D(301.61, 166.80, -90.00),
+        //     new TrcPose2D(301.61, 285.80, 0.00),
+        //     new TrcPose2D(147.73, 292.80, 0.00),
+        //     new TrcPose2D(257.41, 292.80, 0.00),
+        //     new TrcPose2D(268.61, 187.68, -90.00),
+        //     new TrcPose2D(246.89, 139.89, -180.00),
+        //     new TrcPose2D(232.34, 186.60, 90.00),
+        //     new TrcPose2D(227.34, 235.47, 90.00),
+        //     new TrcPose2D(270.81, 275.60, 90.00),
+        //     new TrcPose2D(250.01, 290.20, 0.00),
+        //     new TrcPose2D(147.73, 293.52, 0.00)
         // };
 
         // public static final TrcPose2D[] blueDoubleSweepOutpostTrenchPath = new TrcPose2D[] {
-        //     new TrcPose2D(-21.89, 281.61, -90.00),
-        //     new TrcPose2D(-55.89, 301.61, -90.00),
-        //     new TrcPose2D(-150.89, 301.61, -90.00),
-        //     new TrcPose2D(-31.89, 301.61, 0.00),
-        //     new TrcPose2D(-24.89, 143.73, 0.00),
-        //     new TrcPose2D(-24.89, 257.41, 0.00),
-        //     new TrcPose2D(-130.01, 268.61, -90.00),
-        //     new TrcPose2D(-177.80, 246.89, -180.00),
-        //     new TrcPose2D(-131.09, 232.34, 90.00),
-        //     new TrcPose2D(-82.22, 227.34, 90.00),
-        //     new TrcPose2D(-42.09, 275.81, 90.00),
-        //     new TrcPose2D(-27.49, 250.01, 0.00),
-        //     new TrcPose2D(-24.17, 123.46, 0.00)
+        //     new TrcPose2D(281.61, 21.89, 90.00),
+        //     new TrcPose2D(301.61, 55.89, 90.00),
+        //     new TrcPose2D(301.61, 150.89, 90.00),
+        //     new TrcPose2D(301.61, 31.89, 0.00),
+        //     new TrcPose2D(143.73, 24.89, 0.00),
+        //     new TrcPose2D(257.41, 24.89, 0.00),
+        //     new TrcPose2D(268.61, 130.01, 90.00),
+        //     new TrcPose2D(246.89, 177.80, 180.00),
+        //     new TrcPose2D(232.34, 131.09, -90.00),
+        //     new TrcPose2D(227.34, 82.22, -90.00),
+        //     new TrcPose2D(275.81, 42.09, -90.00),
+        //     new TrcPose2D(250.01, 27.49, 0.00),
+        //     new TrcPose2D(123.46, 24.17, 0.00)
         // };
 
         public static final TrcPose2D[] blueDoubleSweepDepotTrenchPath = new TrcPose2D[] {
-            new TrcPose2D(-295.80, 281.61, 90.00),
-            new TrcPose2D(-261.80, 311.61, 110.00),
-            new TrcPose2D(-166.80, 311.61, 110.00),
-            new TrcPose2D(-278.80, 301.61, 0.00),
-            new TrcPose2D(-284.80, 151.73, 0.00),
-            new TrcPose2D(-293.58, 233.32, 0.00),
-            new TrcPose2D(-276.59, 231.80, 90.00),
-            new TrcPose2D(-184.12, 231.80, 90.00),
-            new TrcPose2D(-139.05, 251.24, -90.00),
-            new TrcPose2D(-182.93, 274.59, -90.00),
-            new TrcPose2D(-253.39, 280.56, -90.00),
-            new TrcPose2D(-280.84, 267.53, 0.00),
-            new TrcPose2D(-290.29, 151.73, 0.00)
+            new TrcPose2D(281.61, 295.80, -90.00),
+            new TrcPose2D(311.61, 261.80, -110.00),
+            new TrcPose2D(311.61, 166.80, -110.00),
+            new TrcPose2D(301.61, 278.80, 0.00),
+            new TrcPose2D(151.73, 284.80, 0.00),
+            new TrcPose2D(233.32, 293.58, 0.00),
+            new TrcPose2D(231.80, 276.59, -90.00),
+            new TrcPose2D(231.80, 184.12, -90.00),
+            new TrcPose2D(251.24, 139.05, 90.00),
+            new TrcPose2D(274.59, 182.93, 90.00),
+            new TrcPose2D(280.56, 253.39, 90.00),
+            new TrcPose2D(267.53, 280.84, 0.00),
+            new TrcPose2D(151.73, 290.29, 0.00)
         };
 
         public static final TrcPose2D[] blueDoubleSweepOutpostTrenchPath = new TrcPose2D[] {
-            new TrcPose2D(-21.89, 281.61, -90.00),
-            new TrcPose2D(-55.89, 311.61, -110.00),
-            new TrcPose2D(-150.89, 311.61, -110.00),
-            new TrcPose2D(-38.89, 301.61, 0.00),
-            new TrcPose2D(-32.89, 151.73, 0.00),
-            new TrcPose2D(-24.11, 233.32, 0.00),
-            new TrcPose2D(-41.10, 231.80, -90.00),
-            new TrcPose2D(-133.57, 231.80, -90.00),
-            new TrcPose2D(-178.64, 251.24, 90.00),
-            new TrcPose2D(-134.76, 274.59, 90.00),
-            new TrcPose2D(-64.30, 280.56, 90.00),
-            new TrcPose2D(-36.85, 267.53, 0.00),
-            new TrcPose2D(-27.40, 151.73, 0.00)
+            new TrcPose2D(281.61, 21.89, 90.00),
+            new TrcPose2D(311.61, 55.89, 110.00),
+            new TrcPose2D(311.61, 150.89, 110.00),
+            new TrcPose2D(301.61, 38.89, 0.00),
+            new TrcPose2D(151.73, 32.89, 0.00),
+            new TrcPose2D(233.32, 24.11, 0.00),
+            new TrcPose2D(231.80, 41.10, 90.00),
+            new TrcPose2D(231.80, 133.57, 90.00),
+            new TrcPose2D(251.24, 178.64, -90.00),
+            new TrcPose2D(274.59, 134.76, -90.00),
+            new TrcPose2D(280.56, 64.30, -90.00),
+            new TrcPose2D(267.53, 36.85, 0.00),
+            new TrcPose2D(151.73, 27.40, 0.00)
         };
 
         // Main auto path:
         public static final TrcPose2D[] blueDoubleSweepDepotShallowPath = new TrcPose2D[] {
-            new TrcPose2D(-295.01, 265.24, 90.00),
-            new TrcPose2D(-252.57, 279.38, 110.00),
-            new TrcPose2D(-172.06, 279.38, 110.00),
-            new TrcPose2D(-158.46, 237.42, -90.00),
-            new TrcPose2D(-250.94, 234.60, -90.00),
-            new TrcPose2D(-287.01, 255.22, 0.00),
-            new TrcPose2D(-291.01, 141.75, 0.00)
+            new TrcPose2D(265.24, 295.01, -90.00),
+            new TrcPose2D(279.38, 252.57, -110.00),
+            new TrcPose2D(279.38, 172.06, -110.00),
+            new TrcPose2D(237.42, 158.46, 90.00),
+            new TrcPose2D(234.60, 250.94, 90.00),
+            new TrcPose2D(255.22, 287.01, 0.00),
+            new TrcPose2D(141.75, 291.01, 0.00)
         };
 
         // Main auto path:
         public static final TrcPose2D[] blueDoubleSweepOutpostShallowPath = new TrcPose2D[] {
-            new TrcPose2D(-22.68, 265.24, -90.00),
-            new TrcPose2D(-65.12, 279.38, -110.00),
-            new TrcPose2D(-145.63, 279.38, -110.00),
-            new TrcPose2D(-159.23, 237.42, 90.00),
-            new TrcPose2D(-66.75, 234.60, 90.00),
-            new TrcPose2D(-30.68, 255.22, 0.00),
-            new TrcPose2D(-26.68, 141.75, 0.00)
+            new TrcPose2D(265.24, 22.68, 90.00),
+            new TrcPose2D(279.38, 65.12, 110.00),
+            new TrcPose2D(279.38, 145.63, 110.00),
+            new TrcPose2D(237.42, 159.23, -90.00),
+            new TrcPose2D(234.60, 66.75, -90.00),
+            new TrcPose2D(255.22, 30.68, 0.00),
+            new TrcPose2D(141.75, 26.68, 0.00)
         };
 
         // Disrupt auto path:
         // public static final TrcPose2D[] blueDoubleSweepDepotShallowPath = new TrcPose2D[] {
-        //     new TrcPose2D(-298.27, 226.62, 90.00),
-        //     new TrcPose2D(-275.42, 302.23, 74.48),
-        //     new TrcPose2D(-242.78, 337.59, 74.00),
-        //     new TrcPose2D(-194.37, 335.57, 178.64),
-        //     new TrcPose2D(-230.81, 288.09, -124.22),
-        //     new TrcPose2D(-287.01, 255.22, 0.25),
-        //     new TrcPose2D(-291.01, 141.75, 0.00)
+        //     new TrcPose2D(226.62, 298.27, -90.00),
+        //     new TrcPose2D(302.23, 275.42, -74.48),
+        //     new TrcPose2D(337.59, 242.78, -74.00),
+        //     new TrcPose2D(335.57, 194.37, -178.64),
+        //     new TrcPose2D(288.09, 230.81, 124.22),
+        //     new TrcPose2D(255.22, 287.01, -0.25),
+        //     new TrcPose2D(141.75, 291.01, 0.00)
         // };
 
         // Disrupt auto path:
         // public static final TrcPose2D[] blueDoubleSweepOutpostShallowPath = new TrcPose2D[] {
-        //     new TrcPose2D(-19.42, 226.62, -90.00),
-        //     new TrcPose2D(-42.27, 302.23, -74.48),
-        //     new TrcPose2D(-74.91, 337.59, -74.00),
-        //     new TrcPose2D(-123.32, 335.57, -178.64),
-        //     new TrcPose2D(-86.88, 288.09, 124.22),
-        //     new TrcPose2D(-30.68, 255.22, -0.25),
-        //     new TrcPose2D(-26.68, 141.75, 0.00)
+        //     new TrcPose2D(226.62, 19.42, 90.00),
+        //     new TrcPose2D(302.23, 42.27, 74.48),
+        //     new TrcPose2D(337.59, 74.91, 74.00),
+        //     new TrcPose2D(335.57, 123.32, 178.64),
+        //     new TrcPose2D(288.09, 86.88, -124.22),
+        //     new TrcPose2D(255.22, 30.68, 0.25),
+        //     new TrcPose2D(141.75, 26.68, 0.00)
         // };
 
         // public static final TrcPose2D[] blueDoubleSweepDepotBumpPath = new TrcPose2D[] {
-        //     new TrcPose2D(-295.80, 281.61, 90.00),
-        //     new TrcPose2D(-261.80, 301.61, 90.00),
-        //     new TrcPose2D(-166.80, 301.61, 90.00),
-        //     new TrcPose2D(-210.09, 225.17, 135.00),
-        //     new TrcPose2D(-210.09, 85.10, 135.00),
-        //     new TrcPose2D(-297.12, 85.10, 0.00),
-        //     new TrcPose2D(-297.12, 242.00, 0.00),
-        //     new TrcPose2D(-206.15, 275.07, 90.00),
-        //     new TrcPose2D(-147.50, 275.98, 180.00),
-        //     new TrcPose2D(-185.51, 229.51, -135.00),
-        //     new TrcPose2D(-210.09, 226.26, -135.00),
-        //     new TrcPose2D(-210.06, 87.94, -135.00)
+        //     new TrcPose2D(281.61, 295.80, -90.00),
+        //     new TrcPose2D(301.61, 261.80, -90.00),
+        //     new TrcPose2D(301.61, 166.80, -90.00),
+        //     new TrcPose2D(225.17, 210.09, -135.00),
+        //     new TrcPose2D(85.10, 210.09, -135.00),
+        //     new TrcPose2D(85.10, 297.12, 0.00),
+        //     new TrcPose2D(242.00, 297.12, 0.00),
+        //     new TrcPose2D(275.07, 206.15, -90.00),
+        //     new TrcPose2D(275.98, 147.50, -180.00),
+        //     new TrcPose2D(229.51, 185.51, 135.00),
+        //     new TrcPose2D(226.26, 210.09, 135.00),
+        //     new TrcPose2D(87.94, 210.06, 135.00)
         // };
 
         public static final TrcPose2D[] blueDoubleSweepDepotBumpPath = new TrcPose2D[] {
-            new TrcPose2D(-295.80, 281.61, 90.00),
-            new TrcPose2D(-261.80, 311.61, 110.00),
-            new TrcPose2D(-166.80, 311.61, 110.00),
-            new TrcPose2D(-278.80, 301.61, 0.00),
-            new TrcPose2D(-284.80, 151.73, 0.00),
-            new TrcPose2D(-287.58, 233.32, 0.00),
-            new TrcPose2D(-249.59, 235.80, 90.00),
-            new TrcPose2D(-164.12, 235.80, 90.00),
-            new TrcPose2D(-119.05, 251.24, 0.00),
-            new TrcPose2D(-162.93, 274.59, -90.00),
-            new TrcPose2D(-225.93, 274.59, -90.00),
-            new TrcPose2D(-225.18, 231.14, -45.00),
-            new TrcPose2D(-225.09, 75.70, -45.00)
+            new TrcPose2D(281.61, 295.80, -90.00),
+            new TrcPose2D(311.61, 261.80, -110.00),
+            new TrcPose2D(311.61, 166.80, -110.00),
+            new TrcPose2D(301.61, 278.80, 0.00),
+            new TrcPose2D(151.73, 284.80, 0.00),
+            new TrcPose2D(233.32, 287.58, 0.00),
+            new TrcPose2D(235.80, 249.59, -90.00),
+            new TrcPose2D(235.80, 164.12, -90.00),
+            new TrcPose2D(251.24, 119.05, 0.00),
+            new TrcPose2D(274.59, 162.93, 90.00),
+            new TrcPose2D(274.59, 225.93, 90.00),
+            new TrcPose2D(231.14, 225.18, 45.00),
+            new TrcPose2D(75.70, 225.09, 45.00)
         };
 
         public static final TrcPose2D[] blueDoubleSweepOutpostBumpPath = new TrcPose2D[] {
-            new TrcPose2D(-21.89, 281.61, -90.00),
-            new TrcPose2D(-55.89, 311.61, -110.00),
-            new TrcPose2D(-150.89, 311.61, -110.00),
-            new TrcPose2D(-38.89, 301.61, 0.00),
-            new TrcPose2D(-32.89, 151.73, 0.00),
-            new TrcPose2D(-30.11, 233.32, 0.00),
-            new TrcPose2D(-68.10, 235.80, -90.00),
-            new TrcPose2D(-153.57, 235.80, -90.00),
-            new TrcPose2D(-198.64, 251.24, 0.00),
-            new TrcPose2D(-154.76, 274.59, 90.00),
-            new TrcPose2D(-91.76, 274.59, 90.00),
-            new TrcPose2D(-92.51, 231.14, 45.00),
-            new TrcPose2D(-92.60, 75.70, 45.00)
+            new TrcPose2D(281.61, 21.89, 90.00),
+            new TrcPose2D(311.61, 55.89, 110.00),
+            new TrcPose2D(311.61, 150.89, 110.00),
+            new TrcPose2D(301.61, 38.89, 0.00),
+            new TrcPose2D(151.73, 32.89, 0.00),
+            new TrcPose2D(233.32, 30.11, 0.00),
+            new TrcPose2D(235.80, 68.10, 90.00),
+            new TrcPose2D(235.80, 153.57, 90.00),
+            new TrcPose2D(251.24, 198.64, 0.00),
+            new TrcPose2D(274.59, 154.76, -90.00),
+            new TrcPose2D(274.59, 91.76, -90.00),
+            new TrcPose2D(231.14, 92.51, -45.00),
+            new TrcPose2D(75.70, 92.60, -45.00)
         };
         
     }   //class Game

@@ -113,7 +113,7 @@ public final class DriverProfile
     public static final class Builder
     {
         private final String name;
-        private DriveOrientation defaultDriveOrientation = DriveOrientation.FIELD;
+        private DriveOrientation defaultDriveOrientation = DriveOrientation.Field;
         private IntakeControlMode intakeControlMode = IntakeControlMode.HOLD;
         private JoystickResponseCurve joystickResponseCurve = JoystickResponseCurve.S_CURVE;
 

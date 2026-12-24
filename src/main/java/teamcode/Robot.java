@@ -27,7 +27,6 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.PrintStream;
-import java.util.Locale;
 import java.util.Scanner;
 import java.util.stream.Stream;
 
@@ -51,7 +50,6 @@ import frclib.sensor.FrcAHRSGyro;
 import frclib.sensor.FrcPdp;
 import frclib.sensor.FrcRobotBattery;
 import frclib.vision.FrcPhotonVision;
-import frclib.vision.FrcPhotonVision.DetectedObject;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
@@ -66,6 +64,8 @@ import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcAutoTask;
 import trclib.robotcore.TrcBuildInfo;
+import trclib.robotcore.TrcCommand;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcRobot.RunMode;
@@ -73,8 +73,7 @@ import trclib.sensor.TrcRobotBattery;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
 import trclib.subsystem.TrcSubsystem;
-import trclib.timer.TrcTimer;
-import trclib.vision.TrcVisionRelocalize;
+import trclib.vision.TrcVisionLocalizer;
 
 /**
  * The Main class is configured to instantiate and automatically run this class,
@@ -114,7 +113,7 @@ public class Robot extends FrcRobot
     // Vision.
     public Vision vision;
     public boolean hasVisionPoseEstimator = false;
-    public TrcVisionRelocalize trcVisionRelocalize = null;
+    public TrcVisionLocalizer visionLocalizer = null;
     // Hybrid mode objects.
     public Command m_autonomousCommand;
     // Other subsystems.
@@ -170,8 +169,10 @@ public class Robot extends FrcRobot
         {
             driverController = new FrcXboxController(
                 "DriverController", RobotParams.HwConfig.XBOX_DRIVER_CONTROLLER);
-            driverController.setLeftStickInverted(false, true);
-            driverController.setRightStickInverted(false, true);
+            // Read the drive controls in the robot frame: stick up and left positive, left trigger turns left.
+            driverController.setLeftStickInverted(true, true);
+            driverController.setRightStickInverted(true, true);
+            driverController.setTriggerInverted(true);
         }
 
         if (RobotParams.Preferences.hasOperatorGameController)
@@ -220,7 +221,11 @@ public class Robot extends FrcRobot
                 }
                 else
                 {
-                    trcVisionRelocalize = new TrcVisionRelocalize(100);
+                    // Used as the odometry pose history only: relocalizeRobot timestamps the poses with FPGA time,
+                    // the same time base as the PhotonVision frame timestamps.
+                    visionLocalizer = new TrcVisionLocalizer(
+                        moduleName + ".visionLocalizer", robotBase.driveBase,
+                        new TrcVisionLocalizer.Params().setVisionPoseSource(this::getVisionPose));
                 }
             }
 
@@ -266,7 +271,7 @@ public class Robot extends FrcRobot
                     climber = climberSubsystem.getClimber();
                 }
 
-                TrcSubsystem.updateSubsystemParamsToDashboard();
+                TrcSubsystem.loadTuneParams(RobotParams.Preferences.testSubsystemName);
 
                 // Create autotasks.
                 autoShootTask = RobotParams.Preferences.useAutoShootTask && shooterSubsystem != null?
@@ -318,11 +323,22 @@ public class Robot extends FrcRobot
                 closeTraceLog(matchInfo, prevMode);
                 openTraceLog();
             }
+
+            if (RobotParams.Preferences.useDataLog)
+            {
+                // Same for the data log: the next mode's subsystem data go in a new file.
+                closeDataLog(matchInfo, prevMode);
+                openDataLog();
+            }
         }
         else
         {
-            // Start trace logging.
+            // Start trace logging and data logging.
             setTraceLogEnabled(true);
+            if (RobotParams.Preferences.useDataLog)
+            {
+                TrcSubsystem.startDataLogTask();
+            }
             // Start RobotDrive.
             if (robotBase != null)
             {
@@ -379,6 +395,8 @@ public class Robot extends FrcRobot
     @Override
     public void robotStopMode(RunMode runMode, RunMode nextMode)
     {
+        // Stop logging the subsystem state before the subsystems are stopped.
+        TrcSubsystem.stopDataLogTask();
         // Stop everything.
         cancelAll();
         if (runMode != RunMode.DISABLED_MODE && robotBase != null)
@@ -429,29 +447,29 @@ public class Robot extends FrcRobot
                 FrcSwerveDrive swerveDrive = (FrcSwerveDrive) robotBase.driveBase;
                 seenAprilTag = swerveDrive.visionUpdate();
             }
-            else if (trcVisionRelocalize != null)
+            else if (visionLocalizer != null)
             {
-                DetectedObject aprilTagObj = vision.getBestDetectedAprilTag(null, null);
+                FrcPhotonVision.TargetInfo aprilTagObj = vision.getBestDetectedAprilTag(null);
                 double fpgaTime = Timer.getFPGATimestamp();
                 TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
 
-                trcVisionRelocalize.addTimedPose(fpgaTime, robotPose);
-                if (aprilTagObj != null)
+                visionLocalizer.addTimedPose(fpgaTime, robotPose);
+                if (aprilTagObj != null && aprilTagObj.getRobotPose() != null)
                 {
                     seenAprilTag = true;
                     TrcPose2D robotVel = robotBase.driveBase.getRobotVelocity();
                     TrcPose2D relocalizedPose =
                         Math.hypot(robotVel.x, robotVel.y) > 0.01 || Math.abs(robotVel.angle) > 1.0?
-                            trcVisionRelocalize.getRelocalizedPose(
-                                aprilTagObj.timestamp, aprilTagObj.robotPose, robotPose):
-                            aprilTagObj.robotPose;
+                            visionLocalizer.getLocalizedPose(
+                                aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose):
+                            aprilTagObj.getRobotPose();
 
                     robotBase.driveBase.setFieldPosition(relocalizedPose);
                     globalTracer.traceDebug(
                         moduleName,
                         "VisionRelocalize: Time=%.6f, Relocalize %s->%s, VisionPose[%d](time=%.6f, pose=%s)",
                         fpgaTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(),
-                        aprilTagObj.timestamp, aprilTagObj.robotPose);
+                        aprilTagObj.timestamp, aprilTagObj.getRobotPose());
                 }
             }
 
@@ -528,8 +546,9 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         // Cancel subsystems.
         if (robotBase != null) robotBase.cancel();
         TrcSubsystem.cancelAll();
-        // Cancel auto tasks.
+        // Cancel auto tasks and commands.
         TrcAutoTask.cancelAllTasks();
+        TrcCommand.cancelAll();
     }   //cancelAll
 
     /**
@@ -599,17 +618,35 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     {
         if (TrcDbgTrace.isTraceLogOpened())
         {
-            String fileName = matchInfo.eventName != null?
-                String.format(
-                    Locale.US, "%s_%s%03d_%s",
-                    matchInfo.eventName, matchInfo.matchType, matchInfo.matchNumber, prevRunMode.name()):
-                prevRunMode.name();
-
             TrcDbgTrace.closeTraceLog(
-                prevRunMode != RunMode.INVALID_MODE?
-                    TrcTimer.getCurrentTimeString() + "!" + fileName: null);
+                prevRunMode != RunMode.INVALID_MODE? matchInfo.getLogName(prevRunMode.name()): null);
         }
     }   //closeTraceLog
+
+    /**
+     * This method opens the data log (a wpilog file of the subsystem data) in the trace log folder.
+     */
+    public void openDataLog()
+    {
+        if (!TrcDataLog.isOpen())
+        {
+            TrcDataLog.open(RobotParams.Robot.teamFolderPath + RobotParams.Robot.LOG_FOLDER_NAME, null);
+        }
+    }   //openDataLog
+
+    /**
+     * This method closes the data log if it was opened.
+     *
+     * @param matchInfo specifies the match info from which the data log file name is derived.
+     * @param prevRunMode specifies the previous run mode as the file name suffix.
+     */
+    public void closeDataLog(FrcMatchInfo matchInfo, RunMode prevRunMode)
+    {
+        if (TrcDataLog.isOpen())
+        {
+            TrcDataLog.close(prevRunMode != RunMode.INVALID_MODE? matchInfo.getLogName(prevRunMode.name()): null);
+        }
+    }   //closeDataLog
 
     /**
      * This method enables/disables the trace log.
@@ -641,7 +678,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             globalTracer.traceWarn(moduleName, "FieldZeroHeading file not found.");
             return null;
         }
-    }   //getFieldZeroHeading
+    }   //getFieldZeroCompassHeading
 
     /**
      * This method saves the compass heading value when the robot is facing field zero.
@@ -687,7 +724,8 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
             if (fieldZero != null)
             {
-                robotPose.angle = ((FrcAHRSGyro) robotBase.imu).ahrs.getCompassHeading() - fieldZero;
+                // The compass heading is clockwise positive, the robot heading counter-clockwise positive.
+                robotPose.angle = fieldZero - ((FrcAHRSGyro) robotBase.imu).ahrs.getCompassHeading();
             }
         }
 
@@ -741,38 +779,53 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     }   //setDriveOrientation
 
     /**
+     * This method returns the robot field pose from the best detected AprilTag, for the vision localizer.
+     *
+     * @return vision pose, null if no AprilTag with a robot pose is detected.
+     */
+    private TrcVisionLocalizer.VisionPose getVisionPose()
+    {
+        FrcPhotonVision.TargetInfo aprilTagObj = vision != null? vision.getBestDetectedAprilTag(null): null;
+        TrcPose2D robotPose = aprilTagObj != null? aprilTagObj.getRobotPose(): null;
+
+        return robotPose != null?
+            new TrcVisionLocalizer.VisionPose(
+                Integer.toString(aprilTagObj.target.getFiducialId()), robotPose, aprilTagObj.getFrameAge()): null;
+    }   //getVisionPose
+
+    /**
      * This method uses the detect AprilTag to relocalize the robot's position.
      *
      * @param aprilTagObj specifies the detected AprilTag object to be used for relocalization.
      * @param inMotion specifies true if the robot is in motion, false if the robot is still.
      * @return true if relocalization is successful, false otherwise.
      */
-    public boolean relocalizeRobotByAprilTag(FrcPhotonVision.DetectedObject aprilTagObj, boolean inMotion)
+    public boolean relocalizeRobotByAprilTag(FrcPhotonVision.TargetInfo aprilTagObj, boolean inMotion)
     {
         boolean success = false;
 
-        if (aprilTagObj.robotPose != null)
+        if (aprilTagObj.getRobotPose() != null)
         {
             TrcPose2D relocalizedPose;
-            if (trcVisionRelocalize != null && inMotion)
+            if (visionLocalizer != null && inMotion)
             {
                 double fpgaTime = Timer.getFPGATimestamp();
                 TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
                 relocalizedPose =
-                    trcVisionRelocalize.getRelocalizedPose(aprilTagObj.timestamp, aprilTagObj.robotPose, robotPose);
+                    visionLocalizer.getLocalizedPose(aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose);
                 globalTracer.traceInfo(
                     moduleName,
                     ">>>>> VisionRelocalize: Time=%.6f, Before=%s, After=%s, VisionPose[%d](time=%.6f, pose=%s)",
                     fpgaTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(), aprilTagObj.timestamp,
-                    aprilTagObj.robotPose);
+                    aprilTagObj.getRobotPose());
             }
             else
             {
-                relocalizedPose = aprilTagObj.robotPose;
+                relocalizedPose = aprilTagObj.getRobotPose();
                 globalTracer.traceInfo(
                     moduleName,
                     ">>>>> VisionRelocalize: Before=%s, After=%s",
-                    robotBase.driveBase.getFieldPosition(), aprilTagObj.robotPose);
+                    robotBase.driveBase.getFieldPosition(), aprilTagObj.getRobotPose());
             }
             robotBase.driveBase.setFieldPosition(relocalizedPose);
             success = true;
@@ -798,18 +851,19 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
         if (goalFieldPose != null)
         {
             TrcPose2D robotFieldPose = robotBase.driveBase.getFieldPosition();
-            TrcPose2D shooterFieldPose = robotFieldPose.addRelativePose(new TrcPose2D(0.0, -6.0, 0.0));
+            // The shooters' center point is 6 inches behind robot center.
+            TrcPose2D shooterFieldPose = robotFieldPose.addRelativePose(new TrcPose2D(-6.0, 0.0, 0.0));
 
             targetPose = goalFieldPose.relativeTo(shooterFieldPose);
-            // targetPose angle should be the robot's bearing to target.
-            targetPose.angle = Math.toDegrees(Math.atan2(targetPose.x, targetPose.y));
+            // targetPose angle should be the robot's bearing to target (counter-clockwise positive).
+            targetPose.angle = Math.toDegrees(Math.atan2(targetPose.y, targetPose.x));
             globalTracer.traceDebug(
                 moduleName, "robotPose=%s, shooterPose=%s, goalPose=%s, targetPose=%s",
                 robotFieldPose, shooterFieldPose, goalFieldPose, targetPose);
         }
 
         return targetPose;
-    }   //getShooterDistanceToTarget
+    }   //getShooterToTargetPose
 
     /**
      * This method is called when Comm Status changes state. This is an indication of losing or regaining comm.
@@ -854,16 +908,15 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             // Translate blue alliance pose to red alliance pose.
             if (RobotParams.Game.mirroredField)
             {
-                // Mirrored field.
-                double angleDelta = (newPose.angle - 90.0)*2.0;
-                newPose.angle -= angleDelta;
-                newPose.y = RobotParams.Game.fieldLength - newPose.y;
+                // Mirrored field: mirror across the center line (X flips, heading becomes 180 - heading).
+                newPose.x = RobotParams.Game.fieldLength - newPose.x;
+                newPose.angle = 180.0 - newPose.angle;
             }
             else
             {
-                // Symmetrical field.
-                newPose.x = -RobotParams.Game.fieldWidth - newPose.x;
-                newPose.y = RobotParams.Game.fieldLength - newPose.y;
+                // Symmetrical field: rotate 180 degrees about the field center.
+                newPose.x = RobotParams.Game.fieldLength - newPose.x;
+                newPose.y = RobotParams.Game.fieldWidth - newPose.y;
                 newPose.angle = (newPose.angle + 180.0) % 360.0;
             }
         }

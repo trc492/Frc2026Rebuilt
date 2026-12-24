@@ -25,6 +25,7 @@ package teamcode;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj.GenericHID.RumbleType;
+import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcXboxController;
 import teamcode.DriverProfile.IntakeControlMode;
@@ -36,7 +37,6 @@ import trclib.controller.TrcPidController;
 import trclib.dataprocessor.TrcUtil;
 import trclib.dataprocessor.TrcWarpSpace;
 import trclib.drivebase.TrcDriveBase.DriveOrientation;
-import trclib.drivebase.TrcSwerveDrive;
 import trclib.driverio.TrcGameController.DriveMode;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcRobot.RunMode;
@@ -106,9 +106,9 @@ public class FrcTeleOp implements TrcRobot.RobotMode
         }
 
         driveModeMenu = new FrcChoiceMenu<>(Dashboard.DBKEY_TELEOP_DRIVE_MODE);
-        driveModeMenu.addChoice("Tank", DriveMode.TankMode);
-        driveModeMenu.addChoice("Holonomic", DriveMode.HolonomicMode);
-        driveModeMenu.addChoice("Arcade", DriveMode.ArcadeMode, true, true);
+        driveModeMenu.addChoice("Tank", DriveMode.Tank);
+        driveModeMenu.addChoice("Holonomic", DriveMode.Holonomic);
+        driveModeMenu.addChoice("Arcade", DriveMode.Arcade, true, true);
 
         driveSpeedScale = robot.dashboard.getNumber(
             Dashboard.DBKEY_TELEOP_DRIVE_NORMAL_SCALE, DEF_DRIVE_NORMAL_SCALE);
@@ -191,6 +191,11 @@ public class FrcTeleOp implements TrcRobot.RobotMode
         //
         // Disable subsystems before exiting if necessary.
         //
+        if (xModeActive)
+        {
+            ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, false);
+            xModeActive = false;
+        }
     }   //stopMode
 
     /**
@@ -219,22 +224,23 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                     {
                         boolean showDriveBaseStatus = robot.dashboard.getBoolean(
                             Dashboard.DBKEY_TELEOP_SHOW_DRIVE_POWER, RobotParams.Preferences.showDrivePower);
-                        DriveOrientation driveOrientation = robot.robotBase.driveBase.getDriveOrientation();
-                        // Field-relative module states depend on the current heading, so they must be recalculated
-                        // while the robot rotates even when the joystick values have not changed. X-mode is the one
-                        // intentional exception: it should remain active until the driver changes an input.
-                        boolean forceDriveUpdate =
-                            lockedHeading != null ||
-                            (driveOrientation == DriveOrientation.FIELD && !xModeActive);
                         double[] driveInputs = robot.driverController.getDriveInputs(
                             driveModeMenu.getCurrentChoiceObject(),
-                            driverProfile.getJoystickResponseCurve().isExponential(),
-                            driveSpeedScale, turnSpeedScale, forceDriveUpdate);
-                        // driveInputs have changed or require a fresh heading-dependent calculation.
-                        if (driveInputs != null)
+                            driverProfile.getJoystickResponseCurve().isExponential());
+
+                        if (xModeActive &&
+                            (driveInputs[0] != 0.0 || driveInputs[1] != 0.0 || driveInputs[2] != 0.0))
                         {
+                            // The driver moved a stick: leave X-mode and give the drive base back.
+                            ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, false);
                             xModeActive = false;
-                            double turnPower = driveInputs[2];
+                        }
+                        // X-mode holds the drive base until the driver moves a stick.
+                        if (!xModeActive)
+                        {
+                            double xPower = driveInputs[0]*driveSpeedScale;
+                            double yPower = driveInputs[1]*driveSpeedScale;
+                            double turnPower = driveInputs[2]*turnSpeedScale;
 
                             if (turnPidCtrl != null && lockedHeading != null)
                             {
@@ -271,27 +277,25 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                             {
                                 Double gyroAngle = robot.robotDriveBase.getTeleopDriveGyroAngle();
 
-                                robot.robotBase.driveBase.holonomicDrive(
-                                    null, driveInputs[0], driveInputs[1], turnPower, gyroAngle);
+                                robot.robotBase.driveBase.holonomicDrive(null, xPower, yPower, turnPower, gyroAngle);
                                 if (showDriveBaseStatus)
                                 {
                                     robot.dashboard.putString(
                                         Dashboard.DBKEY_TELEOP_DRIVE_POWER,
                                         String.format(
                                             "Holonomic: x=%.2f, y=%.2f, rot=%.2f, gyroAngle=%.2f",
-                                            driveInputs[0], driveInputs[1], turnPower, gyroAngle));
+                                            xPower, yPower, turnPower, gyroAngle));
                                 }
                             }
                             else
                             {
-                                robot.robotBase.driveBase.arcadeDrive(driveInputs[1], turnPower);
+                                robot.robotBase.driveBase.arcadeDrive(xPower, turnPower);
                                 if (showDriveBaseStatus)
                                 {
                                     robot.dashboard.putString(
                                         Dashboard.DBKEY_TELEOP_DRIVE_POWER,
                                         String.format(
-                                            "Arcade: x=%.2f, y=%.2f, rot=%.2f",
-                                            driveInputs[0], driveInputs[1], turnPower));
+                                            "Arcade: x=%.2f, rot=%.2f", xPower, turnPower));
                                 }
                             }
                         }
@@ -305,8 +309,10 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                     // Analog control of subsystems.
                     if (robot.turret != null)
                     {
+                        // Stick right reads positive and turns the turret clockwise (right), which is negative
+                        // power since the turret is counter-clockwise positive.
                         double panPower =
-                            robot.operatorController.getRightStickX(true) * Shooter.Params.TURRET_POWER_LIMIT;
+                            -robot.operatorController.getRightStickX(true) * Shooter.Params.TURRET_POWER_LIMIT;
 
                         if (panPower != prevPanPower)
                         {
@@ -576,15 +582,15 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 {
                     if (driverAltFunc)
                     {
-                        if (robot.robotBase.driveBase.getDriveOrientation() != DriveOrientation.FIELD)
+                        if (robot.robotBase.driveBase.getDriveOrientation() != DriveOrientation.Field)
                         {
                             robot.globalTracer.traceInfo(moduleName, ">>>>> Setting Mode to: Field");
-                            robot.setDriveOrientation(DriveOrientation.FIELD, true);
+                            robot.setDriveOrientation(DriveOrientation.Field, true);
                         }
                         else
                         {
                             robot.globalTracer.traceInfo(moduleName, ">>>>> Setting Mode to: Robot");
-                            robot.setDriveOrientation(DriveOrientation.ROBOT, false);
+                            robot.setDriveOrientation(DriveOrientation.Robot, false);
                         }
                     }
                     else
@@ -605,11 +611,12 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 {
                     if (driverAltFunc)
                     {
-                        if (robot.robotBase != null)
+                        if (robot.robotBase instanceof FrcSwerveBase)
                         {
                             robot.globalTracer.traceInfo(moduleName, ">>>>> X Mode");
+                            // X-mode takes ownership of the drive base until the driver moves a stick.
+                            ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, true);
                             xModeActive = true;
-                            ((TrcSwerveDrive) (robot.robotBase.driveBase)).setXMode(null);
                         }
                     }
                     else
@@ -679,9 +686,10 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 break;
 
             case DpadLeft:
+                // Heading is counter-clockwise positive: facing left (from the driver station) is +90 on Blue.
                 if (robot.robotBase != null && pressed)
                 {
-                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? -90.0: 90.0;
+                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? 90.0: -90.0;
                     robot.globalTracer.traceInfo(moduleName, ">>>>> Lock heading to " + lockedHeading);
                 }
                 break;
@@ -689,7 +697,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
             case DpadRight:
                 if (robot.robotBase != null && pressed)
                 {
-                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? 90.0: -90.0;
+                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? -90.0: 90.0;
                     robot.globalTracer.traceInfo(moduleName, ">>>>> Lock heading to " + lockedHeading);
                 }
                 break;
@@ -772,13 +780,13 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 {
                     if (robot.leftShooter != null)
                     {
-                        robot.leftShooter.shooterMotor1.setPower(-0.2);
+                        robot.leftShooter.shootMotor1.setPower(-0.2);
                         robot.leftTransfer.setPower(-0.5);
                     }
 
                     if (robot.rightShooter != null)
                     {
-                        robot.rightShooter.shooterMotor1.setPower(-0.2);
+                        robot.rightShooter.shootMotor1.setPower(-0.2);
                         robot.rightTransfer.setPower(-0.5);
                     }
 

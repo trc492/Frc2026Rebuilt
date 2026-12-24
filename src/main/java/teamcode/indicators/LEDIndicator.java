@@ -156,19 +156,19 @@ public class LEDIndicator
     {
         switch (orientation)
         {
-            case INVERTED:
+            case Inverted:
                 leds[0].setPatternState(DRIVE_INVERTED_MODE, true);
                 leds[0].setPatternState(DRIVE_ROBOT_MODE, false);
                 leds[0].setPatternState(DRIVE_FIELD_MODE, false);
                 break;
 
-            case ROBOT:
+            case Robot:
                 leds[0].setPatternState(DRIVE_INVERTED_MODE, false);
                 leds[0].setPatternState(DRIVE_ROBOT_MODE, true);
                 leds[0].setPatternState(DRIVE_FIELD_MODE, false);
                 break;
 
-            case FIELD:
+            case Field:
                 leds[0].setPatternState(DRIVE_INVERTED_MODE, false);
                 leds[0].setPatternState(DRIVE_ROBOT_MODE, false);
                 leds[0].setPatternState(DRIVE_FIELD_MODE, true);
@@ -183,7 +183,7 @@ public class LEDIndicator
      * @param detectedObj specifies the detected object, valid if pipelineType is not null.
      */
     public void setPhotonDetectedObject(
-        Vision.PipelineType pipelineType, FrcPhotonVision.DetectedObject detectedObj)
+        Vision.PipelineType pipelineType, FrcPhotonVision.TargetInfo detectedObj)
     {
         if (pipelineType == null || detectedObj == null)
         {
@@ -195,8 +195,7 @@ public class LEDIndicator
             switch (pipelineType)
             {
                 case APRILTAG:
-                    // if (Math.abs(Math.toDegrees(Math.atan2(detectedObj.targetPose.x, detectedObj.targetPose.y))) <
-                    //     Vision.ONTARGET_THRESHOLD)
+                    // if (Math.abs(detectedObj.getTargetBearing()) < Vision.ONTARGET_THRESHOLD)
                     // {
                     //     leds[0].setPatternState(APRILTAG_FOUND, false);
                     //     leds[0].setPatternState(APRILTAG_LOCKED, true);

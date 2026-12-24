@@ -71,6 +71,7 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
     private final TrcEvent leftShooterDone;
     private final TrcEvent rightShooterDone;
 
+    private TaskParams taskParams = null;
     private double shootReadyTimeout = 0.0;
     private boolean turretReady = false;
     private boolean leftShooterShooting = false;
@@ -103,12 +104,12 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
      */
     public void autoShoot(String owner, TrcEvent completionEvent, boolean autoStop, boolean noPassback, boolean noWait)
     {
-        TaskParams taskParams = new TaskParams(autoStop, noPassback, noWait);
+        taskParams = new TaskParams(autoStop, noPassback, noWait);
         tracer.traceInfo(
             moduleName,
             "autoShoot(owner=" + owner + ", event=" + completionEvent + ", taskParams=" + taskParams + ")");
         robot.shooterSubsystem.enableGoalTracking(true, true, true, noPassback);
-        startAutoTask(owner, State.START, taskParams, completionEvent);
+        startAutoTask(owner, State.START, completionEvent);
     }   //autoShoot
 
     //
@@ -179,7 +180,6 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
      * This methods is called periodically to run the auto-assist task.
      *
      * @param owner specifies the owner that acquired the subsystem ownerships.
-     * @param params specifies the task parameters.
      * @param state specifies the current state of the task.
      * @param taskType specifies the type of task being run.
      * @param runMode specifies the competition mode (e.g. Autonomous, TeleOp, Test).
@@ -188,11 +188,8 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
      */
     @Override
     protected void runTaskState(
-        String owner, Object params, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode,
-        boolean slowPeriodicLoop)
+        String owner, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
     {
-        TaskParams taskParams = (TaskParams) params;
-
         switch (state)
         {
             case START:
@@ -201,8 +198,7 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                     tracer.traceInfo(moduleName, "***** Wait for left Shooter ready.");
                     leftShooterReadyEvent.clear();
                     leftShooterShooting = false;
-                    sm.addEvent(leftShooterReadyEvent);
-                    robot.leftShooter.waitForShooterReady(leftShooterReadyEvent, 0.0);
+                    robot.leftShooter.monitorShooterReady(leftShooterReadyEvent, 0.0);
                 }
 
                 if (robot.rightShooter != null)
@@ -210,8 +206,7 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                     tracer.traceInfo(moduleName, "***** Wait for right Shooter ready.");
                     rightShooterReadyEvent.clear();
                     rightShooterShooting = false;
-                    sm.addEvent(rightShooterReadyEvent);
-                    robot.rightShooter.waitForShooterReady(rightShooterReadyEvent, 0.0);
+                    robot.rightShooter.monitorShooterReady(rightShooterReadyEvent, 0.0);
                 }
 
                 if (robot.turret != null)
@@ -219,7 +214,6 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                     tracer.traceInfo(moduleName, "***** Wait for Turret ready.");
                     turretReadyEvent.clear();
                     turretReady = false;
-                    sm.addEvent(turretReadyEvent);
                     robot.shooterSubsystem.waitForTurretReady(turretReadyEvent, 0.0);
                 }
                 else
@@ -228,7 +222,12 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                 }
 
                 shootReadyTimeout = TrcTimer.getCurrentTime() + Shooter.Params.SHOOTER_READY_TIMEOUT;
-                sm.waitForEvents(State.SHOOT, false, false);
+                // Go to SHOOT when any of them is ready.
+                sm.waitForEvents(
+                    State.SHOOT, false,
+                    robot.leftShooter != null? leftShooterReadyEvent: null,
+                    robot.rightShooter != null? rightShooterReadyEvent: null,
+                    robot.turret != null? turretReadyEvent: null);
                 break;
 
             case SHOOT:
@@ -245,7 +244,6 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                         moduleName,
                         "***** Start left shooter shooting (timedout=%s, turretReady=%s).", timedOut, turretReady);
                     leftShooterDone.clear();
-                    sm.addEvent(leftShooterDone);
                     robot.shooterSubsystem.leftShoot(owner, leftShooterDone, taskParams.autoStop);
                     leftShooterShooting = true;
                 }
@@ -257,7 +255,6 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                         moduleName,
                         "***** Start right shooter shooting (timedout=%s, turretReady=%s).", timedOut, turretReady);
                     rightShooterDone.clear();
-                    sm.addEvent(rightShooterDone);
                     robot.shooterSubsystem.rightShoot(owner, rightShooterDone, taskParams.autoStop);
                     rightShooterShooting = true;
                 }
@@ -271,7 +268,10 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                     (robot.rightShooter == null || rightShooterShooting))
                 {
                     // Wait for both shooters done.
-                    sm.waitForEvents(State.DONE, false, true);
+                    sm.waitForEvents(
+                        State.DONE, true,
+                        robot.leftShooter != null? leftShooterDone: null,
+                        robot.rightShooter != null? rightShooterDone: null);
                 }
                 break;
 

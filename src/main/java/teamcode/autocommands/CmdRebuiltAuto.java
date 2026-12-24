@@ -33,15 +33,15 @@ import teamcode.subsystems.Shooter;
 import teamcode.subsystems.Intake.Params;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPurePursuitDrive;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;
-import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcStateMachine;
 import trclib.timer.TrcTimer;
 
 /**
  * This class implements an autonomous strategy.
  */
-public class CmdRebuiltAuto implements TrcRobot.RobotCommand
+public class CmdRebuiltAuto extends TrcCommand
 {
     private static final String moduleName = CmdRebuiltAuto.class.getSimpleName();
 
@@ -87,6 +87,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
      */
     public CmdRebuiltAuto(Robot robot, FrcAuto.AutoChoices autoChoices)
     {
+        super(moduleName);
         this.robot = robot;
         this.autoChoices = autoChoices;
 
@@ -96,24 +97,25 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
     }   //CmdRebuiltAuto
 
     //
-    // Implements the TrcRobot.RobotCommand interface.
+    // Implements the TrcCommand abstract methods.
     //
 
     /**
-     * This method starts the RobotCommand. It is called to set the state to start from the beginning. Typically,
-     * you will reset the state machine to the initial state and reset any timers used by the command.
+     * This method is called by start to set up the command to run from the beginning.
      */
     @Override
-    public void start()
+    protected void startCommand()
     {
         sm.start(State.START);
-    }   //start
+    }   //startCommand
 
     /**
-     * This method cancels the command if it is active.
+     * This method is called when the command is completed or canceled to stop what it is doing.
+     *
+     * @param completed specifies true if the command completed, false if it was canceled.
      */
     @Override
-    public void cancel()
+    protected void stopCommand(boolean completed)
     {
         timer.cancel();
         if (robot.shooterSubsystem != null)
@@ -125,27 +127,16 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
             robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
         }
         sm.stop();
-    }   //cancel
+    }   //stopCommand
 
     /**
-     * This method checks if the current RobotCommand  is running.
-     *
-     * @return true if the command is running, false otherwise.
-     */
-    @Override
-    public boolean isActive()
-    {
-        return sm.isEnabled();
-    }   //isActive
-
-    /**
-     * This method must be called periodically by the caller to drive the command sequence forward.
+     * This method is called periodically on the main robot thread to run the command.
      *
      * @param elapsedTime specifies the elapsed time in seconds since the start of the robot mode.
      * @return true if the command sequence is completed, false otherwise.
      */
     @Override
-    public boolean cmdPeriodic(double elapsedTime)
+    protected boolean runCmdTask(double elapsedTime)
     {
         State state = sm.checkReadyAndGetState();
 
@@ -199,7 +190,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                     {
                         robot.globalTracer.traceInfo(moduleName, "***** Do delay " + startDelay + "s.");
                         timer.set(startDelay, event);
-                        sm.waitForSingleEvent(event, State.DELAY_DONE);
+                        sm.waitForEvents(State.DELAY_DONE, event);
                     }
                     else
                     {
@@ -242,8 +233,8 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                     pickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
                     intermediatePose = pickupPose.clone();
                     endPose = pickupPose.clone();
-                    intermediatePose.y += 18.0;
-                    endPose.x += 40.0;
+                    intermediatePose.x += 18.0;
+                    endPose.y -= 40.0;
 
                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
                     robot.robotBase.purePursuitDrive.start(
@@ -266,13 +257,13 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                         },
                         robot.adjustPathByAlliance(autoChoices.alliance, intermediatePose, pickupPose, endPose));
                     robot.shooterSubsystem.enableGoalTracking(true, false, true, true);
-                    sm.waitForSingleEvent(event, State.FINISH_PICKUP);
+                    sm.waitForEvents(State.FINISH_PICKUP, event);
                     break;
 
                 case PICKUP_OUTPOST:
                     pickupPose = RobotParams.Game.BLUE_OUTPOST_PICKUP_POSE;
                     intermediatePose = pickupPose.clone();
-                    intermediatePose.y += 48.0;
+                    intermediatePose.x += 48.0;
 
                     if (robot.intakeSubsystem != null)
                     {
@@ -295,12 +286,12 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                         },
                         robot.adjustPathByAlliance(autoChoices.alliance, intermediatePose, pickupPose));
                     robot.shooterSubsystem.enableGoalTracking(true, false, true, true);    
-                    sm.waitForSingleEvent(event, State.OUTPOST_DELAY);
+                    sm.waitForEvents(State.OUTPOST_DELAY, event);
                     break;
 
                 case OUTPOST_DELAY:
                     timer.set(2.0, event);
-                    sm.waitForSingleEvent(event, State.FINISH_PICKUP);
+                    sm.waitForEvents(State.FINISH_PICKUP, event);
                     break;
                 
                 case FINISH_PICKUP:
@@ -316,7 +307,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                     if (robot.shooterSubsystem != null)
                     {
                         robot.autoShootTask.autoShoot(null, event, true, true, false);
-                        sm.waitForSingleEvent(event, nextState);
+                        sm.waitForEvents(nextState, event);
                     }
                     else
                     {
@@ -329,41 +320,41 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                               autoChoices.startPos == AutoStartPos.START_POS_CENTER &&
                               autoChoices.moveTo == MoveTo.DEPOT;
 
-                    // (-291.47,167.7345,90.0) or (-26.22,167.7345,-90.0)
+                    // (167.7345,291.47,-90.0) or (167.7345,26.22,90.0)
                     startPose = atDepot? RobotParams.Game.STARTPOS_BLUE_DEPOT: RobotParams.Game.STARTPOS_BLUE_OUTPOST;
-                    // (-261.8,281.61,90.0) or (-55.89,281.61,-90.0)
+                    // (281.61,261.8,-90.0) or (281.61,55.89,90.0)
                     pickupPose = atDepot?
                         RobotParams.Game.BLUE_DEPOT_NEUTRAL_PICKUP_POSE.clone():
                         RobotParams.Game.BLUE_OUTPOST_NEUTRAL_PICKUP_POSE.clone();
                     endPose = pickupPose.clone();
-                    // (-111.8,281.61,90.0) or (-205.89,281.61,-90.0)
-                    endPose.x += atDepot? 95.0: -95.0;    // Plow distance
+                    // (281.61,111.8,-90.0) or (281.61,205.89,90.0)
+                    endPose.y -= atDepot? 95.0: -95.0;    // Plow distance
                     intermediatePose = pickupPose.clone();
-                    // (-279.8,281.61,90.0) or (-37.89,281.61,-90.0)
-                    intermediatePose.x += atDepot? -18.0: 18.0;
+                    // (281.61,279.8,-90.0) or (281.61,37.89,90.0)
+                    intermediatePose.y -= atDepot? -18.0: 18.0;
                     neutralZonePath = new TrcPose2D[] {intermediatePose, pickupPose, endPose};
                     robot.globalTracer.traceInfo(
                         moduleName, "NeutralZonePath:\nstartPose=%s\nintermediatePose=%s\npickupPose=%s\nendPose=%s",
                         startPose, intermediatePose, pickupPose, endPose);
 
                     TrcPose2D returnIntermediatePose = intermediatePose.clone();
-                    returnIntermediatePose.angle = -180.0;
+                    returnIntermediatePose.angle = 180.0;
                     TrcPose2D returnPose = startPose.clone();
-                    returnPose.angle = -180.0;
-                    returnPose.x += atDepot? 19.0 : -10.0;
-                    returnPose.y -= atDepot? 40.0: 24.0;
+                    returnPose.angle = 180.0;
+                    returnPose.y -= atDepot? 19.0 : -10.0;
+                    returnPose.x -= atDepot? 40.0: 24.0;
                     if (!atDepot)
                     {
                         TrcPose2D outpostPickupPose = RobotParams.Game.BLUE_OUTPOST_PICKUP_POSE;
                         // TrcPose2D outpostIntermediatePose = outpostPickupPose.clone();
-                        // outpostIntermediatePose.y += 48.0;
+                        // outpostIntermediatePose.x += 48.0;
                         neutralZoneReturnPath = new TrcPose2D[] {pickupPose, returnIntermediatePose, returnPose, outpostPickupPose};
                     }
                     else
                     {
                         TrcPose2D depotPickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
                         TrcPose2D depotEndPose = depotPickupPose.clone();
-                        depotEndPose.y -= 45.0;
+                        depotEndPose.x -= 45.0;
                         neutralZoneReturnPath = new TrcPose2D[] {pickupPose, returnIntermediatePose, returnPose, depotPickupPose, depotEndPose};
                     }
                     robot.globalTracer.traceInfo(
@@ -386,13 +377,13 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                     {
                         if (atDepot)
                         {
-                            pickupPose.x += increment;
-                            endPose.x += increment;
+                            pickupPose.y -= increment;
+                            endPose.y -= increment;
                         }
                         else
                         {
-                            pickupPose.x -= increment;
-                            endPose.x -= increment;
+                            pickupPose.y += increment;
+                            endPose.y += increment;
                         }
                     }
 
@@ -421,7 +412,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                         },
                         robot.adjustPathByAlliance(autoChoices.alliance, neutralZonePath));
                     robot.shooterSubsystem.enableGoalTracking(true, false, true, true);
-                    sm.waitForSingleEvent(event, State.RETURN_TO_SCORE_POS);
+                    sm.waitForEvents(State.RETURN_TO_SCORE_POS, event);
                     break;
 
                 case RETURN_TO_SCORE_POS:
@@ -456,13 +447,13 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                             }
                         },
                         robot.adjustPathByAlliance(autoChoices.alliance, neutralZoneReturnPath));
-                    sm.waitForSingleEvent(event, State.SHOOT_DELAY);
+                    sm.waitForEvents(State.SHOOT_DELAY, event);
                     break;
                 
                 case SHOOT_DELAY:
                     nextState = autoChoices.doClimb ? State.GO_TO_CLIMB_POS: State.DONE;
                     timer.set(10.0, event);
-                    sm.waitForSingleEvent(event, nextState);
+                    sm.waitForEvents(nextState, event);
                     break;
 
                 case SHOOT_NEUTRAL_FUEL:
@@ -476,7 +467,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                     if (robot.autoShootTask != null)
                     {
                         robot.autoShootTask.autoShoot(null, event, true, true, false);
-                        sm.waitForSingleEvent(event, nextState, 8.0);
+                        sm.waitForEvents(nextState, 8.0, event);
                     }
                     else
                     {
@@ -492,7 +483,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                     robot.robotBase.purePursuitDrive.start(
                         null, event, 0.0, false, null,
                         robot.adjustPoseByAlliance(autoChoices.alliance, RobotParams.Game.BLUE_CLIMB_LOOKOUT_POSE));
-                    sm.waitForSingleEvent(event, State.CLIMB);
+                    sm.waitForEvents(State.CLIMB, event);
                     break;
 
                 case CLIMB:
@@ -502,7 +493,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                             RobotParams.Game.AUTONOMOUS_PERIOD - TrcTimer.getModeElapsedTime() - 3.5;
                         robot.autoClimbTask.autoClimb(
                             null, event, autoChoices.alliance, autoChoices.climbSide, climbDelay > 0.0? climbDelay: 0.0);
-                        sm.waitForSingleEvent(event, State.DONE);
+                        sm.waitForEvents(State.DONE, event);
                     }
                     else
                     {
@@ -513,7 +504,7 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
                 case DONE:
                 default:
                     // We are done.
-                    cancel();
+                    sm.stop();
                     break;
             }
             robot.globalTracer.tracePostStateInfo(
@@ -522,6 +513,6 @@ public class CmdRebuiltAuto implements TrcRobot.RobotCommand
         }
 
         return !sm.isEnabled();
-    }   //cmdPeriodic
+    }   //runCmdTask
 
 }   //class CmdRebuiltAuto

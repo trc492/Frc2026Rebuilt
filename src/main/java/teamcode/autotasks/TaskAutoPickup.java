@@ -70,6 +70,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
 
     private Double visionExpiredTime = null;
     private TrcPose2D fuelPose = null;
+    private TaskParams taskParams = null;
 
     /**
      * Constructor: Create an instance of the object.
@@ -93,12 +94,12 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
      */
     public void autoPickup(String owner, TrcEvent completionEvent)
     {
-        TaskParams taskParams = new TaskParams();
+        taskParams = new TaskParams();
         tracer.traceInfo(
             moduleName,
             "autoPickup(owner=" + owner + ", event=" + completionEvent + ", taskParams=" + taskParams + ")");
-        startAutoTask(owner, State.START, taskParams, completionEvent);
-    }   //autoPickuup
+        startAutoTask(owner, State.START, completionEvent);
+    }   //autoPickup
 
     //
     // Implement TrcAutoTask abstract methods.
@@ -150,13 +151,12 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
         tracer.traceInfo(moduleName, "Stopping subsystems.");
         robot.robotBase.cancel(owner);
         robot.intakeSubsystem.cancel();
-   }   //stopSubsystems
+    }   //stopSubsystems
 
     /**
      * This methods is called periodically to run the auto-assist task.
      *
      * @param owner specifies the owner that acquired the subsystem ownerships.
-     * @param params specifies the task parameters.
      * @param state specifies the current state of the task.
      * @param taskType specifies the type of task being run.
      * @param runMode specifies the competition mode (e.g. Autonomous, TeleOp, Test).
@@ -165,11 +165,8 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
      */
     @Override
     protected void runTaskState(
-        String owner, Object params, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode,
-        boolean slowPeriodicLoop)
+        String owner, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
     {
-        // TaskParams taskParams = (TaskParams) params;
-
         switch (state)
         {
             case START:
@@ -189,11 +186,13 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
 
             case FIND_FUEL:
                 // PhotonVision YellowBlob pipeline is configured to sort with largest area first.
-                FrcPhotonVision.DetectedObject object = robot.vision.getBestDetectedFuel(null);
+                FrcPhotonVision.TargetInfo object = robot.vision.getBestDetectedFuel(null);
 
                 if (object != null)
                 {
-                    fuelPose = object.getObjectPose();
+                    // Drive to the fuel and turn to face it (the target pose angle is not the bearing).
+                    TrcPose2D targetPose = object.getTargetPose();
+                    fuelPose = new TrcPose2D(targetPose.x, targetPose.y, object.getTargetBearing());
                     tracer.traceInfo(moduleName, "***** Vision found fuel: objPose=" + fuelPose);
                     if (robot.ledIndicator != null)
                     {
@@ -223,17 +222,13 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
                 tracer.traceInfo(moduleName, "***** Intaking Fuel");
                 robot.intakeSubsystem.setIntakeEnabled(true);
 
-                sm.addEvent(pickupEvent);
-
-
-                if (fuelPose != null && robot.robotBase != null)
+                boolean driving = fuelPose != null && robot.robotBase != null;
+                if (driving)
                 {
                     robot.robotBase.purePursuitDrive.start(owner, driveEvent, 0.0, true, null, fuelPose);
-
-                    sm.addEvent(driveEvent);
                     tracer.traceInfo(moduleName, "***** Drive to fuel at at " + fuelPose);
                 }
-                sm.waitForEvents(State.DONE, false);
+                sm.waitForEvents(State.DONE, false, pickupEvent, driving? driveEvent: null);
                 break;
 
             case DONE:

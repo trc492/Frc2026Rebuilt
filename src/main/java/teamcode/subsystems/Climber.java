@@ -31,10 +31,11 @@ import teamcode.FrcTest;
 import teamcode.RobotParams;
 import trclib.motor.TrcMotor;
 import trclib.motor.TrcMotor.PidParams;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.subsystem.TrcSubsystem;
 
-public class Climber extends TrcSubsystem
+public class Climber extends TrcSubsystem<Void>
 {
     public static final String SUBSYSTEM_NAME = "Climber";
     private static final boolean NEED_ZERO_CAL = true;
@@ -81,6 +82,12 @@ public class Climber extends TrcSubsystem
     private final FrcDashboard dashboard;
     private final TrcMotor climber;
 
+    // Data log entries (see updateDataLog).
+    private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
+    private final TrcDataLog.DoubleEntry currentEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/current", "A");
+    private final TrcDataLog.DoubleEntry posEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/pos", "in");
+    private final TrcDataLog.DoubleEntry targetEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/target", "in");
+
     /**
      * Constructor: Creates an instance of the object.
      */
@@ -117,12 +124,12 @@ public class Climber extends TrcSubsystem
     public void deploy()
     {
         climber.setPosition(Params.CLIMBER_EXTEND_POS);
-    }  //deploy
+    }   //deploy
 
     public void climb()
     {
         climber.setPosition(Params.CLIMBER_RETRACT_POS);
-    } //climb
+    }   //climb
 
     /**
      * This method cancels any pending operations.
@@ -156,6 +163,69 @@ public class Climber extends TrcSubsystem
     }   //resetState
 
     /**
+     * This method is called when gamepad analog control is operated on the subsystem.
+     *
+     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
+     * @param inputs specifies an array of analog values.
+     */
+    @Override
+    public void subsystemControl(boolean altFunc, double... inputs)
+    {
+        // TeleOp controls this subsystem through its own methods.
+    }   //subsystemControl
+
+    /**
+     * This method is called to perform the subsystem action.
+     *
+     * @param action specifies the subsystem action to perform.
+     * @param context specifies the context object for the action.
+     */
+    @Override
+    public void subsystemAction(Void action, Object context)
+    {
+        // TeleOp controls this subsystem through its own methods.
+    }   //subsystemAction
+
+    /**
+     * This method is called to move the tune item if the subsystem owns it.
+     *
+     * @param action specifies the tune action to perform.
+     * @param subsystemName specifies the name of the tune item.
+     */
+    @Override
+    public void tuneSubsystem(TuneAction action, String subsystemName)
+    {
+        // FrcTest moves the tune item.
+    }   //tuneSubsystem
+
+    /**
+     * This method is called to publish the NetworkTable entries for the subsystem to the Dashboard at Subsystem
+     * construction time.
+     */
+    @Override
+    public void publishToDashboard()
+    {
+        // The subsystem puts its status entries in updateStatus.
+    }   //publishToDashboard
+
+    /**
+     * This method appends the subsystem state to its data log entries.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        powerEntry.append(climber.getPower());
+        posEntry.append(climber.getPosition());
+        targetEntry.append(climber.getPidTarget());
+        if (slowLoop)
+        {
+            currentEntry.append(climber.getCurrent());
+        }
+    }   //updateDataLog
+
+    /**
      * This method update the dashboard with the subsystem status.
      *
      * @param lineNum specifies the starting line number to print the subsystem status.
@@ -180,15 +250,15 @@ public class Climber extends TrcSubsystem
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the subsystem
+     * owns it.
+     *
+     * @param subsystemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard()
+    public void updateParamsToDashboard(String subsystemName)
     {
-        String subsystemName = FrcTest.testChoices.getSubsystemName();
-
-        if (!subsystemName.isEmpty())
+        if (subsystemName != null && !subsystemName.isEmpty())
         {
             if (subsystemName.equalsIgnoreCase(Params.CLIMBER_MOTOR_NAME))
             {
@@ -205,15 +275,14 @@ public class Climber extends TrcSubsystem
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item if the subsystem owns it.
+     *
+     * @param subsystemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard()
+    public void updateParamsFromDashboard(String subsystemName)
     {
-        String subsystemName = FrcTest.testChoices.getSubsystemName();
-
-        if (!subsystemName.isEmpty())
+        if (subsystemName != null && !subsystemName.isEmpty())
         {
             TrcMotor.PidParams pidParams = FrcTest.testChoices.getSubsystemPidParameters();
             boolean foundMatch = false;

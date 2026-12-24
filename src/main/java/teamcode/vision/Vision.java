@@ -34,12 +34,13 @@ import edu.wpi.first.math.util.Units;
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcField;
 import frclib.vision.FrcPhotonVision;
-import frclib.vision.FrcPhotonVision.DetectedObject;
+import frclib.vision.FrcPhotonVision.TargetInfo;
 import teamcode.Dashboard;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.subsystems.Shooter;
 import teamcode.subsystems.DriveBase.RobotType;
+import trclib.dataprocessor.TrcUtil;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPose3D;
 import trclib.robotcore.TrcDbgTrace;
@@ -53,29 +54,29 @@ public class Vision //implements TrcVision.ObjectInfo
     // Rebuilt Left Shooter camera info
     public static final TrcVision.CameraInfo leftShooterCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("OV9782_LeftShooter", 640, 480)
-        .setCameraPose(Shooter.Params.LTURRET_X_OFFSET, Shooter.Params.LTURRET_Y_OFFSET, 19.26, 0.0, 25.0, 0.0);
+        .setCameraPose(Shooter.Params.LTURRET_X_OFFSET, Shooter.Params.LTURRET_Y_OFFSET, 19.26, 0.0, -25.0, 0.0);
     // Rebuilt Intake camera info
     public static final TrcVision.CameraInfo rightShooterCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("OV9782_RightShooter", 640, 480)
-        .setCameraPose(Shooter.Params.RTURRET_X_OFFSET, Shooter.Params.RTURRET_Y_OFFSET, 19.26, 0.0, 25.0, 0.0);
+        .setCameraPose(Shooter.Params.RTURRET_X_OFFSET, Shooter.Params.RTURRET_Y_OFFSET, 19.26, 0.0, -25.0, 0.0);
 
     // Reefscape Front camera info
     public static final TrcVision.CameraInfo reefscapeFrontCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("FrontOV9782", 1280, 800)
-        .setCameraPose(-0.25, 5.75, 7.0, 0.0, 21.8346, 0.0);
+        .setCameraPose(5.75, 0.25, 7.0, 0.0, -21.8346, 0.0);
     // Reefscape Back camera info
     public static final TrcVision.CameraInfo reefscapeBackCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("BackOV9782", 1280, 800)
-        .setCameraPose(0.0, -1.563, 41.374, 180.0, 9.1241, 0.0);
+        .setCameraPose(-1.563, 0.0, 41.374, 0.0, -9.1241, 180.0);
 
     // Maestro Front camera info
     public static final TrcVision.CameraInfo maestroFrontCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("OV9281", 640, 480)
-        .setCameraPose(-3.5, -2.375, 23.125, 0.0, 33.0, 0.0);
+        .setCameraPose(-2.375, 3.5, 23.125, 0.0, -33.0, 0.0);
     // Maestro Back camera info
     public static final TrcVision.CameraInfo maestroBackCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("OV9782", 640, 480)
-        .setCameraPose(-0.5, -5.375, 20.0, 180.0, -17.5, 0.0);
+        .setCameraPose(-5.375, 0.5, 20.0, 0.0, 17.5, 180.0);
 
     public static final double ONTARGET_THRESHOLD = 0.5;    // in degrees
 
@@ -89,7 +90,7 @@ public class Vision //implements TrcVision.ObjectInfo
         PipelineType(int value)
         {
             pipelineIndex = value;
-        }
+        }   //PipelineType
     }   //enum PipelineType
 
     private final TrcDbgTrace tracer;
@@ -99,9 +100,6 @@ public class Vision //implements TrcVision.ObjectInfo
     public final FrcPhotonVision leftShooterVision;
     public final FrcPhotonVision rightShooterVision;
     public final FrcPhotonVision intakeVision;
-    private final Transform3d leftShooterCamFromRobot;
-    private final Transform3d rightShooterCamFromRobot;
-    // private final Transform3d intakeCamFromRobot;
     private PipelineType leftShooterPipeline = PipelineType.APRILTAG;
     private PipelineType rightShooterPipeline = PipelineType.APRILTAG;
     private PipelineType intakePipeline = PipelineType.YELLOW_FUEL;
@@ -124,20 +122,12 @@ public class Vision //implements TrcVision.ObjectInfo
             leftShooterVision = new FrcPhotonVision(
                 robot.robotInfo.camInfos[0], this::getAprilTagGroundOffset,
                 RobotParams.Preferences.robotType == RobotType.RebuiltRobot? this::getLeftShooterRobotToCamera: null);
-            leftShooterCamFromRobot = new Transform3d(
-                new Translation3d(Units.inchesToMeters(robot.robotInfo.camInfos[0].camPose.y),
-                                  -Units.inchesToMeters(robot.robotInfo.camInfos[0].camPose.x),
-                                  Units.inchesToMeters(robot.robotInfo.camInfos[0].camPose.z)),
-                new Rotation3d(Units.degreesToRadians(robot.robotInfo.camInfos[0].camPose.roll),
-                               -Units.degreesToRadians(robot.robotInfo.camInfos[0].camPose.pitch),
-                               -Units.degreesToRadians(robot.robotInfo.camInfos[0].camPose.yaw)));
             dashboard.refreshKey("Vision/" + robot.robotInfo.camInfos[0].camName, "");
             leftShooterVision.setPipelineIndex(leftShooterPipeline.pipelineIndex);
         }
         else
         {
             leftShooterVision = null;
-            leftShooterCamFromRobot = null;
         }
 
         if (robot.robotInfo.camInfos.length > 1 && robot.robotInfo.camInfos[1] != null)
@@ -147,20 +137,12 @@ public class Vision //implements TrcVision.ObjectInfo
             rightShooterVision = new FrcPhotonVision(
                 robot.robotInfo.camInfos[1], this::getAprilTagGroundOffset,
                 RobotParams.Preferences.robotType == RobotType.RebuiltRobot? this::getRightShooterRobotToCamera: null);
-            rightShooterCamFromRobot = new Transform3d(
-                new Translation3d(Units.inchesToMeters(robot.robotInfo.camInfos[1].camPose.y),
-                                  -Units.inchesToMeters(robot.robotInfo.camInfos[1].camPose.x),
-                                  Units.inchesToMeters(robot.robotInfo.camInfos[1].camPose.z)),
-                new Rotation3d(Units.degreesToRadians(robot.robotInfo.camInfos[1].camPose.roll),
-                               -Units.degreesToRadians(robot.robotInfo.camInfos[1].camPose.pitch),
-                               -Units.degreesToRadians(robot.robotInfo.camInfos[1].camPose.yaw)));
             dashboard.refreshKey("Vision/" + robot.robotInfo.camInfos[1].camName, "");
             rightShooterVision.setPipelineIndex(rightShooterPipeline.pipelineIndex);
         }
         else
         {
             rightShooterVision = null;
-            rightShooterCamFromRobot = null;
         }
 
         if (robot.robotInfo.camInfos.length > 2 && robot.robotInfo.camInfos[2] != null)
@@ -168,20 +150,12 @@ public class Vision //implements TrcVision.ObjectInfo
             tracer.traceInfo(moduleName, "Creating IntakeVision for camera %s.", robot.robotInfo.camInfos[2].camName);
             // Intake camera is mounted fixed, no need to provide CameraLocation method.
             intakeVision = new FrcPhotonVision(robot.robotInfo.camInfos[2], (obj)-> 0.0, null);
-            // intakeCamFromRobot = new Transform3d(
-            //     new Translation3d(Units.inchesToMeters(robot.robotInfo.camInfos[2].camPose.y),
-            //                       -Units.inchesToMeters(robot.robotInfo.camInfos[2].camPose.x),
-            //                       Units.inchesToMeters(robot.robotInfo.camInfos[2].camPose.z)),
-            //     new Rotation3d(Units.degreesToRadians(robot.robotInfo.camInfos[2].camPose.roll),
-            //                    -Units.degreesToRadians(robot.robotInfo.camInfos[2].camPose.pitch),
-            //                    -Units.degreesToRadians(robot.robotInfo.camInfos[2].camPose.yaw)));
             dashboard.refreshKey("Vision/" + robot.robotInfo.camInfos[2].camName, "");
-            rightShooterVision.setPipelineIndex(intakePipeline.pipelineIndex);
+            intakeVision.setPipelineIndex(intakePipeline.pipelineIndex);
         }
         else
         {
             intakeVision = null;
-            // intakeCamFromRobot = null;
         }
 
         FrcDashboard.getInstance().addStatusUpdate(moduleName, this::updateStatus);
@@ -201,16 +175,18 @@ public class Vision //implements TrcVision.ObjectInfo
             TrcPose3D camPose = camInfo.camPose;
             double turretAngleRad =
                 robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition()): 0.0;
-            double camXOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.sin(turretAngleRad);
-            double camYOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.cos(turretAngleRad);
+            // The camera sits CAM_ROTATE_RADIUS from the turret center in the direction the turret faces (turret
+            // angle is counter-clockwise positive from robot forward).
+            double camXOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.cos(turretAngleRad);
+            double camYOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.sin(turretAngleRad);
 
             robotToCam = new Transform3d(
-                new Translation3d(Units.inchesToMeters(camPose.y + camYOffset),
-                                  -Units.inchesToMeters(camPose.x + camXOffset),
+                new Translation3d(Units.inchesToMeters(camPose.x + camXOffset),
+                                  Units.inchesToMeters(camPose.y + camYOffset),
                                   Units.inchesToMeters(camPose.z)),
                 new Rotation3d(Units.degreesToRadians(camPose.roll),
-                               -Units.degreesToRadians(camPose.pitch),
-                               -turretAngleRad));
+                               Units.degreesToRadians(camPose.pitch),
+                               turretAngleRad));
         }
 
         return robotToCam;
@@ -240,7 +216,7 @@ public class Vision //implements TrcVision.ObjectInfo
      * This method returns the ground offset of the detected target.
      *
      * @param object specifes the detected object.
-     * @return target ground offset.
+     * @return target ground offset in inches.
      */
     private double getAprilTagGroundOffset(Object object)
     {
@@ -250,7 +226,7 @@ public class Vision //implements TrcVision.ObjectInfo
         // Check it before access the AprilTag pose.
         if (aprilTagPose != null)
         {
-            aprilTagGroundOffset = aprilTagPose.getZ();
+            aprilTagGroundOffset = Units.metersToInches(aprilTagPose.getZ());
         }
 
         return aprilTagGroundOffset;
@@ -263,22 +239,21 @@ public class Vision //implements TrcVision.ObjectInfo
      * @param aprilTagIds specifies the AprilTag IDs to look for, can be null if detecting any AprilTags.
      * @return best detected AprilTag.
      */
-    public DetectedObject getBestDetectedAprilTag(
-        Comparator<? super PhotonTrackedTarget> comparator, int... aprilTagIds)
+    public TargetInfo getBestDetectedAprilTag(Comparator<? super TargetInfo> comparator, int... aprilTagIds)
     {
-        DetectedObject detectedAprilTag;
-        DetectedObject leftShooterAprilTag =
-            leftShooterVision != null? leftShooterVision.getDetectedAprilTag(comparator, aprilTagIds): null;
-        DetectedObject rightShooterAprilTag =
-            rightShooterVision != null? rightShooterVision.getDetectedAprilTag(comparator, aprilTagIds): null;
+        TargetInfo detectedAprilTag;
+        TargetInfo leftShooterAprilTag =
+            leftShooterVision != null? leftShooterVision.getBestDetectedAprilTag(comparator, aprilTagIds): null;
+        TargetInfo rightShooterAprilTag =
+            rightShooterVision != null? rightShooterVision.getBestDetectedAprilTag(comparator, aprilTagIds): null;
 
         // TODO: Need to adjust detected AprilTag Pose from robot center instead of from the camera.
         // TODO: Do we really need this method if we are shooting by Odometry?!
         if (leftShooterAprilTag != null && rightShooterAprilTag != null)
         {
             // Both left and right shooters see AprilTags, pick the closest one.
-            double leftShooterAprilTagDistance = leftShooterAprilTag.getObjectDepth();
-            double rightShooterAprilTagDistance = rightShooterAprilTag.getObjectDepth();
+            double leftShooterAprilTagDistance = leftShooterAprilTag.getTargetDistance();
+            double rightShooterAprilTagDistance = rightShooterAprilTag.getTargetDistance();
 
             detectedAprilTag = leftShooterAprilTagDistance < rightShooterAprilTagDistance?
                 leftShooterAprilTag: rightShooterAprilTag;
@@ -321,10 +296,10 @@ public class Vision //implements TrcVision.ObjectInfo
      * @param comparator specifies comparator for sorting the detected objects, can be null if not provided.
      * @return best detected object.
      */
-    public DetectedObject getBestDetectedFuel(Comparator<? super PhotonTrackedTarget> comparator)
+    public TargetInfo getBestDetectedFuel(Comparator<? super TargetInfo> comparator)
     {
         // TODO: Should we just provide a comparator and not from the caller?
-        DetectedObject detectedObj = intakeVision != null? intakeVision.getBestDetectedObject(comparator): null;
+        TargetInfo detectedObj = intakeVision != null? intakeVision.getBestDetectedTarget(comparator): null;
 
         if (detectedObj != null && robot.ledIndicator != null)
         {
@@ -342,28 +317,44 @@ public class Vision //implements TrcVision.ObjectInfo
      * @return positive value if target 2 area is greater than target 1, negative value if target 2 area is smaller
      *         than target 1, zero if areas are equal.
      */
-    public int compareAreas(PhotonTrackedTarget t1, PhotonTrackedTarget t2)
+    public int compareAreas(TargetInfo t1, TargetInfo t2)
     {
-        return (int)((t2.getArea() - t1.getArea())*100);
-    }   //compareArea
+        return Double.compare(t2.target.getArea(), t1.target.getArea());
+    }   //compareAreas
 
     /**
      * This method determines the robot's absolute field pose by averaging the robotFieldPose determined by both the
      * left and right shooters.
      *
-     * @return averaged robot field pose.
+     * @return averaged robot field pose, the pose from one camera if only one has a pose, null if none.
      */
     public TrcPose2D getRobotFieldPose()
     {
+        // getRobotToCamera includes the turret angle on robots with turret-mounted cameras.
         TrcPose2D robotFieldPoseFromLeftShooter =
-            leftShooterVision != null? leftShooterVision.getRobotEstimatedPose(leftShooterCamFromRobot): null;
+            leftShooterVision != null?
+                leftShooterVision.getRobotEstimatedPose(leftShooterVision.getRobotToCamera()): null;
         TrcPose2D robotFieldPoseFromRightShooter =
-            rightShooterVision != null? leftShooterVision.getRobotEstimatedPose(rightShooterCamFromRobot): null;
-        // Average the robotFieldPose from the left and right shooter cam.
-        TrcPose2D robotFieldPose = new TrcPose2D(
-            (robotFieldPoseFromLeftShooter.x + robotFieldPoseFromRightShooter.x)/2.0,
-            (robotFieldPoseFromLeftShooter.y + robotFieldPoseFromRightShooter.y)/2.0,
-            (robotFieldPoseFromLeftShooter.angle + robotFieldPoseFromRightShooter.angle)/2.0);
+            rightShooterVision != null?
+                rightShooterVision.getRobotEstimatedPose(rightShooterVision.getRobotToCamera()): null;
+        TrcPose2D robotFieldPose;
+
+        if (robotFieldPoseFromLeftShooter != null && robotFieldPoseFromRightShooter != null)
+        {
+            // Average the robotFieldPose from the left and right shooter cam (heading averaged across +/-180).
+            robotFieldPose = new TrcPose2D(
+                (robotFieldPoseFromLeftShooter.x + robotFieldPoseFromRightShooter.x)/2.0,
+                (robotFieldPoseFromLeftShooter.y + robotFieldPoseFromRightShooter.y)/2.0,
+                TrcUtil.normalizeAngle(
+                    robotFieldPoseFromLeftShooter.angle +
+                    TrcUtil.normalizeAngle(
+                        robotFieldPoseFromRightShooter.angle - robotFieldPoseFromLeftShooter.angle)/2.0));
+        }
+        else
+        {
+            robotFieldPose =
+                robotFieldPoseFromLeftShooter != null? robotFieldPoseFromLeftShooter: robotFieldPoseFromRightShooter;
+        }
 
         TrcDbgTrace.globalTraceDebug(
             moduleName, "RobotPoseLeft=%s, RobotPoseRight=%s, RobotPose=%s",
@@ -423,16 +414,17 @@ public class Vision //implements TrcVision.ObjectInfo
             if (dashboard.getBoolean(
                     Dashboard.DBKEY_PREFERENCE_VISION_STATUS, RobotParams.Preferences.showVisionStatus))
             {
-                DetectedObject detectedObj;
+                TargetInfo detectedObj;
 
                 if (leftShooterVision != null)
                 {
-                    detectedObj = leftShooterVision.getDetectedAprilTag(null, null);
+                    detectedObj = leftShooterVision.getBestDetectedAprilTag(null);
                     if (detectedObj != null)
                     {
                         String msg = String.format(
                             "LShooterVision[%d]:targetPose=%s,robotPose=%s",
-                            detectedObj.target.getFiducialId(), detectedObj.targetPose, detectedObj.robotPose);
+                            detectedObj.target.getFiducialId(), detectedObj.getTargetPose(),
+                            detectedObj.getRobotPose());
                         dashboard.putString("Vision/LeftShooter", msg);
                         dashboard.displayPrintf(lineNum++, msg);
                     }
@@ -444,12 +436,13 @@ public class Vision //implements TrcVision.ObjectInfo
 
                 if (rightShooterVision != null)
                 {
-                    detectedObj = rightShooterVision.getDetectedAprilTag(null, null);
+                    detectedObj = rightShooterVision.getBestDetectedAprilTag(null);
                     if (detectedObj != null)
                     {
                         String msg = String.format(
                             "RShooterVision[%d]:targetPose=%s,robotPose=%s",
-                            detectedObj.target.getFiducialId(), detectedObj.targetPose, detectedObj.robotPose);
+                            detectedObj.target.getFiducialId(), detectedObj.getTargetPose(),
+                            detectedObj.getRobotPose());
                         dashboard.putString("Vision/RightShooter", msg);
                         dashboard.displayPrintf(lineNum++, msg);
                     }
@@ -461,10 +454,10 @@ public class Vision //implements TrcVision.ObjectInfo
 
                 if (intakeVision != null)
                 {
-                    detectedObj = intakeVision.getBestDetectedObject(null);
+                    detectedObj = intakeVision.getBestDetectedTarget(null);
                     if (detectedObj != null)
                     {
-                        String msg = String.format("IntakeVision: targetPose=%s", detectedObj.targetPose);
+                        String msg = String.format("IntakeVision: targetPose=%s", detectedObj.getTargetPose());
                         dashboard.putString("Vision/Intake", msg);
                         dashboard.displayPrintf(lineNum++, msg);
                     }

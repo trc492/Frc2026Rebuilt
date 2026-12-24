@@ -42,6 +42,7 @@ import trclib.dataprocessor.TrcLookupTable.Interpolation;
 import trclib.motor.TrcMotor;
 import trclib.motor.TrcMotor.PidParams;
 import trclib.pathdrive.TrcPose2D;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcRobot;
@@ -56,7 +57,7 @@ import trclib.subsystem.TrcShooter.TargetInfo;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcTimer;
 
-public class Shooter extends TrcSubsystem
+public class Shooter extends TrcSubsystem<Void>
 {
     public static final String SUBSYSTEM_NAME = "Shooter";
     private static final boolean NEED_ZERO_CAL = true;
@@ -215,7 +216,7 @@ public class Shooter extends TrcSubsystem
         public static final MotorType TURRET_MOTOR_TYPE         = MotorType.CanSparkMax;
         public static final SparkMaxMotorParams TURRET_SPARKMAX_PARAMS = new SparkMaxMotorParams(true);
         public static final String TURRET_MOTOR_NAME            = SUBSYSTEM_NAME + ".TurretMotor";
-        public static final boolean TURRET_MOTOR_INVERTED       = false;
+        public static final boolean TURRET_MOTOR_INVERTED       = true;     // pan counter-clockwise positive
         public static final int TURRET_MOTOR_CANID              = RobotParams.HwConfig.CANID_TURRET_MOTOR;
         public static final double TURRET_MOTOR_PID_KP          = 0.045;
         public static final double TURRET_MOTOR_PID_KI          = 0.0;  
@@ -226,22 +227,22 @@ public class Shooter extends TrcSubsystem
         public static final double TURRET_PID_SETTLING          = 0.0;
         public static final boolean TURRET_SOFTWARE_PID_ENABLED = false;
         public static final double TURRET_POWER_LIMIT           = 1.0;
-        public static final double TURRET_POS_OFFSET            = 180.0;
+        public static final double TURRET_POS_OFFSET            = -180.0;
         public static final double TURRET_ENC_RANGE_LOWER       = -180.0;
         public static final double TURRET_ENC_RANGE_UPPER       = 180.0;
-        public static final double TURRET_X_OFFSET              = 0.0;
-        public static final double TURRET_Y_OFFSET              = -6.0;         // inches from robot center
-        // Physical Range: -172.0 to 180.0
+        public static final double TURRET_X_OFFSET              = -6.0;         // inches from robot center
+        public static final double TURRET_Y_OFFSET              = 0.0;
+        // Physical Range: -180.0 to 172.0
         public static final double TURRET_FORBIDDEN_ZONE_WIDTH  = 8.0;
-        public static final double TURRET_FORBIDDEN_MIN_POS     = -180.0 + TURRET_FORBIDDEN_ZONE_WIDTH/2.0;
-        public static final double TURRET_MIN_POS               = -170.0;
-        public static final double TURRET_MAX_POS               = 178.0;
+        public static final double TURRET_FORBIDDEN_MAX_POS     = 180.0 - TURRET_FORBIDDEN_ZONE_WIDTH/2.0;
+        public static final double TURRET_MIN_POS               = -178.0;
+        public static final double TURRET_MAX_POS               = 170.0;
         public static final double TURRET_CONFLICT_ZONE_LOW     = 60.0;
         public static final double TURRET_CONFLICT_ZONE_HIGH    = 120.0;
         public static final double TURRET_POS_PRESET_TOLERANCE  = 5.0;
         public static final double[] TURRET_POS_PRESETS         =
             {TURRET_MIN_POS, -135.0, -90.0, -45.0, 0.0, 45.0, 90.0, 135.0, TURRET_MAX_POS};
-        public static final double TURRET_ZERO_CAL_POWER        = 0.5;
+        public static final double TURRET_ZERO_CAL_POWER        = -0.5;
         public static final double TURRET_ZERO_CAL_TIMEOUT      = 6.0;
         public static final double TURRET_STALL_MIN_POWER       = Math.abs(TURRET_ZERO_CAL_POWER) * 0.9;
         public static final double TURRET_STALL_TOLERANCE       = 2.0;          // in degrees
@@ -249,16 +250,16 @@ public class Shooter extends TrcSubsystem
         public static final double TURRET_STALL_RESET_TIMEOUT   = 0.5;
         public static final double TURRET_CURRENT_LIMIT         = 20.0;
 
-        public static final boolean TURRET_ABS_ENC_INVERTED     = true;
+        public static final boolean TURRET_ABS_ENC_INVERTED     = false;    // pan counter-clockwise positive
         public static final double TURRET_ABS_ENC_SCALE         = 360.0;
         public static final double TURRET_ABS_ENC_POS_OFFSET    = -180.0;
         public static final double TURRET_ABS_ENC_ZERO_OFFSET   = 0.0;
 
         public static final double CAM_ROTATE_RADIUS            = 5.800896;         // inches from turret center
-        public static final double LTURRET_X_OFFSET             = -7.375;           // inches from robot center
-        public static final double LTURRET_Y_OFFSET             = TURRET_Y_OFFSET;  // inches from robot center
-        public static final double RTURRET_X_OFFSET             = 7.376;            // inches from robot center
-        public static final double RTURRET_Y_OFFSET             = TURRET_Y_OFFSET;  // inches from robot center
+        public static final double LTURRET_X_OFFSET             = TURRET_X_OFFSET;  // inches from robot center
+        public static final double LTURRET_Y_OFFSET             = 7.375;            // inches from robot center
+        public static final double RTURRET_X_OFFSET             = TURRET_X_OFFSET;  // inches from robot center
+        public static final double RTURRET_Y_OFFSET             = -7.376;           // inches from robot center
 
         // Common Transfer Motor Characteristics
         public static final MotorType TRANSFER_MOTOR_TYPE       = MotorType.CanSparkMax;
@@ -300,7 +301,7 @@ public class Shooter extends TrcSubsystem
         AimInfo rightShooterAimInfo = null;
         TrcTriggerThresholdZones fieldLengthTrigger = null;
         TrcTriggerThresholdZones fieldWidthTrigger = null;
-        TrcShooter.GoalTrackingParams goalTrackingParams = null;
+        TrcShooter.TargetTrackingParams goalTrackingParams = null;
         TrcEvent turretReadyEvent = null;
         double turretReadyTimeout = 0.0;
         boolean noPassback = false;
@@ -311,21 +312,23 @@ public class Shooter extends TrcSubsystem
         TrcShooter shooter;
         TrcRollerIntake transfer;
         TrcTimer timer;
+        TrcTriggerThresholdRange velTrigger;
         TrcEvent.Callback velTriggerCallback;
         boolean autoStop;
         TrcEvent completionEvent;
 
         ShooterContext(
-            TrcShooter shooter, TrcRollerIntake transfer, TrcTimer timer, TrcEvent.Callback velTriggerCallback,
-            boolean autoStop)
+            TrcShooter shooter, TrcRollerIntake transfer, TrcTimer timer, TrcTriggerThresholdRange velTrigger,
+            TrcEvent.Callback velTriggerCallback, boolean autoStop)
         {
             this.shooter = shooter;
             this.transfer = transfer;
             this.timer = timer;
+            this.velTrigger = velTrigger;
             this.velTriggerCallback = velTriggerCallback;
             this.autoStop = autoStop;
             this.completionEvent = null;
-        }
+        }   //ShooterContext
     }   //class ShooterContext
 
     public enum TrackingMode
@@ -352,6 +355,24 @@ public class Shooter extends TrcSubsystem
     private final TrcDbgTrace tracer;
     private boolean turretZeroCalibrated = Params.TURRET_HAS_ABS_ENC;
 
+    // Data log entries (see updateDataLog).
+    private final TrcDataLog.DoubleEntry leftRpmEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/leftRpm", "rpm");
+    private final TrcDataLog.DoubleEntry leftTargetRpmEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/leftTargetRpm", "rpm");
+    private final TrcDataLog.DoubleEntry rightRpmEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/rightRpm", "rpm");
+    private final TrcDataLog.DoubleEntry rightTargetRpmEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/rightTargetRpm", "rpm");
+    private final TrcDataLog.DoubleEntry leftTiltEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/leftTilt", "deg");
+    private final TrcDataLog.DoubleEntry rightTiltEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/rightTilt", "deg");
+    private final TrcDataLog.DoubleEntry turretEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/turret", "deg");
+    private final TrcDataLog.DoubleEntry turretTargetEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/turretTarget", "deg");
+    private final TrcDataLog.DoubleEntry feederPowerEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/feederPower", null);
+
     /**
      * Constructor: Creates an instance of the object.
      */
@@ -366,23 +387,23 @@ public class Shooter extends TrcSubsystem
         if (RobotParams.Preferences.useLeftShooter)
         {
             FrcShooter.Params lShooterParams = new FrcShooter.Params()
-                .setShooterMotor1(
+                .setShootMotor1(
                     Params.LSHOOTER_PRIMARY_MOTOR_NAME, Params.SHOOTER_MOTOR_TYPE, Params.LSHOOTER_PRIMARY_MOTOR_INVERTED,
-                    Params.LSHOOTER_PRIMARY_MOTOR_CANID, null, null, true)
-                .setShooterMotor2(
+                    true, false, Params.LSHOOTER_PRIMARY_MOTOR_CANID, null, null)
+                .setShootMotor2(
                     Params.LSHOOTER_FOLLOWER_MOTOR_NAME, Params.SHOOTER_MOTOR_TYPE, Params.LSHOOTER_FOLLOWER_MOTOR_INVERTED,
-                    Params.LSHOOTER_FOLLOWER_MOTOR_CANID, null, null, false, true);
+                    true, false, Params.LSHOOTER_FOLLOWER_MOTOR_CANID, null, null, true);
             if (Params.SHOOTER_HAS_TILT)
             {
                 lShooterParams
                     .setTiltMotor(
-                        Params.LTILT_MOTOR_NAME, Params.TILT_MOTOR_TYPE, Params.LTILT_MOTOR_INVERTED,
+                        Params.LTILT_MOTOR_NAME, Params.TILT_MOTOR_TYPE, Params.LTILT_MOTOR_INVERTED, true, true,
                         Params.LTILT_MOTOR_CANID, null, Params.TILT_SPARKMAX_PARAMS,
                         new TrcShooter.PanTiltParams(Params.TILT_POWER_LIMIT, Params.TILT_MIN_POS, Params.TILT_MAX_POS))
                     .setTiltMotorPosPresets(Params.TILT_POS_PRESET_TOLERANCE, Params.TILT_POS_PRESETS);
             }
             leftShooter = new FrcShooter(SUBSYSTEM_NAME + ".LeftShooter", lShooterParams).getShooter();
-            motor = leftShooter.getShooterMotor1();
+            motor = leftShooter.getShootMotor1();
             ((FrcCANTalonFX) motor).setFOCEnabled(Params.SHOOTER_FOC_ENABLED);
             motor.setPositionSensorScaleAndOffset(Params.SHOOTER_MOTOR_REV_PER_COUNT, 0.0);
             motor.setVelocityPidParameters(
@@ -416,7 +437,7 @@ public class Shooter extends TrcSubsystem
                 FrcRollerIntake.Params transferParams = new FrcRollerIntake.Params()
                     .setPrimaryMotor(
                         Params.LTRANSFER_MOTOR_NAME, Params.TRANSFER_MOTOR_TYPE, Params.LTRANSFER_MOTOR_INVERTED,
-                        Params.LTRANSFER_MOTOR_CANID, null, Params.TRANSFER_SPARKMAX_PARAMS)
+                        true, true, Params.LTRANSFER_MOTOR_CANID, null, Params.TRANSFER_SPARKMAX_PARAMS)
                     .setPowerLevels(
                         Params.TRANSFER_INTAKE_POWER, Params.TRANSFER_EJECT_POWER, Params.TRANSFER_RETAIN_POWER)
                     .setFinishDelays(Params.TRANSFER_INTAKE_FINISH_DELAY, Params.TRANSFER_EJECT_FINISH_DELAY)
@@ -433,6 +454,8 @@ public class Shooter extends TrcSubsystem
             }
             leftShooterContext = new ShooterContext(
                 leftShooter, leftTransfer, new TrcTimer(instanceName + ".leftTriggerTimer"),
+                new TrcTriggerThresholdRange(
+                    leftShooter + ".ShootMotor1VelTrigger", leftShooter::getShootMotor1RPM),
                 this::leftVelTriggerCallback, false);
         }
         else
@@ -445,25 +468,25 @@ public class Shooter extends TrcSubsystem
         if (RobotParams.Preferences.useRightShooter)
         {
             FrcShooter.Params rShooterParams = new FrcShooter.Params()
-                .setShooterMotor1(
+                .setShootMotor1(
                     Params.RSHOOTER_PRIMARY_MOTOR_NAME, Params.SHOOTER_MOTOR_TYPE,
-                    Params.RSHOOTER_PRIMARY_MOTOR_INVERTED, Params.RSHOOTER_PRIMARY_MOTOR_CANID, null,
-                    null, true)
-                .setShooterMotor2(
+                    Params.RSHOOTER_PRIMARY_MOTOR_INVERTED, true, false, Params.RSHOOTER_PRIMARY_MOTOR_CANID, null,
+                    null)
+                .setShootMotor2(
                     Params.RSHOOTER_FOLLOWER_MOTOR_NAME, Params.SHOOTER_MOTOR_TYPE,
-                    Params.RSHOOTER_FOLLOWER_MOTOR_INVERTED, Params.RSHOOTER_FOLLOWER_MOTOR_CANID, null,
-                    null, false, true);
+                    Params.RSHOOTER_FOLLOWER_MOTOR_INVERTED, true, false, Params.RSHOOTER_FOLLOWER_MOTOR_CANID, null,
+                    null, true);
             if (Params.SHOOTER_HAS_TILT)
             {
                 rShooterParams
                     .setTiltMotor(
-                        Params.RTILT_MOTOR_NAME, Params.TILT_MOTOR_TYPE, Params.RTILT_MOTOR_INVERTED,
+                        Params.RTILT_MOTOR_NAME, Params.TILT_MOTOR_TYPE, Params.RTILT_MOTOR_INVERTED, true, true,
                         Params.RTILT_MOTOR_CANID, null, Params.TILT_SPARKMAX_PARAMS,
                         new TrcShooter.PanTiltParams(Params.TILT_POWER_LIMIT, Params.TILT_MIN_POS, Params.TILT_MAX_POS))
                     .setTiltMotorPosPresets(Params.TILT_POS_PRESET_TOLERANCE, Params.TILT_POS_PRESETS);
             }
             rightShooter = new FrcShooter(SUBSYSTEM_NAME + ".RightShooter", rShooterParams).getShooter();
-            motor = rightShooter.getShooterMotor1();
+            motor = rightShooter.getShootMotor1();
             ((FrcCANTalonFX) motor).setFOCEnabled(Params.SHOOTER_FOC_ENABLED);
             motor.setPositionSensorScaleAndOffset(Params.SHOOTER_MOTOR_REV_PER_COUNT, 0.0);
             motor.setVelocityPidParameters(
@@ -497,7 +520,7 @@ public class Shooter extends TrcSubsystem
                 FrcRollerIntake.Params transferParams = new FrcRollerIntake.Params()
                     .setPrimaryMotor(
                         Params.RTRANSFER_MOTOR_NAME, Params.TRANSFER_MOTOR_TYPE, Params.RTRANSFER_MOTOR_INVERTED,
-                        Params.RTRANSFER_UPPER_MOTOR_CANID, null, Params.TRANSFER_SPARKMAX_PARAMS)
+                        true, true, Params.RTRANSFER_UPPER_MOTOR_CANID, null, Params.TRANSFER_SPARKMAX_PARAMS)
                     .setPowerLevels(
                         Params.TRANSFER_INTAKE_POWER, Params.TRANSFER_EJECT_POWER, Params.TRANSFER_RETAIN_POWER)
                     .setFinishDelays(Params.TRANSFER_INTAKE_FINISH_DELAY, Params.TRANSFER_EJECT_FINISH_DELAY)
@@ -514,6 +537,8 @@ public class Shooter extends TrcSubsystem
             }
             rightShooterContext = new ShooterContext(
                 rightShooter, rightTransfer, new TrcTimer(instanceName + ".rightTriggerTimer"),
+                new TrcTriggerThresholdRange(
+                    rightShooter + ".ShootMotor1VelTrigger", rightShooter::getShootMotor1RPM),
                 this::rightVelTriggerCallback, false);
         }
         else
@@ -590,11 +615,11 @@ public class Shooter extends TrcSubsystem
             if (robot.robotBase != null)
             {
                 goalTrackingState.fieldLengthTrigger = new TrcTriggerThresholdZones(
-                    instanceName + "fieldLengthTrigger", () -> robot.robotBase.driveBase.getYPosition(),
+                    instanceName + "fieldLengthTrigger", () -> robot.robotBase.driveBase.getXPosition(),
                     RobotParams.Game.fieldLengthTriggerPoints);
                 goalTrackingState.fieldLengthTrigger.enableTrigger(TriggerMode.OnBoth, this::fieldTriggerCallback);
                 goalTrackingState.fieldWidthTrigger = new TrcTriggerThresholdZones(
-                    instanceName + "fieldWidthTrigger", () -> robot.robotBase.driveBase.getXPosition(),
+                    instanceName + "fieldWidthTrigger", () -> robot.robotBase.driveBase.getYPosition(),
                     RobotParams.Game.fieldWidthTriggerPoints);
                 goalTrackingState.fieldWidthTrigger.enableTrigger(TriggerMode.OnBoth, this::fieldTriggerCallback);
             }
@@ -699,7 +724,7 @@ public class Shooter extends TrcSubsystem
      */
     public double getLeftFlywheelTargetRPM()
     {
-        return leftShooter != null? leftShooter.getShooterMotor1TargetRPM(): 0.0;
+        return leftShooter != null? leftShooter.getShootMotor1TargetRPM(): 0.0;
     }   //getLeftFlywheelTargetRPM
 
     /**
@@ -709,7 +734,7 @@ public class Shooter extends TrcSubsystem
      */
     public double getLeftFlywheelRPM()
     {
-        return leftShooter != null ? leftShooter.getShooterMotor1RPM(): 0.0;
+        return leftShooter != null ? leftShooter.getShootMotor1RPM(): 0.0;
     }   //getLeftFlywheelRPM
 
     /**
@@ -719,7 +744,7 @@ public class Shooter extends TrcSubsystem
      */
     public double getRightFlywheelTargetRPM()
     {
-        return rightShooter != null? rightShooter.getShooterMotor1TargetRPM(): 0.0;
+        return rightShooter != null? rightShooter.getShootMotor1TargetRPM(): 0.0;
     }   //getRightFlywheelTargetRPM
 
     /**
@@ -729,7 +754,7 @@ public class Shooter extends TrcSubsystem
      */
     public double getRightFlywheelRPM()
     {
-        return rightShooter != null? rightShooter.getShooterMotor1RPM(): 0.0;
+        return rightShooter != null? rightShooter.getShootMotor1RPM(): 0.0;
     }   //getRightFlywheelRPM
 
     /**
@@ -742,12 +767,12 @@ public class Shooter extends TrcSubsystem
     {
         if (leftShooter != null && leftFlywheelRPM != null)
         {
-            leftShooter.setShooterMotorRPM(leftFlywheelRPM, null);
+            leftShooter.setShootMotorRPM(leftFlywheelRPM, null);
         }
 
         if (rightShooter != null && rightFlywheelRPM != null)
         {
-            rightShooter.setShooterMotorRPM(rightFlywheelRPM, null);
+            rightShooter.setShootMotorRPM(rightFlywheelRPM, null);
         }
     }   //setFlywheelRPM
 
@@ -756,8 +781,8 @@ public class Shooter extends TrcSubsystem
      */
     public void stopFlywheel()
     {
-        if (leftShooter != null) leftShooter.stopShooter();
-        if (rightShooter != null) rightShooter.stopShooter();
+        if (leftShooter != null) leftShooter.stopShootMotors();
+        if (rightShooter != null) rightShooter.stopShootMotors();
     }   //stopFlywheel
 
     /**
@@ -814,9 +839,10 @@ public class Shooter extends TrcSubsystem
         if (turret != null)
         {
             pos = turret.getPosition();
-            if (pos < Params.TURRET_FORBIDDEN_MIN_POS)
+            if (pos > Params.TURRET_FORBIDDEN_MAX_POS)
             {
-                pos = Params.TURRET_MAX_POS;
+                // Past the min stop, the encoder wraps around to +180.
+                pos = Params.TURRET_MIN_POS;
             }
         }
 
@@ -870,7 +896,7 @@ public class Shooter extends TrcSubsystem
                     // We crossed field zones, let's re-evaluate tracking modes.
                     tracer.traceInfo(
                         instanceName, "FieldTriggerCallback: canceled=%s, zoneCtxt=%s",
-                        canceled, (TrcTriggerThresholdZones.CallbackContext) context);
+                        canceled, (TrcTriggerThresholdZones.TriggerInfo) context);
                     setupGoalTrackingMode();
                 }
             }
@@ -908,7 +934,7 @@ public class Shooter extends TrcSubsystem
      *
      * @return goal tracking parameters, null if Goal Tracking is not enabled.
      */
-    public TrcShooter.GoalTrackingParams getGoalTrackingParams()
+    public TrcShooter.TargetTrackingParams getGoalTrackingParams()
     {
         synchronized (goalTrackingState)
         {
@@ -980,8 +1006,8 @@ public class Shooter extends TrcSubsystem
             // Passback tracking mode.
             // Check if we should point to the audience side or the scoretable side.
             TrcPose2D blueGoalPose = 
-                    fieldWidthZone <= 1 && alliance == Alliance.Blue ||
-                    fieldWidthZone > 1 && alliance == Alliance.Red?
+                    fieldWidthZone >= 2 && alliance == Alliance.Blue ||
+                    fieldWidthZone < 2 && alliance == Alliance.Red?
                         RobotParams.Game.BLUE_PASSBACK_AUDIENCE_SIDE:   // TODO: CodeReview - this is wrong!
                         RobotParams.Game.BLUE_PASSBACK_SCORETABLE_SIDE;
             goalTrackingState.goalFieldPose = robot.adjustPoseByAlliance(alliance, blueGoalPose);
@@ -1044,7 +1070,7 @@ public class Shooter extends TrcSubsystem
      * @param goalTrackingParams specifies the Goal Tracking parameters.
      * @param noPassback specifies true to force shooters to tracking AllianceHub only.
      */
-    public void enableGoalTracking(TrcShooter.GoalTrackingParams goalTrackingParams, boolean noPassback)
+    public void enableGoalTracking(TrcShooter.TargetTrackingParams goalTrackingParams, boolean noPassback)
     {
         tracer.traceInfo(
             instanceName, "EnableGoalTracking: goalTrackingParams=%s, noPassback=%s",
@@ -1057,12 +1083,12 @@ public class Shooter extends TrcSubsystem
 
             if (leftShooter != null)
             {
-                leftShooter.enableGoalTracking(goalTrackingState.goalTrackingParams, this::getLeftShooterAimInfo);
+                leftShooter.enableTargetTracking(goalTrackingState.goalTrackingParams, this::getLeftShooterAimInfo);
             }
 
             if (rightShooter != null)
             {
-                rightShooter.enableGoalTracking(goalTrackingState.goalTrackingParams, this::getRightShooterAimInfo);
+                rightShooter.enableTargetTracking(goalTrackingState.goalTrackingParams, this::getRightShooterAimInfo);
             }
         }
     }   //enableGoalTracking
@@ -1081,7 +1107,7 @@ public class Shooter extends TrcSubsystem
     public void enableGoalTracking(
         boolean trackFlywheel, boolean trackTiltPos, boolean trackPanPos, boolean noPassback)
     {
-        enableGoalTracking(new TrcShooter.GoalTrackingParams(trackFlywheel, trackTiltPos, trackPanPos), noPassback);
+        enableGoalTracking(new TrcShooter.TargetTrackingParams(trackFlywheel, trackTiltPos, trackPanPos), noPassback);
     }   //enableGoalTracking
 
     /**
@@ -1098,12 +1124,12 @@ public class Shooter extends TrcSubsystem
 
             if (leftShooter != null)
             {
-                leftShooter.disableGoalTracking();
+                leftShooter.disableTargetTracking();
             }
 
             if (rightShooter != null)
             {
-                rightShooter.disableGoalTracking();
+                rightShooter.disableTargetTracking();
             }
         }
     }   //disableGoalTracking
@@ -1159,7 +1185,7 @@ public class Shooter extends TrcSubsystem
                         Math.hypot(targetPose.x, targetPose.y), interpolation);
                 }
 
-                double panAngle = Math.toDegrees(Math.atan2(targetPose.x, targetPose.y));
+                double panAngle = Math.toDegrees(Math.atan2(targetPose.y, targetPose.x));
                 double targetPanAngle = leftShooter.adjustPanAngleToAvoidCrossover(
                     panAngle, Params.TURRET_MIN_POS, Params.TURRET_MAX_POS);
                 if (robot.autoShootTask != null && robot.autoShootTask.isActive() &&
@@ -1171,7 +1197,7 @@ public class Shooter extends TrcSubsystem
                 double absPanAngle = Math.abs(targetPanAngle);
                 boolean inConflictZone =
                     absPanAngle >= Params.TURRET_CONFLICT_ZONE_LOW && absPanAngle <= Params.TURRET_CONFLICT_ZONE_HIGH;
-                boolean leftIsFront = targetPanAngle < 0.0;
+                boolean leftIsFront = targetPanAngle > 0.0;
                 double leftFlywheelRPM, rightFlywheelRPM;
 
                 if (!inConflictZone)
@@ -1330,7 +1356,7 @@ public class Shooter extends TrcSubsystem
             targetPose,
             new AimInfo(shootParams.outputs[0],
                         null,
-                        Math.toDegrees(Math.atan2(targetPose.x, targetPose.y)),
+                        Math.toDegrees(Math.atan2(targetPose.y, targetPose.x)),
                         shootParams.outputs[1]),
             shootParams.outputs[2]);
     }   //getTargetInfo
@@ -1380,9 +1406,8 @@ public class Shooter extends TrcSubsystem
                 shooterContext.autoStop);
             if (shooterContext.autoStop)
             {
-                TrcTriggerThresholdRange velTrigger =
-                    (TrcTriggerThresholdRange) shooterContext.shooter.shooterMotor1VelTrigger;
-                double currFlywheelRPM = shooterContext.shooter.getShooterMotor1TargetRPM();
+                TrcTriggerThresholdRange velTrigger = shooterContext.velTrigger;
+                double currFlywheelRPM = shooterContext.shooter.getShootMotor1TargetRPM();
 
                 velTrigger.setTrigger(
                     currFlywheelRPM - Params.SHOOTER_VEL_TRIGGER_THRESHOLD,
@@ -1507,7 +1532,7 @@ public class Shooter extends TrcSubsystem
     {
         ShooterContext shooterContext = (ShooterContext) context;
         // Stop everything.
-        shooterContext.shooter.shooterMotor1VelTrigger.disableTrigger();
+        shooterContext.velTrigger.disableTrigger();
         shooterContext.shooter.cancel();
         shooterContext.transfer.cancel();
         if (feeder != null) feeder.cancel();
@@ -1538,12 +1563,12 @@ public class Shooter extends TrcSubsystem
         if (leftShooterContext != null)
         {
             leftShooterContext.timer.cancel();
-            leftShooter.shooterMotor1VelTrigger.disableTrigger();
+            leftShooterContext.velTrigger.disableTrigger();
         }
         if (rightShooterContext != null)
         {
             rightShooterContext.timer.cancel();
-            rightShooter.shooterMotor1VelTrigger.disableTrigger();
+            rightShooterContext.velTrigger.disableTrigger();
         }
     }   //cancel
 
@@ -1605,7 +1630,7 @@ public class Shooter extends TrcSubsystem
                         FrcAuto.AutoStartPos startPos =
                             runMode == TrcRobot.RunMode.AUTO_MODE ? FrcAuto.autoChoices.startPos : null;
                         double turretTargetPos =
-                            startPos != null && startPos == AutoStartPos.START_POS_CENTER? 180.0: 0.0;
+                            startPos != null && startPos == AutoStartPos.START_POS_CENTER? -180.0: 0.0;
                         // Fire and forget.
                         turret.setPosition(owner, 0.0, turretTargetPos, true, Params.TURRET_POWER_LIMIT, null, 0.0);
                         if (event != null)
@@ -1659,6 +1684,86 @@ public class Shooter extends TrcSubsystem
     }   //resetState
 
     /**
+     * This method is called when gamepad analog control is operated on the subsystem.
+     *
+     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
+     * @param inputs specifies an array of analog values.
+     */
+    @Override
+    public void subsystemControl(boolean altFunc, double... inputs)
+    {
+        // TeleOp controls this subsystem through its own methods.
+    }   //subsystemControl
+
+    /**
+     * This method is called to perform the subsystem action.
+     *
+     * @param action specifies the subsystem action to perform.
+     * @param context specifies the context object for the action.
+     */
+    @Override
+    public void subsystemAction(Void action, Object context)
+    {
+        // TeleOp controls this subsystem through its own methods.
+    }   //subsystemAction
+
+    /**
+     * This method is called to move the tune item if the subsystem owns it.
+     *
+     * @param action specifies the tune action to perform.
+     * @param subsystemName specifies the name of the tune item.
+     */
+    @Override
+    public void tuneSubsystem(TuneAction action, String subsystemName)
+    {
+        // FrcTest moves the tune item.
+    }   //tuneSubsystem
+
+    /**
+     * This method is called to publish the NetworkTable entries for the subsystem to the Dashboard at Subsystem
+     * construction time.
+     */
+    @Override
+    public void publishToDashboard()
+    {
+        // The subsystem puts its status entries in updateStatus.
+    }   //publishToDashboard
+
+    /**
+     * This method appends the subsystem state to its data log entries.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        if (leftShooter != null)
+        {
+            leftRpmEntry.append(leftShooter.getShootMotor1RPM());
+            leftTargetRpmEntry.append(leftShooter.getShootMotor1TargetRPM());
+            if (leftShooter.tiltMotor != null) leftTiltEntry.append(leftShooter.tiltMotor.getPosition());
+        }
+
+        if (rightShooter != null)
+        {
+            rightRpmEntry.append(rightShooter.getShootMotor1RPM());
+            rightTargetRpmEntry.append(rightShooter.getShootMotor1TargetRPM());
+            if (rightShooter.tiltMotor != null) rightTiltEntry.append(rightShooter.tiltMotor.getPosition());
+        }
+
+        if (turret != null)
+        {
+            turretEntry.append(getTurretPosition());
+            turretTargetEntry.append(turret.getPidTarget());
+        }
+
+        if (feeder != null)
+        {
+            feederPowerEntry.append(feeder.getPower());
+        }
+    }   //updateDataLog
+
+    /**
      * This method update the dashboard with the subsystem status.
      *
      * @param lineNum specifies the starting line number to print the subsystem status.
@@ -1676,11 +1781,11 @@ public class Shooter extends TrcSubsystem
 
                 if (leftShooter != null)
                 {
-                    motor = leftShooter.getShooterMotor1();
-                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_POWER, leftShooter.getShooterMotor1Power());
-                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_CURRENT, leftShooter.getShooterMotor1Current());
-                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_RPM, leftShooter.getShooterMotor1RPM());
-                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_TARGET_RPM, leftShooter.getShooterMotor1TargetRPM());
+                    motor = leftShooter.getShootMotor1();
+                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_POWER, leftShooter.getShootMotor1Power());
+                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_CURRENT, leftShooter.getShootMotor1Current());
+                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_RPM, leftShooter.getShootMotor1RPM());
+                    dashboard.putNumber(Dashboard.DBKEY_LSHOOTER_TARGET_RPM, leftShooter.getShootMotor1TargetRPM());
                     motor = leftShooter.getTiltMotor();
                     if (motor != null)
                     {
@@ -1700,11 +1805,11 @@ public class Shooter extends TrcSubsystem
 
                 if (rightShooter != null)
                 {
-                    motor = rightShooter.getShooterMotor1();
-                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_POWER, rightShooter.getShooterMotor1Power());
-                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_CURRENT, rightShooter.getShooterMotor1Current());
-                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_RPM, rightShooter.getShooterMotor1RPM());
-                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_TARGET_RPM, rightShooter.getShooterMotor1TargetRPM());
+                    motor = rightShooter.getShootMotor1();
+                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_POWER, rightShooter.getShootMotor1Power());
+                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_CURRENT, rightShooter.getShootMotor1Current());
+                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_RPM, rightShooter.getShootMotor1RPM());
+                    dashboard.putNumber(Dashboard.DBKEY_RSHOOTER_TARGET_RPM, rightShooter.getShootMotor1TargetRPM());
                     motor = rightShooter.getTiltMotor();
                     if (motor != null)
                     {
@@ -1742,15 +1847,15 @@ public class Shooter extends TrcSubsystem
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the
+     * subsystem owns it.
+     *
+     * @param subsystemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard()
+    public void updateParamsToDashboard(String subsystemName)
     {
-        String subsystemName = FrcTest.testChoices.getSubsystemName();
-
-        if (!subsystemName.isEmpty())
+        if (subsystemName != null && !subsystemName.isEmpty())
         {
             if (subsystemName.equalsIgnoreCase(Params.LSHOOTER_PRIMARY_MOTOR_NAME))
             {
@@ -1817,15 +1922,14 @@ public class Shooter extends TrcSubsystem
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item if the subsystem owns it.
+     *
+     * @param subsystemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard()
+    public void updateParamsFromDashboard(String subsystemName)
     {
-        String subsystemName = FrcTest.testChoices.getSubsystemName();
-
-        if (!subsystemName.isEmpty())
+        if (subsystemName != null && !subsystemName.isEmpty())
         {
             TrcMotor.PidParams pidParams = FrcTest.testChoices.getSubsystemPidParameters();
             boolean foundMatch = false;
@@ -1834,14 +1938,14 @@ public class Shooter extends TrcSubsystem
             {
                 // Adjust shooter tolerance to RPS.
                 pidParams.pidTolerance /= 60.0;
-                leftShooter.shooterMotor1.setVelocityPidParameters(pidParams, null);
+                leftShooter.shootMotor1.setVelocityPidParameters(pidParams, null);
                 foundMatch = true;
             }
             else if (subsystemName.equalsIgnoreCase(Params.RSHOOTER_PRIMARY_MOTOR_NAME) && rightShooter != null)
             {
                 // Adjust shooter tolerance to RPS.
                 pidParams.pidTolerance /= 60.0;
-                rightShooter.shooterMotor1.setVelocityPidParameters(pidParams, null);
+                rightShooter.shootMotor1.setVelocityPidParameters(pidParams, null);
                 foundMatch = true;
             }
             else if (subsystemName.equalsIgnoreCase(Params.LTILT_MOTOR_NAME) && leftShooter != null &&
