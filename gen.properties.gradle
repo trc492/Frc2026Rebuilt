@@ -33,7 +33,7 @@ def getGitBranch() {
 import java.text.SimpleDateFormat
 
 task generateProperties {
-    def outputDir = file("$buildDir/generated-resources/main")
+    def outputDir = layout.buildDirectory.dir("generated-resources/main").get().asFile
 
     // Explicitly declare the output directory for the task
     outputs.dir outputDir
