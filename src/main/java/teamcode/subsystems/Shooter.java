@@ -41,7 +41,7 @@ import trclib.dataprocessor.TrcLookupTable;
 import trclib.dataprocessor.TrcLookupTable.Interpolation;
 import trclib.motor.TrcMotor;
 import trclib.motor.TrcMotor.PidParams;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
@@ -297,7 +297,7 @@ public class Shooter extends TrcSubsystem<Void>
     {
         TrackingMode trackingMode = TrackingMode.Disabled;
         TrcLookupTable shootParamsTable = null;
-        TrcPose2D goalFieldPose = null;
+        TrcPose2d goalFieldPose = null;
         AimInfo rightShooterAimInfo = null;
         TrcTriggerThresholdZones fieldLengthTrigger = null;
         TrcTriggerThresholdZones fieldWidthTrigger = null;
@@ -960,11 +960,11 @@ public class Shooter extends TrcSubsystem<Void>
      *
      * @return goal field pose.
      */
-    public TrcPose2D getGoalFieldPose()
+    public TrcPose2d getGoalFieldPose()
     {
         synchronized (goalTrackingState)
         {
-            TrcPose2D goalFieldPose = goalTrackingState.goalFieldPose;
+            TrcPose2d goalFieldPose = goalTrackingState.goalFieldPose;
             if (goalFieldPose == null)
             {
                 // Goal Tracking is not ON, just use the alliance's Hub pose.
@@ -1005,7 +1005,7 @@ public class Shooter extends TrcSubsystem<Void>
         {
             // Passback tracking mode.
             // Check if we should point to the audience side or the scoretable side.
-            TrcPose2D blueGoalPose = 
+            TrcPose2d blueGoalPose = 
                     fieldWidthZone >= 2 && alliance == Alliance.Blue ||
                     fieldWidthZone < 2 && alliance == Alliance.Red?
                         RobotParams.Game.BLUE_PASSBACK_AUDIENCE_SIDE:   // TODO: CodeReview - this is wrong!
@@ -1144,7 +1144,7 @@ public class Shooter extends TrcSubsystem<Void>
         synchronized (goalTrackingState)
         {   
             AimInfo aimInfo = null;
-            TrcPose2D targetPose = robot.getShooterToTargetPose();
+            TrcPose2d targetPose = robot.getShooterToTargetPose();
             // Get AimInfo by Oodometry.
             if (targetPose != null)
             {
@@ -1262,22 +1262,22 @@ public class Shooter extends TrcSubsystem<Void>
     //     double shooterExitDelay)
     // {
     //     TargetInfo compensatedInfo = targetInfo;
-    //     TrcPose2D robotVel = driveBase.getRobotVelocity();
+    //     TrcPose2d robotVel = driveBase.getRobotVelocity();
     //     double vxRobot = robotVel.x;
     //     double vyRobot = robotVel.y;
     //     double omegaDeg = COMPENSATE_ROBOT_ROTATION ? driveBase.getTurnRate() : 0.0;
     //     double tof = targetInfo.tof;
-    //     TrcPose2D originalTargetPose = targetInfo.targetPose;
+    //     TrcPose2d originalTargetPose = targetInfo.targetPose;
 
     //     for (int i = 0; i < maxIterations; i++)
     //     {
     //         double tofTotal = tof + shooterExitDelay;
-    //         TrcPose2D compensation = new TrcPose2D(
+    //         TrcPose2d compensation = new TrcPose2d(
     //             -vxRobot * tofTotal,
     //             -vyRobot * tofTotal,
     //             -omegaDeg * tofTotal
     //         );
-    //         TrcPose2D adjustedPose = originalTargetPose.addRelativePose(compensation);
+    //         TrcPose2d adjustedPose = originalTargetPose.addRelativePose(compensation);
     //         TargetInfo newInfo = targetInfoSource.getTargetInfo(adjustedPose);
     //         double predictedTof = newInfo.tof;
     //         double g = predictedTof - tof;
@@ -1288,13 +1288,13 @@ public class Shooter extends TrcSubsystem<Void>
     //         double epsilon = 0.001;
     //         double tofPerturbed = tof + epsilon;
     //         double tofTotalPerturbed = tofPerturbed + shooterExitDelay;
-    //         TrcPose2D compensationPerturbed = new TrcPose2D(
+    //         TrcPose2d compensationPerturbed = new TrcPose2d(
     //             -vxRobot * tofTotalPerturbed,
     //             -vyRobot * tofTotalPerturbed,
     //             -omegaDeg * tofTotalPerturbed
     //         );
 
-    //         TrcPose2D adjustedPosePerturbed =
+    //         TrcPose2d adjustedPosePerturbed =
     //             originalTargetPose.addRelativePose(compensationPerturbed);
     //         TargetInfo perturbedInfo =
     //             targetInfoSource.getTargetInfo(adjustedPosePerturbed);
@@ -1344,7 +1344,7 @@ public class Shooter extends TrcSubsystem<Void>
      *        compensateRobotMotion. This assumes the caller has acquired the goalTrackingState lock.
      * @return targetInfo with the specified targetPose.
      */
-    private TargetInfo getTargetInfo(TrcPose2D targetPose)
+    private TargetInfo getTargetInfo(TrcPose2d targetPose)
     {
         // Called by compensateRobotMotion.
         TrcLookupTable.Entry shootParams =

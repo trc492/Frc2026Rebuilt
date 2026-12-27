@@ -35,7 +35,7 @@ import teamcode.autotasks.TaskAutoClimb.ClimbSide;
 import trclib.command.CmdPidDrive;
 import trclib.command.CmdPurePursuitDrive;
 import trclib.command.CmdTimedDrive;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcRobot.RunMode;
@@ -502,7 +502,7 @@ public class FrcAuto implements TrcRobot.RobotMode
                     // X is forward, Y is left (the Dashboard X/Y drive distances follow the robot frame).
                     ((CmdPidDrive) autoCommand).setPath(
                         autoChoices.startDelay, autoChoices.drivePower, null, null,
-                        new TrcPose2D(autoChoices.xDriveDistance*12.0,
+                        new TrcPose2d(autoChoices.xDriveDistance*12.0,
                                       autoChoices.yDriveDistance*12.0,
                                       autoChoices.turnAngle));
                 }

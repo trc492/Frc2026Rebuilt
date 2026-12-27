@@ -34,7 +34,7 @@ import teamcode.RobotParams;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
 import teamcode.subsystems.Shooter;
 import teamcode.subsystems.Intake.Params;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;
@@ -70,38 +70,38 @@ public class CmdDcmpAuto extends TrcCommand
     private final TrcEvent event;
     private final TrcStateMachine<State> sm;
 
-    private TrcPose2D[] neutralZonePath = null;
-    // private TrcPose2D[] neutralZoneReturnPath = null;
-    private TrcPose2D[] hubPath = null;
-    // private TrcPose2D[] hubReturnPath = null;
+    private TrcPose2d[] neutralZonePath = null;
+    // private TrcPose2d[] neutralZoneReturnPath = null;
+    private TrcPose2d[] hubPath = null;
+    // private TrcPose2d[] hubReturnPath = null;
 
-    private TrcPose2D[] depotTrenchSweep = RobotParams.Game.blueDoubleSweepDepotTrenchPath;
-    private TrcPose2D[] outpostTrenchSweep = RobotParams.Game.blueDoubleSweepOutpostTrenchPath;
-    private TrcPose2D[] depotBumpSweep = RobotParams.Game.blueDoubleSweepDepotBumpPath;
-    private TrcPose2D[] outpostBumpSweep = RobotParams.Game.blueDoubleSweepOutpostBumpPath;
+    private TrcPose2d[] depotTrenchSweep = RobotParams.Game.blueDoubleSweepDepotTrenchPath;
+    private TrcPose2d[] outpostTrenchSweep = RobotParams.Game.blueDoubleSweepOutpostTrenchPath;
+    private TrcPose2d[] depotBumpSweep = RobotParams.Game.blueDoubleSweepDepotBumpPath;
+    private TrcPose2d[] outpostBumpSweep = RobotParams.Game.blueDoubleSweepOutpostBumpPath;
 
     boolean atDepot = false;
     boolean isTrench = false;
 
-    public TrcPose2D[] getAdjustedSweepPath(TrcPose2D[] basePath, SweepDistance distance)
+    public TrcPose2d[] getAdjustedSweepPath(TrcPose2d[] basePath, SweepDistance distance)
     {
-        TrcPose2D[] adjustedPath = basePath.clone();
+        TrcPose2d[] adjustedPath = basePath.clone();
         // The sweep heading keeps the sign of the base path's second waypoint (110 or 90 degrees either way).
         double sign = (basePath[1].angle < 0) ? -1.0 : 1.0;
         if (distance == SweepDistance.PUSH_FUEL)
         {
-            adjustedPath[1] = new TrcPose2D(311.61, adjustedPath[1].y, 110.0 * sign);
-            adjustedPath[2] = new TrcPose2D(311.61, adjustedPath[2].y, 110.0 * sign);
+            adjustedPath[1] = new TrcPose2d(311.61, adjustedPath[1].y, 110.0 * sign);
+            adjustedPath[2] = new TrcPose2d(311.61, adjustedPath[2].y, 110.0 * sign);
         }
         else if (distance == SweepDistance.STANDARD)
         {
-            adjustedPath[1] = new TrcPose2D(306.61, adjustedPath[1].y, 90.0 * sign);
-            adjustedPath[2] = new TrcPose2D(306.61, adjustedPath[2].y, 90.0 * sign);
+            adjustedPath[1] = new TrcPose2d(306.61, adjustedPath[1].y, 90.0 * sign);
+            adjustedPath[2] = new TrcPose2d(306.61, adjustedPath[2].y, 90.0 * sign);
         }
         else if (distance == SweepDistance.SHALLOW_SWEEP)
         {
-            adjustedPath[1] = new TrcPose2D(288.61, adjustedPath[1].y, 110.0 * sign);
-            adjustedPath[2] = new TrcPose2D(288.61, adjustedPath[2].y, 110.0 * sign);
+            adjustedPath[1] = new TrcPose2d(288.61, adjustedPath[1].y, 110.0 * sign);
+            adjustedPath[2] = new TrcPose2d(288.61, adjustedPath[2].y, 110.0 * sign);
         }
         return adjustedPath;
     }   //getAdjustedSweepPath
@@ -227,10 +227,10 @@ double[] timestamps = new double[8];
                     break;
                 
                 case PICKUP_DEPOT:
-                    TrcPose2D depotPickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
-                    TrcPose2D depotEndPose = depotPickupPose.clone();
+                    TrcPose2d depotPickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
+                    TrcPose2d depotEndPose = depotPickupPose.clone();
                     depotEndPose.x -= 35.0;
-                    TrcPose2D[] depotPickupPath = new TrcPose2D[] {depotPickupPose, depotEndPose};
+                    TrcPose2d[] depotPickupPath = new TrcPose2d[] {depotPickupPose, depotEndPose};
 
                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.5);
                     robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
@@ -279,7 +279,7 @@ double[] timestamps = new double[8];
                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
                     robot.robotBase.purePursuitDrive.start(
                         null, event, 0.0, true, null,
-                        new TrcPose2D(-25.0, 0.0, 0.0));
+                        new TrcPose2d(-25.0, 0.0, 0.0));
                     sm.waitForEvents(State.AUTO_CLIMB, event);
                     break;
                 
@@ -303,7 +303,7 @@ double[] timestamps = new double[8];
 //                     atDepot = startPos == AutoStartPos.START_POS_DEPOT;
 //                     isTrench = type == Type.TRENCH;
 
-//                     TrcPose2D[] fullPath;
+//                     TrcPose2d[] fullPath;
 //                     if (atDepot)
 //                     {
 //                         fullPath = isTrench ? depotTrenchSweep : depotBumpSweep;
@@ -313,27 +313,27 @@ double[] timestamps = new double[8];
 //                         fullPath = isTrench ? outpostTrenchSweep : outpostBumpSweep;
 //                     }
 
-//                     TrcPose2D[] adjustedFullPath = getAdjustedSweepPath(fullPath, sweepDistance);
-//                     TrcPose2D neutralExtraPoint = adjustedFullPath[4].clone();
+//                     TrcPose2d[] adjustedFullPath = getAdjustedSweepPath(fullPath, sweepDistance);
+//                     TrcPose2d neutralExtraPoint = adjustedFullPath[4].clone();
 //                     neutralExtraPoint.x -= 13.0;
 //                     if (sweepDistance == SweepDistance.SHALLOW_SWEEP)
 //                     {
 //                         adjustedFullPath[3].x = 276.61;
 //                     }
-//                     neutralZonePath = new TrcPose2D[] {adjustedFullPath[0], adjustedFullPath[1], adjustedFullPath[2], adjustedFullPath[3], adjustedFullPath[4], neutralExtraPoint};
+//                     neutralZonePath = new TrcPose2d[] {adjustedFullPath[0], adjustedFullPath[1], adjustedFullPath[2], adjustedFullPath[3], adjustedFullPath[4], neutralExtraPoint};
 
 //                     // if (atDepot)
 //                     // {
                         
 //                     //     neutralZonePath = isTrench ? 
-//                     //         new TrcPose2D[] {depotTrenchSweep[0], depotTrenchSweep[1], depotTrenchSweep[2]}:
-//                     //         new TrcPose2D[] {depotBumpSweep[0], depotBumpSweep[1], depotBumpSweep[2]};
+//                     //         new TrcPose2d[] {depotTrenchSweep[0], depotTrenchSweep[1], depotTrenchSweep[2]}:
+//                     //         new TrcPose2d[] {depotBumpSweep[0], depotBumpSweep[1], depotBumpSweep[2]};
 //                     // }
 //                     // else
 //                     // {
 //                     //     neutralZonePath = isTrench ? 
-//                     //         new TrcPose2D[] {outpostTrenchSweep[0], outpostTrenchSweep[1], outpostTrenchSweep[2]}:
-//                     //         new TrcPose2D[] {outpostBumpSweep[0], outpostBumpSweep[1], outpostBumpSweep[2]};
+//                     //         new TrcPose2d[] {outpostTrenchSweep[0], outpostTrenchSweep[1], outpostTrenchSweep[2]}:
+//                     //         new TrcPose2d[] {outpostBumpSweep[0], outpostBumpSweep[1], outpostBumpSweep[2]};
 //                     // }
 
 // timestamps[1] = TrcTimer.getModeElapsedTime();
@@ -384,7 +384,7 @@ timestamps[0] = TrcTimer.getModeElapsedTime();
                     atDepot = autoChoices.startPos == AutoStartPos.START_POS_DEPOT;
                     isTrench = autoChoices.autoType == Type.TRENCH;
 
-                    TrcPose2D[] fullPath;
+                    TrcPose2d[] fullPath;
                     if (atDepot)
                     {
                         fullPath = isTrench ? RobotParams.Game.blueDoubleSweepDepotShallowPath : RobotParams.Game.blueDoubleSweepDepotShallowPath; //TODO: Fix this line when cleaning up
@@ -394,27 +394,27 @@ timestamps[0] = TrcTimer.getModeElapsedTime();
                         fullPath = isTrench ? RobotParams.Game.blueDoubleSweepOutpostShallowPath : RobotParams.Game.blueDoubleSweepOutpostShallowPath; //TODO: Fix this line when cleaning up
                     }
 
-                    // TrcPose2D[] adjustedFullPath = getAdjustedSweepPath(fullPath, sweepDistance);
-                    TrcPose2D neutralExtraPoint = fullPath[6].clone();
+                    // TrcPose2d[] adjustedFullPath = getAdjustedSweepPath(fullPath, sweepDistance);
+                    TrcPose2d neutralExtraPoint = fullPath[6].clone();
                     neutralExtraPoint.x -= 13.0;
                     // if (sweepDistance == SweepDistance.SHALLOW_SWEEP)
                     // {
                     //     adjustedFullPath[3].x = 276.61;
                     // }
-                    neutralZonePath = new TrcPose2D[] {fullPath[0], fullPath[1], fullPath[2], fullPath[3], fullPath[4], fullPath[5], fullPath[6], neutralExtraPoint};
+                    neutralZonePath = new TrcPose2d[] {fullPath[0], fullPath[1], fullPath[2], fullPath[3], fullPath[4], fullPath[5], fullPath[6], neutralExtraPoint};
 
                     // if (atDepot)
                     // {
                         
                     //     neutralZonePath = isTrench ? 
-                    //         new TrcPose2D[] {depotTrenchSweep[0], depotTrenchSweep[1], depotTrenchSweep[2]}:
-                    //         new TrcPose2D[] {depotBumpSweep[0], depotBumpSweep[1], depotBumpSweep[2]};
+                    //         new TrcPose2d[] {depotTrenchSweep[0], depotTrenchSweep[1], depotTrenchSweep[2]}:
+                    //         new TrcPose2d[] {depotBumpSweep[0], depotBumpSweep[1], depotBumpSweep[2]};
                     // }
                     // else
                     // {
                     //     neutralZonePath = isTrench ? 
-                    //         new TrcPose2D[] {outpostTrenchSweep[0], outpostTrenchSweep[1], outpostTrenchSweep[2]}:
-                    //         new TrcPose2D[] {outpostBumpSweep[0], outpostBumpSweep[1], outpostBumpSweep[2]};
+                    //         new TrcPose2d[] {outpostTrenchSweep[0], outpostTrenchSweep[1], outpostTrenchSweep[2]}:
+                    //         new TrcPose2d[] {outpostBumpSweep[0], outpostBumpSweep[1], outpostBumpSweep[2]};
                     // }
 
 timestamps[1] = TrcTimer.getModeElapsedTime();
@@ -489,14 +489,14 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //     if (atDepot)
                 //     {
                 //         neutralZoneReturnPath = isTrench ?
-                //             new TrcPose2D[] {depotTrenchSweep[3], depotTrenchSweep[4]}:
-                //             new TrcPose2D[] {depotBumpSweep[3], depotBumpSweep[4]};
+                //             new TrcPose2d[] {depotTrenchSweep[3], depotTrenchSweep[4]}:
+                //             new TrcPose2d[] {depotBumpSweep[3], depotBumpSweep[4]};
                 //     }
                 //     else
                 //     {
                 //         neutralZoneReturnPath = isTrench ?
-                //             new TrcPose2D[] {outpostTrenchSweep[3], outpostTrenchSweep[4]}:
-                //             new TrcPose2D[] {outpostBumpSweep[3], outpostBumpSweep[4]};
+                //             new TrcPose2d[] {outpostTrenchSweep[3], outpostTrenchSweep[4]}:
+                //             new TrcPose2d[] {outpostBumpSweep[3], outpostBumpSweep[4]};
                 //     }
 
                 //     if (robot.intakeSubsystem != null)
@@ -548,19 +548,19 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
 
                     if (atDepot)
                     {
-                        TrcPose2D hubDepotExtraPose = isTrench ? depotTrenchSweep[12].clone(): depotBumpSweep[12].clone();
+                        TrcPose2d hubDepotExtraPose = isTrench ? depotTrenchSweep[12].clone(): depotBumpSweep[12].clone();
                         hubDepotExtraPose.x -= 13.0;
                         hubPath = isTrench ?
-                            new TrcPose2D[] {depotTrenchSweep[5], depotTrenchSweep[6], depotTrenchSweep[7], depotTrenchSweep[8], depotTrenchSweep[9], depotTrenchSweep[10], depotTrenchSweep[11], depotTrenchSweep[12], hubDepotExtraPose}:
-                            new TrcPose2D[] {depotBumpSweep[5], depotBumpSweep[6], depotBumpSweep[7], depotBumpSweep[8], depotBumpSweep[9], depotBumpSweep[10], depotBumpSweep[11], depotBumpSweep[12], hubDepotExtraPose};
+                            new TrcPose2d[] {depotTrenchSweep[5], depotTrenchSweep[6], depotTrenchSweep[7], depotTrenchSweep[8], depotTrenchSweep[9], depotTrenchSweep[10], depotTrenchSweep[11], depotTrenchSweep[12], hubDepotExtraPose}:
+                            new TrcPose2d[] {depotBumpSweep[5], depotBumpSweep[6], depotBumpSweep[7], depotBumpSweep[8], depotBumpSweep[9], depotBumpSweep[10], depotBumpSweep[11], depotBumpSweep[12], hubDepotExtraPose};
                     }
                     else
                     {
-                        TrcPose2D hubOutpostExtraPose = isTrench ? outpostTrenchSweep[12].clone() : outpostBumpSweep[12].clone();
+                        TrcPose2d hubOutpostExtraPose = isTrench ? outpostTrenchSweep[12].clone() : outpostBumpSweep[12].clone();
                         hubOutpostExtraPose.x -= 13.0;
                         hubPath = isTrench ?
-                            new TrcPose2D[] {outpostTrenchSweep[5], outpostTrenchSweep[6], outpostTrenchSweep[7], outpostTrenchSweep[8], outpostTrenchSweep[9], outpostTrenchSweep[10], outpostTrenchSweep[11], outpostTrenchSweep[12], hubOutpostExtraPose}:
-                            new TrcPose2D[] {outpostBumpSweep[5], outpostBumpSweep[6], outpostBumpSweep[7], outpostBumpSweep[8], outpostBumpSweep[9], outpostBumpSweep[10], outpostBumpSweep[11], outpostBumpSweep[12], hubOutpostExtraPose};
+                            new TrcPose2d[] {outpostTrenchSweep[5], outpostTrenchSweep[6], outpostTrenchSweep[7], outpostTrenchSweep[8], outpostTrenchSweep[9], outpostTrenchSweep[10], outpostTrenchSweep[11], outpostTrenchSweep[12], hubOutpostExtraPose}:
+                            new TrcPose2d[] {outpostBumpSweep[5], outpostBumpSweep[6], outpostBumpSweep[7], outpostBumpSweep[8], outpostBumpSweep[9], outpostBumpSweep[10], outpostBumpSweep[11], outpostBumpSweep[12], hubOutpostExtraPose};
                     }
                     robot.robotBase.purePursuitDrive.setRotOutputLimit(0.85);
                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
@@ -601,11 +601,11 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 // case RETURN_TO_SCORE_HUB:
                 //     if (atDepot)
                 //     {
-                //         hubReturnPath = new TrcPose2D[] {depotTrenchSweep[11], depotTrenchSweep[12]};
+                //         hubReturnPath = new TrcPose2d[] {depotTrenchSweep[11], depotTrenchSweep[12]};
                 //     }
                 //     else
                 //     {
-                //         hubReturnPath = new TrcPose2D[] {outpostTrenchSweep[11], outpostTrenchSweep[12]};
+                //         hubReturnPath = new TrcPose2d[] {outpostTrenchSweep[11], outpostTrenchSweep[12]};
                 //     }
 
                 //     if (robot.intakeSubsystem != null)

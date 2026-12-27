@@ -43,7 +43,7 @@ import trclib.drivebase.TrcDriveBase.DriveOrientation;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.drivebase.TrcSwerveDrive;
 import trclib.motor.TrcMotor;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
@@ -665,7 +665,7 @@ public class DriveBase extends TrcSubsystem<Void>
             poseEntry.append(robotBase.driveBase.getFieldPosition());
             if (robotBase.purePursuitDrive != null && robotBase.purePursuitDrive.isActive())
             {
-                TrcPose2D targetPose = robotBase.purePursuitDrive.getTargetFieldPosition();
+                TrcPose2d targetPose = robotBase.purePursuitDrive.getTargetFieldPosition();
 
                 if (targetPose != null)
                 {

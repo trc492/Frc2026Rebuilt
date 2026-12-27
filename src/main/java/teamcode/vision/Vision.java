@@ -41,8 +41,8 @@ import teamcode.RobotParams;
 import teamcode.subsystems.Shooter;
 import teamcode.subsystems.DriveBase.RobotType;
 import trclib.dataprocessor.TrcUtil;
-import trclib.pathdrive.TrcPose2D;
-import trclib.pathdrive.TrcPose3D;
+import trclib.pathdrive.TrcPose2d;
+import trclib.pathdrive.TrcPose3d;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.vision.TrcVision;
 import trclib.vision.TrcVision.CameraInfo;
@@ -172,7 +172,7 @@ public class Vision //implements TrcVision.ObjectInfo
 
         if (camInfo != null)
         {
-            TrcPose3D camPose = camInfo.camPose;
+            TrcPose3d camPose = camInfo.camPose;
             double turretAngleRad =
                 robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition()): 0.0;
             // The camera sits CAM_ROTATE_RADIUS from the turret center in the direction the turret faces (turret
@@ -328,21 +328,21 @@ public class Vision //implements TrcVision.ObjectInfo
      *
      * @return averaged robot field pose, the pose from one camera if only one has a pose, null if none.
      */
-    public TrcPose2D getRobotFieldPose()
+    public TrcPose2d getRobotFieldPose()
     {
         // getRobotToCamera includes the turret angle on robots with turret-mounted cameras.
-        TrcPose2D robotFieldPoseFromLeftShooter =
+        TrcPose2d robotFieldPoseFromLeftShooter =
             leftShooterVision != null?
                 leftShooterVision.getRobotEstimatedPose(leftShooterVision.getRobotToCamera()): null;
-        TrcPose2D robotFieldPoseFromRightShooter =
+        TrcPose2d robotFieldPoseFromRightShooter =
             rightShooterVision != null?
                 rightShooterVision.getRobotEstimatedPose(rightShooterVision.getRobotToCamera()): null;
-        TrcPose2D robotFieldPose;
+        TrcPose2d robotFieldPose;
 
         if (robotFieldPoseFromLeftShooter != null && robotFieldPoseFromRightShooter != null)
         {
             // Average the robotFieldPose from the left and right shooter cam (heading averaged across +/-180).
-            robotFieldPose = new TrcPose2D(
+            robotFieldPose = new TrcPose2d(
                 (robotFieldPoseFromLeftShooter.x + robotFieldPoseFromRightShooter.x)/2.0,
                 (robotFieldPoseFromLeftShooter.y + robotFieldPoseFromRightShooter.y)/2.0,
                 TrcUtil.normalizeAngle(
@@ -368,12 +368,12 @@ public class Vision //implements TrcVision.ObjectInfo
      * @param robotPose specifies the robot pose.
      * @return closest AprilTag pose.
      */
-    public static TrcPose2D getClosestAprilTagPose(TrcPose2D robotPose)
+    public static TrcPose2d getClosestAprilTagPose(TrcPose2d robotPose)
     {
-        TrcPose2D closestAprilTagPose = null;
+        TrcPose2d closestAprilTagPose = null;
         double minDistance = Double.MAX_VALUE;
 
-        for (TrcPose2D aprilTagPose: RobotParams.Game.aprilTagFieldPoses)
+        for (TrcPose2d aprilTagPose: RobotParams.Game.aprilTagFieldPoses)
         {
             double distance = robotPose.distanceTo(aprilTagPose);
 

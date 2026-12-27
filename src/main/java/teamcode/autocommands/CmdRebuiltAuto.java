@@ -31,7 +31,7 @@ import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.subsystems.Shooter;
 import teamcode.subsystems.Intake.Params;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;
@@ -72,12 +72,12 @@ public class CmdRebuiltAuto extends TrcCommand
 
     private int currentNeutralZoneCycles = 0;
     boolean atDepot = false;
-    private TrcPose2D startPose = null;
-    private TrcPose2D intermediatePose = null;
-    private TrcPose2D pickupPose = null;
-    private TrcPose2D endPose = null;
-    private TrcPose2D[] neutralZonePath = null;
-    private TrcPose2D[] neutralZoneReturnPath = null;
+    private TrcPose2d startPose = null;
+    private TrcPose2d intermediatePose = null;
+    private TrcPose2d pickupPose = null;
+    private TrcPose2d endPose = null;
+    private TrcPose2d[] neutralZonePath = null;
+    private TrcPose2d[] neutralZoneReturnPath = null;
 
     /**
      * Constructor: Create an instance of the object.
@@ -332,30 +332,30 @@ public class CmdRebuiltAuto extends TrcCommand
                     intermediatePose = pickupPose.clone();
                     // (281.61,279.8,-90.0) or (281.61,37.89,90.0)
                     intermediatePose.y -= atDepot? -18.0: 18.0;
-                    neutralZonePath = new TrcPose2D[] {intermediatePose, pickupPose, endPose};
+                    neutralZonePath = new TrcPose2d[] {intermediatePose, pickupPose, endPose};
                     robot.globalTracer.traceInfo(
                         moduleName, "NeutralZonePath:\nstartPose=%s\nintermediatePose=%s\npickupPose=%s\nendPose=%s",
                         startPose, intermediatePose, pickupPose, endPose);
 
-                    TrcPose2D returnIntermediatePose = intermediatePose.clone();
+                    TrcPose2d returnIntermediatePose = intermediatePose.clone();
                     returnIntermediatePose.angle = 180.0;
-                    TrcPose2D returnPose = startPose.clone();
+                    TrcPose2d returnPose = startPose.clone();
                     returnPose.angle = 180.0;
                     returnPose.y -= atDepot? 19.0 : -10.0;
                     returnPose.x -= atDepot? 40.0: 24.0;
                     if (!atDepot)
                     {
-                        TrcPose2D outpostPickupPose = RobotParams.Game.BLUE_OUTPOST_PICKUP_POSE;
-                        // TrcPose2D outpostIntermediatePose = outpostPickupPose.clone();
+                        TrcPose2d outpostPickupPose = RobotParams.Game.BLUE_OUTPOST_PICKUP_POSE;
+                        // TrcPose2d outpostIntermediatePose = outpostPickupPose.clone();
                         // outpostIntermediatePose.x += 48.0;
-                        neutralZoneReturnPath = new TrcPose2D[] {pickupPose, returnIntermediatePose, returnPose, outpostPickupPose};
+                        neutralZoneReturnPath = new TrcPose2d[] {pickupPose, returnIntermediatePose, returnPose, outpostPickupPose};
                     }
                     else
                     {
-                        TrcPose2D depotPickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
-                        TrcPose2D depotEndPose = depotPickupPose.clone();
+                        TrcPose2d depotPickupPose = RobotParams.Game.BLUE_DEPOT_PICKUP_POSE;
+                        TrcPose2d depotEndPose = depotPickupPose.clone();
                         depotEndPose.x -= 45.0;
-                        neutralZoneReturnPath = new TrcPose2D[] {pickupPose, returnIntermediatePose, returnPose, depotPickupPose, depotEndPose};
+                        neutralZoneReturnPath = new TrcPose2d[] {pickupPose, returnIntermediatePose, returnPose, depotPickupPose, depotEndPose};
                     }
                     robot.globalTracer.traceInfo(
                         moduleName,

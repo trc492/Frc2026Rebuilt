@@ -61,9 +61,10 @@ import teamcode.subsystems.Shooter;
 import teamcode.vision.Vision;
 import trclib.drivebase.TrcDriveBase.DriveOrientation;
 import trclib.motor.TrcMotor;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcAutoTask;
 import trclib.robotcore.TrcBuildInfo;
+import trclib.robotcore.TrcCANBus;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
@@ -107,7 +108,7 @@ public class Robot extends FrcRobot
     public DriveBase robotDriveBase;
     public FrcRobotBase.RobotInfo robotInfo;
     public FrcRobotBase robotBase;
-    private TrcPose2D endOfAutoRobotPose = null;
+    private TrcPose2d endOfAutoRobotPose = null;
     // Miscellaneous hardware.
     public LEDIndicator ledIndicator;
     // Vision.
@@ -142,6 +143,8 @@ public class Robot extends FrcRobot
     public Robot()
     {
         super(RobotParams.Robot.ROBOT_CODEBASE);
+        // Must be done before creating any CAN device.
+        TrcCANBus.setDefaultBusName(RobotParams.HwConfig.CANBUS_DEFAULT);
     }   //Robot
 
     /**
@@ -451,14 +454,14 @@ public class Robot extends FrcRobot
             {
                 FrcPhotonVision.TargetInfo aprilTagObj = vision.getBestDetectedAprilTag(null);
                 double fpgaTime = Timer.getFPGATimestamp();
-                TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
+                TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
 
                 visionLocalizer.addTimedPose(fpgaTime, robotPose);
                 if (aprilTagObj != null && aprilTagObj.getRobotPose() != null)
                 {
                     seenAprilTag = true;
-                    TrcPose2D robotVel = robotBase.driveBase.getRobotVelocity();
-                    TrcPose2D relocalizedPose =
+                    TrcPose2d robotVel = robotBase.driveBase.getRobotVelocity();
+                    TrcPose2d relocalizedPose =
                         Math.hypot(robotVel.x, robotVel.y) > 0.01 || Math.abs(robotVel.angle) > 1.0?
                             visionLocalizer.getLocalizedPose(
                                 aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose):
@@ -714,9 +717,9 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      * @param pose speicifies the robot's starting position on the field.
      * @param useCompassHeading specifies true to use compass to determine the robot's true heading, false otherwise.
      */
-    public void setFieldPosition(TrcPose2D pose, boolean useCompassHeading)
+    public void setFieldPosition(TrcPose2d pose, boolean useCompassHeading)
     {
-        TrcPose2D robotPose = pose.clone();
+        TrcPose2d robotPose = pose.clone();
 
         if (useCompassHeading && robotBase.imu != null && robotInfo.imuType == ImuType.NavX)
         {
@@ -755,7 +758,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     public void setRobotStartPosition(FrcAuto.AutoChoices autoChoices)
     {
         int startPosIndex = FrcAuto.autoChoices.startPos.value;
-        TrcPose2D robotPose = adjustPoseByAlliance(
+        TrcPose2d robotPose = adjustPoseByAlliance(
             FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]);
         setFieldPosition(robotPose, false);
     }   //setRobotStartPosition
@@ -786,7 +789,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     private TrcVisionLocalizer.VisionPose getVisionPose()
     {
         FrcPhotonVision.TargetInfo aprilTagObj = vision != null? vision.getBestDetectedAprilTag(null): null;
-        TrcPose2D robotPose = aprilTagObj != null? aprilTagObj.getRobotPose(): null;
+        TrcPose2d robotPose = aprilTagObj != null? aprilTagObj.getRobotPose(): null;
 
         return robotPose != null?
             new TrcVisionLocalizer.VisionPose(
@@ -806,11 +809,11 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
         if (aprilTagObj.getRobotPose() != null)
         {
-            TrcPose2D relocalizedPose;
+            TrcPose2d relocalizedPose;
             if (visionLocalizer != null && inMotion)
             {
                 double fpgaTime = Timer.getFPGATimestamp();
-                TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
+                TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
                 relocalizedPose =
                     visionLocalizer.getLocalizedPose(aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose);
                 globalTracer.traceInfo(
@@ -843,16 +846,16 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      *
      * @return relative pose from center point of the two shooters to the target.
      */
-    public TrcPose2D getShooterToTargetPose()
+    public TrcPose2d getShooterToTargetPose()
     {
-        TrcPose2D targetPose = null;
-        TrcPose2D goalFieldPose = shooterSubsystem.getGoalFieldPose();
+        TrcPose2d targetPose = null;
+        TrcPose2d goalFieldPose = shooterSubsystem.getGoalFieldPose();
 
         if (goalFieldPose != null)
         {
-            TrcPose2D robotFieldPose = robotBase.driveBase.getFieldPosition();
+            TrcPose2d robotFieldPose = robotBase.driveBase.getFieldPosition();
             // The shooters' center point is 6 inches behind robot center.
-            TrcPose2D shooterFieldPose = robotFieldPose.addRelativePose(new TrcPose2D(-6.0, 0.0, 0.0));
+            TrcPose2d shooterFieldPose = robotFieldPose.addRelativePose(new TrcPose2d(-6.0, 0.0, 0.0));
 
             targetPose = goalFieldPose.relativeTo(shooterFieldPose);
             // targetPose angle should be the robot's bearing to target (counter-clockwise positive).
@@ -899,9 +902,9 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      * @param heading specifies heading in the blue alliance.
      * @return pose adjusted to be in the specified alliance.
      */
-    public TrcPose2D adjustPoseByAlliance(Alliance alliance, double x, double y, double heading)
+    public TrcPose2d adjustPoseByAlliance(Alliance alliance, double x, double y, double heading)
     {
-        TrcPose2D newPose = new TrcPose2D(x, y, heading);
+        TrcPose2d newPose = new TrcPose2d(x, y, heading);
 
         if (alliance == Alliance.Red)
         {
@@ -931,7 +934,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      * @param pose specifies pose in the blue alliance.
      * @return pose adjusted to be in the specified alliance.
      */
-    public TrcPose2D adjustPoseByAlliance(Alliance alliance, TrcPose2D pose)
+    public TrcPose2d adjustPoseByAlliance(Alliance alliance, TrcPose2d pose)
     {
         return adjustPoseByAlliance(alliance, pose.x, pose.y, pose.angle);
     }   //adjustPoseByAlliance
@@ -943,11 +946,11 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      * @param poses specifies an array of poses in the blue alliance.
      * @return pose adjusted to be in the specified alliance.
      */
-    public TrcPose2D[] adjustPathByAlliance(Alliance alliance, TrcPose2D... poses)
+    public TrcPose2d[] adjustPathByAlliance(Alliance alliance, TrcPose2d... poses)
     {
         return Stream.of(poses)
                      .map(pose -> adjustPoseByAlliance(alliance, pose))
-                     .toArray(TrcPose2D[]::new);
+                     .toArray(TrcPose2d[]::new);
     }   //adjustPathByAlliance
 
     /**
@@ -958,9 +961,9 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      * @param yOffset specifies the y offset.
      * @return adjusted pose.
      */
-    public TrcPose2D adjustPoseByOffset(TrcPose2D pose, double xOffset, double yOffset)
+    public TrcPose2d adjustPoseByOffset(TrcPose2d pose, double xOffset, double yOffset)
     {
-        return pose.addRelativePose(new TrcPose2D(xOffset, yOffset, 0.0));
+        return pose.addRelativePose(new TrcPose2d(xOffset, yOffset, 0.0));
     }   //adjustPoseByOffset
 
     //

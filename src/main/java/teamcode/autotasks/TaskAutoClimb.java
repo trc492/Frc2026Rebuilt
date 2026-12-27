@@ -26,7 +26,7 @@ import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.subsystems.Climber;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcAutoTask;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcOwnershipMgr;
@@ -201,9 +201,9 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
                     owner, 0.0, Climber.Params.CLIMBER_EXTEND_POS, true, Climber.Params.CLIMBER_POWER_LIMIT,
                     climberEvent, 0.0);
 
-                TrcPose2D climbSidePose = taskParams.climbSide == ClimbSide.DEPOT?
+                TrcPose2d climbSidePose = taskParams.climbSide == ClimbSide.DEPOT?
                     RobotParams.Game.BLUE_DEPOT_CLIMB_POSE: RobotParams.Game.BLUE_OUTPOST_CLIMB_POSE;
-                TrcPose2D intermediatePose = climbSidePose.clone();
+                TrcPose2d intermediatePose = climbSidePose.clone();
 
                 // Approach from 12 inches to the side (depot side: left in the blue field frame).
                 intermediatePose.y += taskParams.climbSide == ClimbSide.DEPOT? 12.0: -12.0;
@@ -221,7 +221,7 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
                 robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.15);
                 robot.robotBase.purePursuitDrive.start(
                     owner, event, 0.0, true, null,
-                    new TrcPose2D(-21.0, 0.0, 0.0)); // TODO: Tune this
+                    new TrcPose2d(-21.0, 0.0, 0.0)); // TODO: Tune this
                 sm.waitForEvents(State.CLIMB, 1.5, event);
                 break;
             

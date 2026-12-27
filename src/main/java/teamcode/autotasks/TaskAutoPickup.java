@@ -25,7 +25,7 @@ package teamcode.autotasks;
 import frclib.vision.FrcPhotonVision;
 import teamcode.Robot;
 import teamcode.indicators.LEDIndicator;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcAutoTask;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcOwnershipMgr;
@@ -69,7 +69,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
     private final TrcEvent pickupEvent;
 
     private Double visionExpiredTime = null;
-    private TrcPose2D fuelPose = null;
+    private TrcPose2d fuelPose = null;
     private TaskParams taskParams = null;
 
     /**
@@ -191,8 +191,8 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
                 if (object != null)
                 {
                     // Drive to the fuel and turn to face it (the target pose angle is not the bearing).
-                    TrcPose2D targetPose = object.getTargetPose();
-                    fuelPose = new TrcPose2D(targetPose.x, targetPose.y, object.getTargetBearing());
+                    TrcPose2d targetPose = object.getTargetPose();
+                    fuelPose = new TrcPose2d(targetPose.x, targetPose.y, object.getTargetBearing());
                     tracer.traceInfo(moduleName, "***** Vision found fuel: objPose=" + fuelPose);
                     if (robot.ledIndicator != null)
                     {

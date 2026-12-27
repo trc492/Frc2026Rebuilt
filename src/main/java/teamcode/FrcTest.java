@@ -39,7 +39,7 @@ import trclib.controller.TrcPidController;
 import trclib.dataprocessor.TrcUtil;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.motor.TrcMotor;
-import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot.RunMode;
 import trclib.subsystem.TrcSubsystem;
@@ -327,8 +327,8 @@ public class FrcTest extends FrcTeleOp
     private double prevTime = 0.0;
     private double prevVelocity = 0.0;
     // Tune Drive PID.
-    private TrcPose2D tuneDriveStartPoint = null;
-    private TrcPose2D tuneDriveEndPoint = null;
+    private TrcPose2d tuneDriveStartPoint = null;
+    private TrcPose2d tuneDriveEndPoint = null;
     private boolean tuneDriveAtEndPoint = false;
 
     public FrcTest(Robot robot)
@@ -411,7 +411,7 @@ public class FrcTest extends FrcTeleOp
                     robot.robotBase.purePursuitDrive.start(
                         true,
                         null,
-                        new TrcPose2D(
+                        new TrcPose2d(
                             testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
                             testChoices.getTurnTarget()));
                 }
@@ -425,7 +425,7 @@ public class FrcTest extends FrcTeleOp
                         moduleName + ".testCommand", robot.robotBase.driveBase, robot.robotBase.pidDrive);
                     ((CmdPidDrive) testCommand).setPath(
                         0.0, testChoices.getDrivePower(), null, null,
-                        new TrcPose2D(
+                        new TrcPose2d(
                             testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
                             testChoices.getTurnTarget()));
                 }
@@ -579,7 +579,7 @@ public class FrcTest extends FrcTeleOp
                 if (robot.robotBase != null)
                 {
                     double currTime = TrcTimer.getCurrentTime();
-                    TrcPose2D velPose = robot.robotBase.driveBase.getRobotVelocity();
+                    TrcPose2d velPose = robot.robotBase.driveBase.getRobotVelocity();
                     double velocity = TrcUtil.magnitude(velPose.x, velPose.y);
                     double acceleration = 0.0;
                     double deceleration = 0.0;
@@ -728,7 +728,7 @@ public class FrcTest extends FrcTeleOp
                 case TUNE_SHOOT_TABLE:
                     if (robot.vision != null)
                     {
-                        TrcPose2D targetPose = robot.getShooterToTargetPose();
+                        TrcPose2d targetPose = robot.getShooterToTargetPose();
                         if (targetPose != null)
                         {
                             robot.dashboard.putNumber(
@@ -816,7 +816,7 @@ public class FrcTest extends FrcTeleOp
                                 robot.robotBase.driveBase.resetOdometry();
                                 tuneDriveStartPoint = robot.robotBase.driveBase.getFieldPosition();
                                 tuneDriveEndPoint = tuneDriveStartPoint.addRelativePose(
-                                    new TrcPose2D(
+                                    new TrcPose2d(
                                         testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
                                         testChoices.getTurnTarget()));
                                 tuneDriveAtEndPoint = false;
