@@ -45,7 +45,7 @@ Answer: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_
 6. **Driver Station:** both Xbox controllers plugged in: the driver controller on port 0 and the operator controller on port 1 (as configured in `RobotParams.HwConfig`). Check the laptop clock is correct; log names use the robot's clock, which the Driver Station sets.
 7. **Dashboard:** open the dashboard (Elastic, with the team layout `elastic-layout.json`). Several tests read values there, mainly `DriveBase/RobotPose`, `Shooter/TurretPos` and the `Vision/` entries. Turn on `Preferences/DriveBaseStatus`, `Preferences/VisionStatus` and `Shooter/ShowStatus` so they update. The values update while the robot is enabled.
    - **Submitting the Auto choices:** the robot reads the `Auto/` choices (alliance, strategy, start position and so on) only when `Auto/ChoicesSubmit` is set to **true**. It goes back to false by itself when they are read. Submit after every change **and after every robot code restart**.
-   - **Never enable Autonomous after a restart without submitting first: the robot code crashes.**
+   - If you forget after a restart, the robot uses what the dashboard shows when you enable and logs a warning ("Auto choices were not submitted"). Submit anyway, so you know what it will run.
    - `Auto/ChoicesSubmit` is not in the team layout. Add it to the Autonomous tab before the first session (it is a boolean under `SmartDashboard/Auto`).
 8. **Field:** use the practice field with the AprilTags in place. Bring a tape measure, tape to mark a start position, and a measured 48 in line along the field length (X) and one across it (Y). Mark the blue-wall origin corner so you can measure poses from it.
 
@@ -168,7 +168,7 @@ Pass: the turret aims at the hub; the speeds are within 100 RPM of the targets b
 5. Only if the drive team will use them: do the same with **Rebuilt Auto** and **Disrupt Auto**.
 6. Watch each run for: the robot drives toward the right places, the turret aims at the hub, shots go in, and the climb (if chosen) lines up.
 
-Pass: the usual path on both alliances, with no wrong turns or wrong-side moves; no \_ERR lines. Note the trace log of each run. If the robot suddenly leaves its path while the turret is swinging, write down when: the mentor is looking into the vision pose jumping in that case.
+Pass: the usual path on both alliances, with no wrong turns or wrong-side moves; no \_ERR lines. Note the trace log of each run. If the robot suddenly leaves its path, write down when, and whether the turret was swinging.
 
 ### T11. Intake, climber, LEDs
 

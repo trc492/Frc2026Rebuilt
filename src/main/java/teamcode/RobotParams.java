@@ -281,7 +281,7 @@ public class RobotParams
             new TrcPose2D(fieldLength / 2.0 - 24.0, fieldWidth - 55.89, -90.0);
 
         public static final TrcPose2D BLUE_CLIMB_LOOKOUT_POSE   =
-            new TrcPose2D(65.0, -170.22, 180.0); // TODO: Fine tune x and y
+            new TrcPose2D(65.0, 170.22, 180.0); // TODO: Fine tune x and y
         public static final TrcPose2D BLUE_DEPOT_CLIMB_POSE     =
             new TrcPose2D(42.29, 190.95, 90.0); // TODO: Determine x and y
         public static final TrcPose2D BLUE_OUTPOST_CLIMB_POSE   =

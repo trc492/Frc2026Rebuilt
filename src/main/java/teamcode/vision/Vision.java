@@ -164,9 +164,11 @@ public class Vision //implements TrcVision.ObjectInfo
     /**
      * This method returns the shooter camera position relative to robot center adjusted by turret angle.
      *
+     * @param camInfo specifies the camera info.
+     * @param timestamp specifies the time the camera frame was taken in seconds.
      * @return robot to camera transform.
      */
-    private Transform3d getShooterRobotToCamera(CameraInfo camInfo)
+    private Transform3d getShooterRobotToCamera(CameraInfo camInfo, double timestamp)
     {
         Transform3d robotToCam = null;
 
@@ -174,7 +176,7 @@ public class Vision //implements TrcVision.ObjectInfo
         {
             TrcPose3D camPose = camInfo.camPose;
             double turretAngleRad =
-                robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition()): 0.0;
+                robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition(timestamp)): 0.0;
             // The camera sits CAM_ROTATE_RADIUS from the turret center in the direction the turret faces (turret
             // angle is counter-clockwise positive from robot forward).
             double camXOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.cos(turretAngleRad);
@@ -195,21 +197,23 @@ public class Vision //implements TrcVision.ObjectInfo
     /**
      * This method returns the left shooter camera position relative to robot center adjusted by turret angle.
      *
+     * @param timestamp specifies the time the camera frame was taken in seconds.
      * @return robot to camera transform.
      */
-    private Transform3d getLeftShooterRobotToCamera()
+    private Transform3d getLeftShooterRobotToCamera(double timestamp)
     {
-        return getShooterRobotToCamera(leftShooterCamInfo);
+        return getShooterRobotToCamera(leftShooterCamInfo, timestamp);
     }   //getLeftShooterRobotToCamera
 
     /**
      * This method returns the right shooter camera position relative to robot center adjusted by turret angle.
      *
+     * @param timestamp specifies the time the camera frame was taken in seconds.
      * @return robot to camera transform.
      */
-    private Transform3d getRightShooterRobotToCamera()
+    private Transform3d getRightShooterRobotToCamera(double timestamp)
     {
-        return getShooterRobotToCamera(rightShooterCamInfo);
+        return getShooterRobotToCamera(rightShooterCamInfo, timestamp);
     }   //getRightShooterRobotToCamera
 
     /**
@@ -330,13 +334,13 @@ public class Vision //implements TrcVision.ObjectInfo
      */
     public TrcPose2D getRobotFieldPose()
     {
-        // getRobotToCamera includes the turret angle on robots with turret-mounted cameras.
+        // The estimated poses include the turret angle on robots with turret-mounted cameras.
         TrcPose2D robotFieldPoseFromLeftShooter =
             leftShooterVision != null?
-                leftShooterVision.getRobotEstimatedPose(leftShooterVision.getRobotToCamera()): null;
+                leftShooterVision.getRobotEstimatedPose(): null;
         TrcPose2D robotFieldPoseFromRightShooter =
             rightShooterVision != null?
-                rightShooterVision.getRobotEstimatedPose(rightShooterVision.getRobotToCamera()): null;
+                rightShooterVision.getRobotEstimatedPose(): null;
         TrcPose2D robotFieldPose;
 
         if (robotFieldPoseFromLeftShooter != null && robotFieldPoseFromRightShooter != null)

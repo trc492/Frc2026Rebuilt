@@ -35,7 +35,6 @@ import edu.wpi.first.cscore.UsbCamera;
 import edu.wpi.first.wpilibj.AnalogInput;
 import edu.wpi.first.wpilibj.DataLogManager;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
-import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frclib.drivebase.FrcRobotBase;
@@ -73,6 +72,7 @@ import trclib.sensor.TrcRobotBattery;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
 import trclib.subsystem.TrcSubsystem;
+import trclib.timer.TrcTimer;
 import trclib.vision.TrcVisionLocalizer;
 
 /**
@@ -335,6 +335,12 @@ public class Robot extends FrcRobot
         {
             // Start trace logging and data logging.
             setTraceLogEnabled(true);
+            if (FrcAuto.autoChoices.strategy == null)
+            {
+                // The auto choices were not submitted since the robot code started, use what the dashboard shows.
+                globalTracer.traceWarn(moduleName, "Auto choices were not submitted, using the dashboard choices.");
+                FrcAuto.autoChoices.fetchChoices();
+            }
             if (RobotParams.Preferences.useDataLog)
             {
                 TrcSubsystem.startDataLogTask();
@@ -433,9 +439,11 @@ public class Robot extends FrcRobot
     /**
      * This method relocalizes the robot using vision.
      *
+     * @param overwritePose specifies true to set the robot pose to the vision pose, false to let the pose estimator
+     *        blend it with the odometry. Without a pose estimator, the robot pose is always set to the vision pose.
      * @return true if vision sees AprilTag and relocalize successfully, false otherwise.
      */
-    public boolean relocalizeRobot()
+    public boolean relocalizeRobot(boolean overwritePose)
     {
         boolean seenAprilTag = false;
 
@@ -445,15 +453,15 @@ public class Robot extends FrcRobot
             if (hasVisionPoseEstimator)
             {
                 FrcSwerveDrive swerveDrive = (FrcSwerveDrive) robotBase.driveBase;
-                seenAprilTag = swerveDrive.visionUpdate();
+                seenAprilTag = swerveDrive.visionUpdate(overwritePose);
             }
             else if (visionLocalizer != null)
             {
                 FrcPhotonVision.TargetInfo aprilTagObj = vision.getBestDetectedAprilTag(null);
-                double fpgaTime = Timer.getFPGATimestamp();
+                double currTime = TrcTimer.getCurrentTime();
                 TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
 
-                visionLocalizer.addTimedPose(fpgaTime, robotPose);
+                visionLocalizer.addTimedPose(currTime, robotPose);
                 if (aprilTagObj != null && aprilTagObj.getRobotPose() != null)
                 {
                     seenAprilTag = true;
@@ -468,7 +476,7 @@ public class Robot extends FrcRobot
                     globalTracer.traceDebug(
                         moduleName,
                         "VisionRelocalize: Time=%.6f, Relocalize %s->%s, VisionPose[%d](time=%.6f, pose=%s)",
-                        fpgaTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(),
+                        currTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(),
                         aprilTagObj.timestamp, aprilTagObj.getRobotPose());
                 }
             }
@@ -504,9 +512,17 @@ public class Robot extends FrcRobot
     @Override
     public void robotPeriodic(RunMode runMode, boolean slowPeriodicLoop)
     {
+        if (shooterSubsystem != null)
+        {
+            // Vision needs to know where the turret was when a camera frame was taken.
+            shooterSubsystem.recordTurretPosition();
+        }
+
         if (relocalizationMode != RelocalizationMode.Disabled)
         {
-            if (relocalizeRobot() && relocalizationMode == RelocalizationMode.OneShot)
+            // An auto path may arm OneShot while this is running, so check the mode this relocalization was done for.
+            boolean oneShot = relocalizationMode == RelocalizationMode.OneShot;
+            if (relocalizeRobot(oneShot) && oneShot)
             {
                 relocalizationMode = RelocalizationMode.Disabled;
             }
@@ -809,14 +825,14 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             TrcPose2D relocalizedPose;
             if (visionLocalizer != null && inMotion)
             {
-                double fpgaTime = Timer.getFPGATimestamp();
+                double currTime = TrcTimer.getCurrentTime();
                 TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
                 relocalizedPose =
                     visionLocalizer.getLocalizedPose(aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose);
                 globalTracer.traceInfo(
                     moduleName,
                     ">>>>> VisionRelocalize: Time=%.6f, Before=%s, After=%s, VisionPose[%d](time=%.6f, pose=%s)",
-                    fpgaTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(), aprilTagObj.timestamp,
+                    currTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(), aprilTagObj.timestamp,
                     aprilTagObj.getRobotPose());
             }
             else

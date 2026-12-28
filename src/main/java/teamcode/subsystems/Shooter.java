@@ -22,6 +22,7 @@
 
 package teamcode.subsystems;
 
+import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANSparkMax.SparkMaxMotorParams;
@@ -256,6 +257,9 @@ public class Shooter extends TrcSubsystem<Void>
         public static final double TURRET_ABS_ENC_ZERO_OFFSET   = 0.0;
 
         public static final double CAM_ROTATE_RADIUS            = 5.800896;         // inches from turret center
+        // Turret position history for camera frames, which are processed some time after they were taken.
+        public static final double TURRET_HISTORY_TIME          = 1.0;              // in seconds
+        public static final double TURRET_SAMPLE_INTERVAL       = 0.01;             // in seconds
         public static final double LTURRET_X_OFFSET             = TURRET_X_OFFSET;  // inches from robot center
         public static final double LTURRET_Y_OFFSET             = 7.375;            // inches from robot center
         public static final double RTURRET_X_OFFSET             = TURRET_X_OFFSET;  // inches from robot center
@@ -354,6 +358,10 @@ public class Shooter extends TrcSubsystem<Void>
     private final TrcEvent turretZeroCalCallbackEvent;
     private final TrcDbgTrace tracer;
     private boolean turretZeroCalibrated = Params.TURRET_HAS_ABS_ENC;
+    // Recent turret positions, only used on the main robot thread.
+    private final TimeInterpolatableBuffer<Double> turretPosHistory =
+        TimeInterpolatableBuffer.createDoubleBuffer(Params.TURRET_HISTORY_TIME);
+    private double nextTurretSampleTime = 0.0;
 
     // Data log entries (see updateDataLog).
     private final TrcDataLog.DoubleEntry leftRpmEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/leftRpm", "rpm");
@@ -848,6 +856,32 @@ public class Shooter extends TrcSubsystem<Void>
 
         return pos;
     }   //getTurretPosition
+
+    /**
+     * This method returns the turret position at the given time in the recent past.
+     *
+     * @param timestamp specifies the time in seconds.
+     * @return turret position at that time, the current position if there is no history yet.
+     */
+    public double getTurretPosition(double timestamp)
+    {
+        return turretPosHistory.getSample(timestamp).orElseGet(this::getTurretPosition);
+    }   //getTurretPosition
+
+    /**
+     * This method records the turret position for getTurretPosition(timestamp). It must be called periodically on the
+     * main robot thread.
+     */
+    public void recordTurretPosition()
+    {
+        double currTime = TrcTimer.getCurrentTime();
+
+        if (turret != null && currTime >= nextTurretSampleTime)
+        {
+            turretPosHistory.addSample(currTime, getTurretPosition());
+            nextTurretSampleTime = currTime + Params.TURRET_SAMPLE_INTERVAL;
+        }
+    }   //recordTurretPosition
 
     /**
      * This method checks if the left or the right shooter is active.

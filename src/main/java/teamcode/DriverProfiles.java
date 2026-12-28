@@ -103,16 +103,14 @@ public final class DriverProfiles
 
     private static <T extends Enum<T>> T getEnumPreference(String key, Class<T> enumType, T defaultValue)
     {
-        String value = Preferences.getString(key, defaultValue.name()).trim();
+        String value = Preferences.getString(key, defaultValue.name()).trim().replace('-', '_').replace(' ', '_');
 
-        try
+        for (T enumValue: enumType.getEnumConstants())
         {
-            return Enum.valueOf(enumType, value.toUpperCase().replace('-', '_').replace(' ', '_'));
+            if (enumValue.name().equalsIgnoreCase(value)) return enumValue;
         }
-        catch (IllegalArgumentException e)
-        {
-            return defaultValue;
-        }
+
+        return defaultValue;
     }   //getEnumPreference
 
     private DriverProfiles()

@@ -343,7 +343,8 @@ public class FrcAuto implements TrcRobot.RobotMode
         {
             // Get alliance info from FMS if one is connected. If not, get it from dashboard.
             FrcMatchInfo matchInfo = FrcMatchInfo.getMatchInfo();
-            alliance = matchInfo.eventName != null? matchInfo.alliance: allianceMenu.getCurrentChoiceObject();
+            alliance = DriverStation.isFMSAttached() && matchInfo.alliance != null?
+                matchInfo.alliance: allianceMenu.getCurrentChoiceObject();
             strategy = autoStrategyMenu.getCurrentChoiceObject();
             startPos = autoStartPosMenu.getCurrentChoiceObject();
             startDelay = dashboard.getNumber(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
