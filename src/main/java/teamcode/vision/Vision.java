@@ -22,15 +22,15 @@
 
 package teamcode.vision;
 
+import org.photonvision.targeting.PhotonTrackedTarget;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.math.geometry.Translation3d;
+import org.wpilib.math.util.UnitConversions;
+
 import java.util.Comparator;
 
-import org.photonvision.targeting.PhotonTrackedTarget;
-
-import edu.wpi.first.math.geometry.Pose3d;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.geometry.Transform3d;
-import edu.wpi.first.math.geometry.Translation3d;
-import edu.wpi.first.math.util.Units;
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcField;
 import frclib.vision.FrcPhotonVision;
@@ -59,24 +59,6 @@ public class Vision //implements TrcVision.ObjectInfo
     public static final TrcVision.CameraInfo rightShooterCamInfo = new TrcVision.CameraInfo()
         .setCameraInfo("OV9782_RightShooter", 640, 480)
         .setCameraPose(Shooter.Params.RTURRET_X_OFFSET, Shooter.Params.RTURRET_Y_OFFSET, 19.26, 0.0, -25.0, 0.0);
-
-    // Reefscape Front camera info
-    public static final TrcVision.CameraInfo reefscapeFrontCamInfo = new TrcVision.CameraInfo()
-        .setCameraInfo("FrontOV9782", 1280, 800)
-        .setCameraPose(5.75, 0.25, 7.0, 0.0, -21.8346, 0.0);
-    // Reefscape Back camera info
-    public static final TrcVision.CameraInfo reefscapeBackCamInfo = new TrcVision.CameraInfo()
-        .setCameraInfo("BackOV9782", 1280, 800)
-        .setCameraPose(-1.563, 0.0, 41.374, 0.0, -9.1241, 180.0);
-
-    // Maestro Front camera info
-    public static final TrcVision.CameraInfo maestroFrontCamInfo = new TrcVision.CameraInfo()
-        .setCameraInfo("OV9281", 640, 480)
-        .setCameraPose(-2.375, 3.5, 23.125, 0.0, -33.0, 0.0);
-    // Maestro Back camera info
-    public static final TrcVision.CameraInfo maestroBackCamInfo = new TrcVision.CameraInfo()
-        .setCameraInfo("OV9782", 640, 480)
-        .setCameraPose(-5.375, 0.5, 20.0, 0.0, 17.5, 180.0);
 
     public static final double ONTARGET_THRESHOLD = 0.5;    // in degrees
 
@@ -164,9 +146,11 @@ public class Vision //implements TrcVision.ObjectInfo
     /**
      * This method returns the shooter camera position relative to robot center adjusted by turret angle.
      *
+     * @param camInfo specifies the camera info.
+     * @param timestamp specifies the time the camera frame was taken in seconds.
      * @return robot to camera transform.
      */
-    private Transform3d getShooterRobotToCamera(CameraInfo camInfo)
+    private Transform3d getShooterRobotToCamera(CameraInfo camInfo, double timestamp)
     {
         Transform3d robotToCam = null;
 
@@ -174,18 +158,18 @@ public class Vision //implements TrcVision.ObjectInfo
         {
             TrcPose3d camPose = camInfo.camPose;
             double turretAngleRad =
-                robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition()): 0.0;
+                robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition(timestamp)): 0.0;
             // The camera sits CAM_ROTATE_RADIUS from the turret center in the direction the turret faces (turret
             // angle is counter-clockwise positive from robot forward).
             double camXOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.cos(turretAngleRad);
             double camYOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.sin(turretAngleRad);
 
             robotToCam = new Transform3d(
-                new Translation3d(Units.inchesToMeters(camPose.x + camXOffset),
-                                  Units.inchesToMeters(camPose.y + camYOffset),
-                                  Units.inchesToMeters(camPose.z)),
-                new Rotation3d(Units.degreesToRadians(camPose.roll),
-                               Units.degreesToRadians(camPose.pitch),
+                new Translation3d(UnitConversions.inchesToMeters(camPose.x + camXOffset),
+                                  UnitConversions.inchesToMeters(camPose.y + camYOffset),
+                                  UnitConversions.inchesToMeters(camPose.z)),
+                new Rotation3d(UnitConversions.degreesToRadians(camPose.roll),
+                               UnitConversions.degreesToRadians(camPose.pitch),
                                turretAngleRad));
         }
 
@@ -195,21 +179,23 @@ public class Vision //implements TrcVision.ObjectInfo
     /**
      * This method returns the left shooter camera position relative to robot center adjusted by turret angle.
      *
+     * @param timestamp specifies the time the camera frame was taken in seconds.
      * @return robot to camera transform.
      */
-    private Transform3d getLeftShooterRobotToCamera()
+    private Transform3d getLeftShooterRobotToCamera(double timestamp)
     {
-        return getShooterRobotToCamera(leftShooterCamInfo);
+        return getShooterRobotToCamera(leftShooterCamInfo, timestamp);
     }   //getLeftShooterRobotToCamera
 
     /**
      * This method returns the right shooter camera position relative to robot center adjusted by turret angle.
      *
+     * @param timestamp specifies the time the camera frame was taken in seconds.
      * @return robot to camera transform.
      */
-    private Transform3d getRightShooterRobotToCamera()
+    private Transform3d getRightShooterRobotToCamera(double timestamp)
     {
-        return getShooterRobotToCamera(rightShooterCamInfo);
+        return getShooterRobotToCamera(rightShooterCamInfo, timestamp);
     }   //getRightShooterRobotToCamera
 
     /**
@@ -226,7 +212,7 @@ public class Vision //implements TrcVision.ObjectInfo
         // Check it before access the AprilTag pose.
         if (aprilTagPose != null)
         {
-            aprilTagGroundOffset = Units.metersToInches(aprilTagPose.getZ());
+            aprilTagGroundOffset = UnitConversions.metersToInches(aprilTagPose.getZ());
         }
 
         return aprilTagGroundOffset;
@@ -330,13 +316,13 @@ public class Vision //implements TrcVision.ObjectInfo
      */
     public TrcPose2d getRobotFieldPose()
     {
-        // getRobotToCamera includes the turret angle on robots with turret-mounted cameras.
+        // The estimated poses include the turret angle on robots with turret-mounted cameras.
         TrcPose2d robotFieldPoseFromLeftShooter =
             leftShooterVision != null?
-                leftShooterVision.getRobotEstimatedPose(leftShooterVision.getRobotToCamera()): null;
+                leftShooterVision.getRobotEstimatedPose(): null;
         TrcPose2d robotFieldPoseFromRightShooter =
             rightShooterVision != null?
-                rightShooterVision.getRobotEstimatedPose(rightShooterVision.getRobotToCamera()): null;
+                rightShooterVision.getRobotEstimatedPose(): null;
         TrcPose2d robotFieldPose;
 
         if (robotFieldPoseFromLeftShooter != null && robotFieldPoseFromRightShooter != null)

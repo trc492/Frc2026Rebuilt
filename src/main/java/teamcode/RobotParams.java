@@ -22,11 +22,15 @@
 
 package teamcode;
 
-import edu.wpi.first.wpilibj.PowerDistribution.ModuleType;
+import org.wpilib.hardware.power.PowerDistribution.ModuleType;
+import org.wpilib.system.Filesystem;
+
 import frclib.robotcore.FrcField;
+import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.DriveBase.RobotType;
 import teamcode.subsystems.Shooter;
 import trclib.dataprocessor.TrcLookupTable.Interpolation;
+import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDbgTrace;
 
@@ -166,7 +170,7 @@ public class RobotParams
         // Pneumatic channels.
 
         // PDP Channels.
-        public static final ModuleType PDP_MODULE_TYPE          = ModuleType.kRev;
+        public static final ModuleType PDP_MODULE_TYPE          = ModuleType.REV;
 
         public static final double BATTERY_CAPACITY_WATT_HOUR   = 18.0*12.0;
     }   //class HwConfig
@@ -177,15 +181,37 @@ public class RobotParams
     public static class Robot
     {
         public static final String VOL_PATH                     = "/u";
-        public static final String DEF_VOL_PATH                 = "/home/lvuser";
+        public static final String DEF_VOL_PATH                 = Filesystem.getOperatingDirectory().getPath();
         public static final String TEAM_FOLDER_NAME             = "/trc492";
         public static String teamFolderPath                     = VOL_PATH + TEAM_FOLDER_NAME;
         public static final String LOG_FOLDER_NAME              = "/tracelogs";
         public static final String STEER_ZERO_CAL_FILE_NAME     = "/SteerZeroCalibration.txt";
-        public static final String FIELD_ZERO_CAL_FILE_NAME     = "/FieldZeroCalibration.txt";
-        public static final String ROBOT_CODEBASE               = "2026Rebuilt";
-        public static final double ROBOT_WIDTH                  = 34.0;
-        public static final double ROBOT_LENGTH                 = 34.0;
+        public static final TrcDriveBase.BaseParams baseParams  = getRobotBaseParams();
+
+        /**
+         * This method returns the drive base parameters of the selected robot type, including the robot dimensions.
+         *
+         * @return selected drive base parameters.
+         */
+        private static TrcDriveBase.BaseParams getRobotBaseParams()
+        {
+            TrcDriveBase.BaseParams baseParams;
+
+            switch (Preferences.robotType)
+            {
+                case RebuiltRobot:
+                    baseParams = DriveBase.RebuiltRobotInfo.baseParams;
+                    break;
+
+                case VisionOnly:
+                default:
+                    // Empty parameters, so that code that uses them doesn't get a null pointer.
+                    baseParams = new TrcDriveBase.BaseParams();
+                    break;
+            }
+
+            return baseParams;
+        }   //getRobotBaseParams
     }   //class Robot
 
     /**
@@ -235,17 +261,17 @@ public class RobotParams
         //
         // Robot starting positions.
         //
-        public static final double STARTPOS_BLUE_SIDE_X         = 156.61 + Robot.ROBOT_LENGTH / 2.0;    //167.7345
-        public static final double STARTPOS_BLUE_CENTER_X       = 156.61 - Robot.ROBOT_LENGTH / 2.0;    //145.4855
+        public static final double STARTPOS_BLUE_SIDE_X         = 156.61 + Robot.baseParams.robotLength / 2.0;  //173.61
+        public static final double STARTPOS_BLUE_CENTER_X       = 156.61 - Robot.baseParams.robotLength / 2.0;  //139.61
         public static final double STARTPOS_OUTPOST_Y           = 17.22;
         public static final double STARTPOS_CENTER_Y            = fieldWidth / 2.0;                     //158.845
         public static final double STARTPOS_DEPOT_Y             = fieldWidth - STARTPOS_OUTPOST_Y;      //300.47
 
-        public static final TrcPose2d STARTPOS_BLUE_OUTPOST     =           // (167.7345,17.22,90.0)
+        public static final TrcPose2d STARTPOS_BLUE_OUTPOST     =           // (173.61,17.22,90.0)
             new TrcPose2d(STARTPOS_BLUE_SIDE_X, STARTPOS_OUTPOST_Y, 90.0);
-        public static final TrcPose2d STARTPOS_BLUE_CENTER      =           // (145.4855,158.845,-180.0)
+        public static final TrcPose2d STARTPOS_BLUE_CENTER      =           // (139.61,158.845,-180.0)
             new TrcPose2d(STARTPOS_BLUE_CENTER_X, STARTPOS_CENTER_Y, -180.0);
-        public static final TrcPose2d STARTPOS_BLUE_DEPOT       =           // (167.7345,300.47,-90.0)
+        public static final TrcPose2d STARTPOS_BLUE_DEPOT       =           // (173.61,300.47,-90.0)
             new TrcPose2d(STARTPOS_BLUE_SIDE_X, STARTPOS_DEPOT_Y, -90.0);
         public static final TrcPose2d[] blueStartPoses          =
         {
@@ -273,9 +299,9 @@ public class RobotParams
         public static final double deadZoneLength               = HUB_WIDTH/2.0/Math.tan(deadZoneAngleRad); //83.503465020992462947038292275785
         public static final TrcPose2d BLUE_HUB_DEAD_ZONE_CENTER_POSE =      // (299.373465,158.845,0.0)
             new TrcPose2d(BLUE_HUB_BACK_CENTER_POSE.x + deadZoneLength, fieldWidth/2.0, 0.0);
-        public static final TrcPose2d BLUE_OUTPOST_PICKUP_POSE  =           // (33.249,26.22,180.0)
-            new TrcPose2d(Robot.ROBOT_LENGTH/2.0 - 3.0, 26.22, 180.0);
-        public static final TrcPose2d BLUE_DEPOT_PICKUP_POSE    =           // (11.1245,277.69,-90.0)
+        public static final TrcPose2d BLUE_OUTPOST_PICKUP_POSE  =           // (14.0,26.22,180.0)
+            new TrcPose2d(Robot.baseParams.robotLength/2.0 - 3.0, 26.22, 180.0);
+        public static final TrcPose2d BLUE_DEPOT_PICKUP_POSE    =           // (60.0,233.69,-180.0)
             new TrcPose2d(60.0, fieldWidth - 84.0, -180.0);
         public static final TrcPose2d BLUE_OUTPOST_NEUTRAL_PICKUP_POSE =    // (301.61,55.89,90.0)
             new TrcPose2d(fieldLength / 2.0 - 24.0, 55.89, 90.0);
@@ -283,7 +309,7 @@ public class RobotParams
             new TrcPose2d(fieldLength / 2.0 - 24.0, fieldWidth - 55.89, -90.0);
 
         public static final TrcPose2d BLUE_CLIMB_LOOKOUT_POSE   =
-            new TrcPose2d(65.0, -170.22, 180.0); // TODO: Fine tune x and y
+            new TrcPose2d(65.0, 170.22, 180.0); // TODO: Fine tune x and y
         public static final TrcPose2d BLUE_DEPOT_CLIMB_POSE     =
             new TrcPose2d(42.29, 190.95, 90.0); // TODO: Determine x and y
         public static final TrcPose2d BLUE_OUTPOST_CLIMB_POSE   =
@@ -293,7 +319,7 @@ public class RobotParams
         // A robot may shoot while its bumpers overlap the alliance zone. The robot is 34 inches square, so
         // its bumpers still overlap the line with its center up to half a robot length beyond it.
         public static final double allianceZoneBoundaryX       = 156.61 + 2.0;
-        public static final double allianceShootingLimitX      = allianceZoneBoundaryX + Robot.ROBOT_LENGTH/2.0;
+        public static final double allianceShootingLimitX      = allianceZoneBoundaryX + Robot.baseParams.robotLength/2.0;
         public static final double[] fieldLengthTriggerPoints   = new double[]
         {
             // 175.61, 215.87, 299.373465, 325.61

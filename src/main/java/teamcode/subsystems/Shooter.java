@@ -22,7 +22,9 @@
 
 package teamcode.subsystems;
 
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
+
 import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANSparkMax.SparkMaxMotorParams;
 import frclib.motor.FrcCANSparkMax;
@@ -218,7 +220,8 @@ public class Shooter extends TrcSubsystem<Void>
         public static final String TURRET_MOTOR_NAME            = SUBSYSTEM_NAME + ".TurretMotor";
         public static final boolean TURRET_MOTOR_INVERTED       = true;     // pan counter-clockwise positive
         public static final int TURRET_MOTOR_CANID              = RobotParams.HwConfig.CANID_TURRET_MOTOR;
-        public static final double TURRET_MOTOR_PID_KP          = 0.045;
+        // The SPARK MAX PID works in rotations of the absolute encoder: gain per degree * 360.
+        public static final double TURRET_MOTOR_PID_KP          = 0.045*360.0;
         public static final double TURRET_MOTOR_PID_KI          = 0.0;  
         public static final double TURRET_MOTOR_PID_KD          = 0.0;  
         public static final double TURRET_MOTOR_PID_KF          = 0.0;  
@@ -256,6 +259,9 @@ public class Shooter extends TrcSubsystem<Void>
         public static final double TURRET_ABS_ENC_ZERO_OFFSET   = 0.0;
 
         public static final double CAM_ROTATE_RADIUS            = 5.800896;         // inches from turret center
+        // Turret position history for camera frames, which are processed some time after they were taken.
+        public static final double TURRET_HISTORY_TIME          = 1.0;              // in seconds
+        public static final double TURRET_SAMPLE_INTERVAL       = 0.01;             // in seconds
         public static final double LTURRET_X_OFFSET             = TURRET_X_OFFSET;  // inches from robot center
         public static final double LTURRET_Y_OFFSET             = 7.375;            // inches from robot center
         public static final double RTURRET_X_OFFSET             = TURRET_X_OFFSET;  // inches from robot center
@@ -354,6 +360,10 @@ public class Shooter extends TrcSubsystem<Void>
     private final TrcEvent turretZeroCalCallbackEvent;
     private final TrcDbgTrace tracer;
     private boolean turretZeroCalibrated = Params.TURRET_HAS_ABS_ENC;
+    // Recent turret positions, only used on the main robot thread.
+    private final TimeInterpolatableBuffer<Double> turretPosHistory =
+        TimeInterpolatableBuffer.createDoubleBuffer(Params.TURRET_HISTORY_TIME);
+    private double nextTurretSampleTime = 0.0;
 
     // Data log entries (see updateDataLog).
     private final TrcDataLog.DoubleEntry leftRpmEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/leftRpm", "rpm");
@@ -558,8 +568,9 @@ public class Shooter extends TrcSubsystem<Void>
 
             if (Params.TURRET_HAS_ABS_ENC)
             {
-                // Absolute encoder is scaled to the unit of degrees by SparkMax already, so we don't scale here.
-                turretMotorParams.setPositionScaleAndOffset(1.0, Params.TURRET_ABS_ENC_POS_OFFSET);
+                // Absolute encoder is in rotations, scale it to the unit of degrees.
+                turretMotorParams.setPositionScaleAndOffset(
+                    Params.TURRET_ABS_ENC_SCALE, Params.TURRET_ABS_ENC_POS_OFFSET);
             }
             else
             {
@@ -627,9 +638,9 @@ public class Shooter extends TrcSubsystem<Void>
     }   //Shooter
 
     /**
-     * This method scales the turret encoder appropriately. If useMotorEnc is false, it enables the absolute encoder
-     * and scales it to the unit of degrees. If useMotorEnc is true, it enables the absolute encoder, sync it to the
-     * motor's relative encoder and disables the absolute encode so it will use the motor's relative encoder.
+     * This method sets up the turret encoder. If syncMotorEnc is false, it enables the absolute encoder. If
+     * syncMotorEnc is true, it enables the absolute encoder, syncs the motor's relative encoder to it, then disables
+     * the absolute encoder so it will use the motor's relative encoder.
      *
      * @param syncMotorEnc specifies true to sync to motor's relative encoder and use it.
      */
@@ -637,15 +648,15 @@ public class Shooter extends TrcSubsystem<Void>
     {
         if (turret != null && Params.TURRET_HAS_ABS_ENC)
         {
-            // Absolute encoder outputs a range between 0.0 and 1.0, scale it to degrees.
+            // Absolute encoder outputs a range between 0.0 and 1.0 rotation.
             // Absolute encoder is Canandmag encoder which has hardware zero calibration switch, so there is no zero
             // offset.
             FrcCANSparkMax turretMotor = (FrcCANSparkMax) turret;
-            turretMotor.enableAbsoluteEncoder(Params.TURRET_ABS_ENC_INVERTED, Params.TURRET_ABS_ENC_SCALE, null);
+            turretMotor.enableAbsoluteEncoder(Params.TURRET_ABS_ENC_INVERTED, null);
             if (syncMotorEnc)
             {
-                // Absolute encoder is scaled to degrees.
-                double absEncPos = turretMotor.getMotorPosition();
+                // Scale absolute encoder to degrees.
+                double absEncPos = turretMotor.getMotorPosition()*Params.TURRET_ABS_ENC_SCALE;
                 // Convert degrees to motor revolutions.
                 double motorEncPos = absEncPos / Params.TURRET_MOTOR_DEG_PER_COUNT;
                 turret.tracer.traceInfo(instanceName, "SyncTurretMotorEnc: absEncPos=%f, motorEncPos=%f", absEncPos, motorEncPos);
@@ -850,6 +861,32 @@ public class Shooter extends TrcSubsystem<Void>
     }   //getTurretPosition
 
     /**
+     * This method returns the turret position at the given time in the recent past.
+     *
+     * @param timestamp specifies the time in seconds.
+     * @return turret position at that time, the current position if there is no history yet.
+     */
+    public double getTurretPosition(double timestamp)
+    {
+        return turretPosHistory.getSample(timestamp).orElseGet(this::getTurretPosition);
+    }   //getTurretPosition
+
+    /**
+     * This method records the turret position for getTurretPosition(timestamp). It must be called periodically on the
+     * main robot thread.
+     */
+    public void recordTurretPosition()
+    {
+        double currTime = TrcTimer.getCurrentTime();
+
+        if (turret != null && currTime >= nextTurretSampleTime)
+        {
+            turretPosHistory.addSample(currTime, getTurretPosition());
+            nextTurretSampleTime = currTime + Params.TURRET_SAMPLE_INTERVAL;
+        }
+    }   //recordTurretPosition
+
+    /**
      * This method checks if the left or the right shooter is active.
      *
      * @return true if either the left or the right shooter is active, false if both inactive.
@@ -987,8 +1024,8 @@ public class Shooter extends TrcSubsystem<Void>
 
         goalTrackingState.trackingMode =
             goalTrackingState.noPassback ||
-            fieldLengthZone == 0 && alliance == Alliance.Blue ||
-            fieldLengthZone == RobotParams.Game.fieldLengthTriggerPoints.length && alliance == Alliance.Red?
+            fieldLengthZone == 0 && alliance == Alliance.BLUE ||
+            fieldLengthZone == RobotParams.Game.fieldLengthTriggerPoints.length && alliance == Alliance.RED?
                 TrackingMode.AllianceHub: TrackingMode.Passback;
 
         if (goalTrackingState.trackingMode == TrackingMode.AllianceHub)
@@ -1006,8 +1043,8 @@ public class Shooter extends TrcSubsystem<Void>
             // Passback tracking mode.
             // Check if we should point to the audience side or the scoretable side.
             TrcPose2d blueGoalPose = 
-                    fieldWidthZone >= 2 && alliance == Alliance.Blue ||
-                    fieldWidthZone < 2 && alliance == Alliance.Red?
+                    fieldWidthZone >= 2 && alliance == Alliance.BLUE ||
+                    fieldWidthZone < 2 && alliance == Alliance.RED?
                         RobotParams.Game.BLUE_PASSBACK_AUDIENCE_SIDE:   // TODO: CodeReview - this is wrong!
                         RobotParams.Game.BLUE_PASSBACK_SCORETABLE_SIDE;
             goalTrackingState.goalFieldPose = robot.adjustPoseByAlliance(alliance, blueGoalPose);

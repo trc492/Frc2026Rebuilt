@@ -22,9 +22,10 @@
 
 package teamcode;
 
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
-import edu.wpi.first.wpilibj.GenericHID.RumbleType;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.GenericHID.RumbleType;
+import org.wpilib.driverstation.MatchState;
+
 import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcXboxController;
@@ -134,8 +135,8 @@ public class FrcTeleOp implements TrcRobot.RobotMode
     @Override
     public void startMode(RunMode prevMode, RunMode nextMode)
     {
-        String gameMessage = DriverStation.getGameSpecificMessage();
-        allianceInactiveFirst = gameMessage != null && gameMessage.length() > 0 ? gameMessage.charAt(0) : ' ';
+        String gameMessage = MatchState.getGameData().orElse("");
+        allianceInactiveFirst = !gameMessage.isEmpty()? gameMessage.charAt(0): ' ';
         myAlliance = FrcAuto.autoChoices.alliance;
         shiftIndex = 0;
         shiftAlliance = null;
@@ -447,9 +448,9 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                     // While in the current shift, update dashboard with shift time left and which alliance is active.
                     if (allianceInactiveFirst == ' ')
                     {
-                        String gameMessage = DriverStation.getGameSpecificMessage();
+                        String gameMessage = MatchState.getGameData().orElse("");
                         allianceInactiveFirst =
-                            gameMessage != null && gameMessage.length() > 0 ? gameMessage.charAt(0) : ' ';
+                            !gameMessage.isEmpty()? gameMessage.charAt(0): ' ';
                     }
 
                     double shiftTimeLeft = RobotParams.Game.SHIFTS[shiftIndex] - elapsedTime;
@@ -457,16 +458,18 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                         Dashboard.DBKEY_TELEOP_SHIFT_TIME_LEFT,
                         String.format("%s: %.3f", shiftIndex == 5? "EndGame": shiftIndex, shiftTimeLeft));
                     robot.dashboard.putBoolean(
-                        Dashboard.DBKEY_TELEOP_RED_SHIFT, myShift && myAlliance == Alliance.Red);
+                        Dashboard.DBKEY_TELEOP_RED_SHIFT, myShift && myAlliance == Alliance.RED);
                     robot.dashboard.putBoolean(
-                        Dashboard.DBKEY_TELEOP_BLUE_SHIFT, myShift && myAlliance == Alliance.Blue);
+                        Dashboard.DBKEY_TELEOP_BLUE_SHIFT, myShift && myAlliance == Alliance.BLUE);
 
                     if (!rumbling && !myShift && RobotParams.Preferences.useRumble && robot.driverController != null)
                     {
                         if (elapsedTime > RobotParams.Game.SHIFTS[shiftIndex] - RobotParams.Game.SHIFT_THRESHOLD)
                         {
-                            robot.driverController.setRumble(RumbleType.kBothRumble, 1.0, 0.5);
-                            robot.operatorController.setRumble(RumbleType.kBothRumble, 1.0, 0.5);
+                            robot.driverController.setRumble(RumbleType.LEFT_RUMBLE, 1.0, 0.5);
+                            robot.driverController.setRumble(RumbleType.RIGHT_RUMBLE, 1.0, 0.5);
+                            robot.operatorController.setRumble(RumbleType.LEFT_RUMBLE, 1.0, 0.5);
+                            robot.operatorController.setRumble(RumbleType.RIGHT_RUMBLE, 1.0, 0.5);
                             rumbling = true;
                         }
                     }
@@ -485,11 +488,11 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                         }
                         if (shiftIndex % 2 == 0)
                         {
-                            shiftAlliance = allianceInactiveFirst == 'R'? Alliance.Red: Alliance.Blue;
+                            shiftAlliance = allianceInactiveFirst == 'R'? Alliance.RED: Alliance.BLUE;
                         }
                         else
                         {
-                            shiftAlliance = allianceInactiveFirst == 'R'? Alliance.Blue: Alliance.Red;
+                            shiftAlliance = allianceInactiveFirst == 'R'? Alliance.BLUE: Alliance.RED;
                         }
                         robot.globalTracer.traceInfo(moduleName, ">>>>> Shift[" + shiftIndex + "]: " + shiftAlliance);
                     }
@@ -672,7 +675,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
             case DpadUp:
                 if (robot.robotBase != null && pressed)
                 {
-                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? 0.0: 180.0;
+                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.BLUE? 0.0: 180.0;
                     robot.globalTracer.traceInfo(moduleName, ">>>>> Lock heading to " + lockedHeading);
                 }
                 break;
@@ -680,7 +683,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
             case DpadDown:
                 if (robot.robotBase != null && pressed)
                 {
-                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? 180.0: 0.0;
+                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.BLUE? 180.0: 0.0;
                     robot.globalTracer.traceInfo(moduleName, ">>>>> Lock heading to " + lockedHeading);
                 }
                 break;
@@ -689,7 +692,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 // Heading is counter-clockwise positive: facing left (from the driver station) is +90 on Blue.
                 if (robot.robotBase != null && pressed)
                 {
-                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? 90.0: -90.0;
+                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.BLUE? 90.0: -90.0;
                     robot.globalTracer.traceInfo(moduleName, ">>>>> Lock heading to " + lockedHeading);
                 }
                 break;
@@ -697,7 +700,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
             case DpadRight:
                 if (robot.robotBase != null && pressed)
                 {
-                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.Blue? -90.0: 90.0;
+                    lockedHeading = FrcAuto.autoChoices.alliance == Alliance.BLUE? -90.0: 90.0;
                     robot.globalTracer.traceInfo(moduleName, ">>>>> Lock heading to " + lockedHeading);
                 }
                 break;

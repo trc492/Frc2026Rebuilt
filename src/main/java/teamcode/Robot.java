@@ -22,31 +22,27 @@
 
 package teamcode;
 
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
+import org.wpilib.hardware.discrete.AnalogInput;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.vision.camera.UsbCamera;
+import org.wpilib.vision.stream.CameraServer;
+
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.FileReader;
-import java.io.PrintStream;
-import java.util.Scanner;
 import java.util.stream.Stream;
 
-import edu.wpi.first.cameraserver.CameraServer;
-import edu.wpi.first.cscore.UsbCamera;
-import edu.wpi.first.wpilibj.AnalogInput;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frclib.drivebase.FrcRobotBase;
 import frclib.drivebase.FrcSwerveBase;
 import frclib.drivebase.FrcSwerveDrive;
-import frclib.drivebase.FrcRobotBase.ImuType;
 import frclib.driverio.FrcDashboard;
 import frclib.driverio.FrcMatchInfo;
 import frclib.driverio.FrcXboxController;
+import frclib.robotcore.FrcField;
 import frclib.robotcore.FrcRobot;
-import frclib.sensor.FrcAHRSGyro;
 import frclib.sensor.FrcPdp;
 import frclib.sensor.FrcRobotBattery;
 import frclib.vision.FrcPhotonVision;
@@ -74,6 +70,7 @@ import trclib.sensor.TrcRobotBattery;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
 import trclib.subsystem.TrcSubsystem;
+import trclib.timer.TrcTimer;
 import trclib.vision.TrcVisionLocalizer;
 
 /**
@@ -138,30 +135,28 @@ public class Robot extends FrcRobot
     private RelocalizationMode relocalizationMode = RelocalizationMode.Continuous;
 
     /**
-     * Constructor: Create an instance of the object.
-     */
-    public Robot()
-    {
-        super(RobotParams.Robot.ROBOT_CODEBASE);
-        // Must be done before creating any CAN device.
-        TrcCANBus.setDefaultBusName(RobotParams.HwConfig.CANBUS_DEFAULT);
-    }   //Robot
-
-    /**
-     * This method is called when the robot is first started up and should be used for any initialization code
-     * including creation and initialization of all robot hardware and subsystems.
+     * Constructor: Creates an instance of the object. It creates and initializes all robot hardware and subsystems.
      *
      * To create a new subsystem, follow the steps below:
      * 1. Create the new subsystem class.
      * 2. Add a switch in RobotParams.Preferences to enable/disable the subsystem.
      * 3. Create a public class variable for the new subsystem.
-     * 4. Instantiate and initialize the new subsystem object in robotInit under the "Create other subsystems" section.
+     * 4. Instantiate and initialize the new subsystem object in the constructor under the "Create other subsystems"
+     *    section.
      * 5. Put code in FrcTeleOp to operate the subsystem if necessary (i.e. slowPeriodic/xxxButtonEvent).
      */
     @SuppressWarnings("unused")
-    @Override
-    public void robotInit()
+    public Robot()
     {
+        super(RobotParams.Preferences.robotType.toString());
+        // Must be done before creating any CAN device.
+        TrcCANBus.setDefaultBusName(RobotParams.HwConfig.CANBUS_DEFAULT);
+        // The field of this robot's game. All field poses of this robot, including the AprilTag map of its vision
+        // coprocessors, are measured from the right corner of the blue alliance wall. Must be done before using any
+        // field pose.
+        FrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
+        FrcField.getField().setOrigin(Field.OriginPosition.BLUE_ALLIANCE_WALL_RIGHT_SIDE);
+
         // Initialize global objects.
         dashboard = new Dashboard().getDashboard();
         createTeamFolderPath();
@@ -189,7 +184,7 @@ public class Robot extends FrcRobot
         // Create and initialize sensors.
         if (RobotParams.Preferences.usePdp)
         {
-            pdp = new FrcPdp(RobotParams.HwConfig.CANID_PDP, RobotParams.HwConfig.PDP_MODULE_TYPE);
+            pdp = new FrcPdp(RobotParams.HwConfig.CANID_PDP, null, RobotParams.HwConfig.PDP_MODULE_TYPE);
             pdp.setSwitchableChannel(false);
             battery = new FrcRobotBattery(pdp);
         }
@@ -224,8 +219,8 @@ public class Robot extends FrcRobot
                 }
                 else
                 {
-                    // Used as the odometry pose history only: relocalizeRobot timestamps the poses with FPGA time,
-                    // the same time base as the PhotonVision frame timestamps.
+                    // Used as the odometry pose history only: relocalizeRobot timestamps the poses with the WPILib
+                    // timer, the same time base as the PhotonVision frame timestamps.
                     visionLocalizer = new TrcVisionLocalizer(
                         moduleName + ".visionLocalizer", robotBase.driveBase,
                         new TrcVisionLocalizer.Params().setVisionPoseSource(this::getVisionPose));
@@ -301,10 +296,10 @@ public class Robot extends FrcRobot
             super.setCommStatusMonitorEnabled(this::commStatusCallback);
         }
         //
-        // Create Robot Modes.
+        // Create Robot Modes. This must be the last step.
         //
         setupRobotModes(new FrcTeleOp(this), new FrcAuto(this), new FrcTest(this), new FrcDisabled(this));
-    }   //robotInit
+    }   //Robot
 
     /**
      * This method is called to prepare the robot before a robot mode is about to start.
@@ -338,6 +333,12 @@ public class Robot extends FrcRobot
         {
             // Start trace logging and data logging.
             setTraceLogEnabled(true);
+            if (FrcAuto.autoChoices.strategy == null)
+            {
+                // The auto choices were not submitted since the robot code started, use what the dashboard shows.
+                globalTracer.traceWarn(moduleName, "Auto choices were not submitted, using the dashboard choices.");
+                FrcAuto.autoChoices.fetchChoices();
+            }
             if (RobotParams.Preferences.useDataLog)
             {
                 TrcSubsystem.startDataLogTask();
@@ -436,9 +437,11 @@ public class Robot extends FrcRobot
     /**
      * This method relocalizes the robot using vision.
      *
+     * @param overwritePose specifies true to set the robot pose to the vision pose, false to let the pose estimator
+     *        blend it with the odometry. Without a pose estimator, the robot pose is always set to the vision pose.
      * @return true if vision sees AprilTag and relocalize successfully, false otherwise.
      */
-    public boolean relocalizeRobot()
+    public boolean relocalizeRobot(boolean overwritePose)
     {
         boolean seenAprilTag = false;
 
@@ -448,15 +451,15 @@ public class Robot extends FrcRobot
             if (hasVisionPoseEstimator)
             {
                 FrcSwerveDrive swerveDrive = (FrcSwerveDrive) robotBase.driveBase;
-                seenAprilTag = swerveDrive.visionUpdate();
+                seenAprilTag = swerveDrive.visionUpdate(overwritePose);
             }
             else if (visionLocalizer != null)
             {
                 FrcPhotonVision.TargetInfo aprilTagObj = vision.getBestDetectedAprilTag(null);
-                double fpgaTime = Timer.getFPGATimestamp();
+                double currTime = TrcTimer.getCurrentTime();
                 TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
 
-                visionLocalizer.addTimedPose(fpgaTime, robotPose);
+                visionLocalizer.addTimedPose(currTime, robotPose);
                 if (aprilTagObj != null && aprilTagObj.getRobotPose() != null)
                 {
                     seenAprilTag = true;
@@ -471,7 +474,7 @@ public class Robot extends FrcRobot
                     globalTracer.traceDebug(
                         moduleName,
                         "VisionRelocalize: Time=%.6f, Relocalize %s->%s, VisionPose[%d](time=%.6f, pose=%s)",
-                        fpgaTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(),
+                        currTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(),
                         aprilTagObj.timestamp, aprilTagObj.getRobotPose());
                 }
             }
@@ -505,11 +508,19 @@ public class Robot extends FrcRobot
      *        false otherwise.
      */
     @Override
-    public void robotPeriodic(RunMode runMode, boolean slowPeriodicLoop)
+    public void robotModePeriodic(RunMode runMode, boolean slowPeriodicLoop)
     {
+        if (shooterSubsystem != null)
+        {
+            // Vision needs to know where the turret was when a camera frame was taken.
+            shooterSubsystem.recordTurretPosition();
+        }
+
         if (relocalizationMode != RelocalizationMode.Disabled)
         {
-            if (relocalizeRobot() && relocalizationMode == RelocalizationMode.OneShot)
+            // An auto path may arm OneShot while this is running, so check the mode this relocalization was done for.
+            boolean oneShot = relocalizationMode == RelocalizationMode.OneShot;
+            if (relocalizeRobot(oneShot) && oneShot)
             {
                 relocalizationMode = RelocalizationMode.Disabled;
             }
@@ -538,7 +549,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             // in the Command-based framework to work.
             CommandScheduler.getInstance().run();
         }
-    }   //robotPeriodic
+    }   //robotModePeriodic
 
     /**
      * This method is called to cancel all pending operations and release the ownership of all subsystems.
@@ -579,13 +590,14 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
     /**
      * This method checks if the team folder exists. If not, it will try creating the team folder in the VOL_PATH.
-     * If VOL_PATH doesn't exist, it will create the team folder in the DEF_VOL_PATH.
+     * If VOL_PATH doesn't exist or is not writable, it will create the team folder in the DEF_VOL_PATH.
      */
     public void createTeamFolderPath()
     {
         if (!new File(RobotParams.Robot.teamFolderPath).exists())
         {
-            String volPath = new File(RobotParams.Robot.VOL_PATH).exists()?
+            File usbDrive = new File(RobotParams.Robot.VOL_PATH);
+            String volPath = usbDrive.isDirectory() && usbDrive.canWrite()?
                 RobotParams.Robot.VOL_PATH: RobotParams.Robot.DEF_VOL_PATH;
             String teamFolderPath = volPath + RobotParams.Robot.TEAM_FOLDER_NAME;
             File teamFolder = new File(teamFolderPath);
@@ -665,102 +677,16 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     }   //setTraceLogEnabled
 
     /**
-     * This method retrieves the field zero compass heading from the calibration data file.
-     *
-     * @return calibration data of field zero compass heading.
-     */
-    private Double getFieldZeroCompassHeading()
-    {
-        try (Scanner in = new Scanner(
-            new FileReader(RobotParams.Robot.teamFolderPath + RobotParams.Robot.FIELD_ZERO_CAL_FILE_NAME)))
-        {
-            return in.nextDouble();
-        }
-        catch (Exception e)
-        {
-            globalTracer.traceWarn(moduleName, "FieldZeroHeading file not found.");
-            return null;
-        }
-    }   //getFieldZeroCompassHeading
-
-    /**
-     * This method saves the compass heading value when the robot is facing field zero.
-     */
-    public void saveFieldZeroCompassHeading()
-    {
-        if (robotBase != null && robotBase.imu != null && robotInfo.imuType == ImuType.NavX)
-        {
-            try (PrintStream out = new PrintStream(
-                new FileOutputStream(RobotParams.Robot.teamFolderPath + RobotParams.Robot.FIELD_ZERO_CAL_FILE_NAME)))
-            {
-                double fieldZeroHeading = ((FrcAHRSGyro) robotBase.imu).ahrs.getCompassHeading();
-
-                out.println(fieldZeroHeading);
-                out.close();
-                globalTracer.traceInfo(moduleName, "FieldZeroCompassHeading=" + fieldZeroHeading);
-            }
-            catch (FileNotFoundException e)
-            {
-                e.printStackTrace();
-            }
-        }
-    }   //saveFieldZeroCompassHeading
-
-    /**
-     * This method sets the robot's absolute field position. This is typically called at the beginning of a match for
-     * robot localization. The provided pose should be the robot's starting position. If null, it will try to get the
-     * robot start pose from the auto choices on the dashboard. Optionally, the caller can set useCompassHeading to
-     * true for using compass heading to determine the true robot heading. This only works if the robot has been
-     * calibrated on the competition field for its field zero position.
-     * Note: if reading the field zero calibration file failed, it will behave as if useCompassHeading is false.
-     *
-     * @param pose speicifies the robot's starting position on the field.
-     * @param useCompassHeading specifies true to use compass to determine the robot's true heading, false otherwise.
-     */
-    public void setFieldPosition(TrcPose2d pose, boolean useCompassHeading)
-    {
-        TrcPose2d robotPose = pose.clone();
-
-        if (useCompassHeading && robotBase.imu != null && robotInfo.imuType == ImuType.NavX)
-        {
-            Double fieldZero = getFieldZeroCompassHeading();
-
-            if (fieldZero != null)
-            {
-                // The compass heading is clockwise positive, the robot heading counter-clockwise positive.
-                robotPose.angle = fieldZero - ((FrcAHRSGyro) robotBase.imu).ahrs.getCompassHeading();
-            }
-        }
-
-        robotBase.driveBase.setFieldPosition(robotPose);
-    }   //setFieldPosition
-
-    /**
-     * This method sets the robot's absolute field position. This is typically called at the beginning of a match for
-     * robot localization. The provided pose should be the robot's starting position. If null, it will try to get the
-     * robot start pose from the auto choices on the dashboard. Optionally, the caller can set  useCompassHeading to
-     * true for using compass heading to determine the true robot heading. This only works if the robot has been
-     * calibrated on the competition field for its field zero position.
-     * Note: if reading the field zero calibration file failed, it will behave as if useCompassHeading is false.
-     *
-     * @param useCompassHeading specifies true to use compass to determine the robot's true heading, false otherwise.
-     */
-    public void setFieldPosition(boolean useCompassHeading)
-    {
-        setFieldPosition(null, useCompassHeading);
-    }   //setFieldPosition
-
-    /**
      * This method sets the robot's starting position according to the autonomous choices.
      *
-     * @params specifies the autoChoices object to select the robot starting position.
+     * @param autoChoices specifies the autoChoices object to select the robot starting position.
      */
     public void setRobotStartPosition(FrcAuto.AutoChoices autoChoices)
     {
         int startPosIndex = FrcAuto.autoChoices.startPos.value;
         TrcPose2d robotPose = adjustPoseByAlliance(
             FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]);
-        setFieldPosition(robotPose, false);
+        robotBase.driveBase.setFieldPosition(robotPose);
     }   //setRobotStartPosition
 
     /**
@@ -812,14 +738,14 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             TrcPose2d relocalizedPose;
             if (visionLocalizer != null && inMotion)
             {
-                double fpgaTime = Timer.getFPGATimestamp();
+                double currTime = TrcTimer.getCurrentTime();
                 TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
                 relocalizedPose =
                     visionLocalizer.getLocalizedPose(aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose);
                 globalTracer.traceInfo(
                     moduleName,
                     ">>>>> VisionRelocalize: Time=%.6f, Before=%s, After=%s, VisionPose[%d](time=%.6f, pose=%s)",
-                    fpgaTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(), aprilTagObj.timestamp,
+                    currTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(), aprilTagObj.timestamp,
                     aprilTagObj.getRobotPose());
             }
             else
@@ -906,7 +832,7 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     {
         TrcPose2d newPose = new TrcPose2d(x, y, heading);
 
-        if (alliance == Alliance.Red)
+        if (alliance == Alliance.RED)
         {
             // Translate blue alliance pose to red alliance pose.
             if (RobotParams.Game.mirroredField)

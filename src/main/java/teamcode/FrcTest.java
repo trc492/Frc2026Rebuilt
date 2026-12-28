@@ -22,10 +22,10 @@
 
 package teamcode;
 
+import org.wpilib.command2.CommandScheduler;
+
 import java.util.Locale;
 
-import edu.wpi.first.wpilibj.livewindow.LiveWindow;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
@@ -71,8 +71,7 @@ public class FrcTest extends FrcTeleOp
         TUNE_SUBSYSTEM,
         TUNE_SHOOT_TABLE,
         VISION_TEST,
-        SWERVE_CALIBRATION,
-        LIVE_WINDOW
+        SWERVE_CALIBRATION
     }   //enum Test
 
     /**
@@ -111,8 +110,7 @@ public class FrcTest extends FrcTeleOp
             testMenu.addChoice("Tune Subsystem", Test.TUNE_SUBSYSTEM);
             testMenu.addChoice("Tune Shoot Table", Test.TUNE_SHOOT_TABLE);
             testMenu.addChoice("Vision Test", Test.VISION_TEST);
-            testMenu.addChoice("Swerve Calibration", Test.SWERVE_CALIBRATION);
-            testMenu.addChoice("Live Window", Test.LIVE_WINDOW, false, true);
+            testMenu.addChoice("Swerve Calibration", Test.SWERVE_CALIBRATION, false, true);
             //
             // Initialize dashboard with default choice values.
             //
@@ -366,8 +364,6 @@ public class FrcTest extends FrcTeleOp
         //
         // Create Command objects according to test choice.
         //
-        boolean liveWindowEnabled = false;
-
         switch (testChoices.getTest())
         {
             case DRIVE_MOTORS_TEST:
@@ -442,15 +438,10 @@ public class FrcTest extends FrcTeleOp
                 }
                 break;
 
-            case LIVE_WINDOW:
-                liveWindowEnabled = true;
-                break;
-
             default:
                 break;
         }
 
-        LiveWindow.setEnabled(liveWindowEnabled);
         //
         // Start test command if necessary.
         //

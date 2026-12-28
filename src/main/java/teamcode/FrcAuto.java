@@ -22,8 +22,8 @@
 
 package teamcode;
 
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.driverstation.Alliance;
+
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcMatchInfo;
 import frclib.driverio.FrcDashboard;
@@ -125,7 +125,7 @@ public class FrcAuto implements TrcRobot.RobotMode
     {
         private final FrcDashboard dashboard = FrcDashboard.getInstance();
         // Choice menus
-        private final FrcChoiceMenu<DriverStation.Alliance> allianceMenu;
+        private final FrcChoiceMenu<Alliance> allianceMenu;
         private final FrcChoiceMenu<AutoStrategy> autoStrategyMenu;
         private final FrcChoiceMenu<AutoStartPos> autoStartPosMenu;
 
@@ -174,8 +174,8 @@ public class FrcAuto implements TrcRobot.RobotMode
             //
             // Populate autonomous mode choice menus.
             //
-            allianceMenu.addChoice("Red", DriverStation.Alliance.Red);
-            allianceMenu.addChoice("Blue", DriverStation.Alliance.Blue, true, true);
+            allianceMenu.addChoice("Red", Alliance.RED);
+            allianceMenu.addChoice("Blue", Alliance.BLUE, true, true);
 
             if (RobotParams.Preferences.hybridMode)
             {
@@ -232,112 +232,6 @@ public class FrcAuto implements TrcRobot.RobotMode
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_DRIVE_TIME, 0.0);            // in seconds
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_DRIVE_POWER, 0.0);
         }   //AutoChoices
-
-        //
-        // Getters for autonomous mode choices.
-        //
-
-        // public DriverStation.Alliance getAlliance()
-        // {
-        //     // Get alliance info from FMS if one is connected. If not, get it from dashboard.
-        //     FrcMatchInfo matchInfo = FrcMatchInfo.getMatchInfo();
-        //     return matchInfo.eventName != null? matchInfo.alliance: allianceMenu.getCurrentChoiceObject();
-        // }   //getAlliance
-
-        // public AutoStrategy getStrategy()
-        // {
-        //     return autoStrategyMenu.getCurrentChoiceObject();
-        // }   //getStrategy
-
-        // public AutoStartPos getStartPos()
-        // {
-        //     return autoStartPosMenu.getCurrentChoiceObject();
-        // }   //getStartPos
-
-        // public double getStartDelay()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
-        // }   //getStartDelay
-
-        // public boolean depotPickup()
-        // {
-        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_DEPOT_PICKUP, false);
-        // }   //depotPickup
-
-        // public boolean outpostPickup()
-        // {
-        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP, false);
-        // }   //outpostPickup
-
-        // public boolean neutralZonePickup()
-        // {
-        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP, true);
-        // }   //neutralZonePickup
-
-        // public MoveTo getMoveTo()
-        // {
-        //     return moveToChoiceMenu.getCurrentChoiceObject();
-        // }   //getMoveTo
-
-        // public PassBack getPassBack()
-        // {
-        //     return passBackChoiceMenu.getCurrentChoiceObject();
-        // }   //getPassBack
-
-        // public boolean getClimb()
-        // {
-        //     return dashboard.getBoolean(Dashboard.DBKEY_AUTO_CLIMB, false);
-        // }   //getClimb
-
-        // public TaskAutoClimb.ClimbSide getClimbSide()
-        // {
-        //     return climbSideChoiceMenu.getCurrentChoiceObject();
-        // }   //getClimbSide
-
-        // public double getNeutralZoneCycles()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
-        // }   //getNeutralZoneCycles
-
-        // public Type getType()
-        // {
-        //     return typeChoiceMenu.getCurrentChoiceObject();
-        // }   //getType
-
-        // public SweepDistance getSweepDistance()
-        // {
-        //     return sweepDistanceChoiceMenu.getCurrentChoiceObject();
-        // }   //getSweepDistance
-
-        // public String getPathFile()
-        // {
-        //     return dashboard.getString(Dashboard.DBKEY_AUTO_PATHFILE, "DrivePath.csv");
-        // }   //getPathFile
-
-        // public double getXDriveDistance()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE, 0.0);
-        // }   //getXDriveDistance
-
-        // public double getYDriveDistance()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_Y_DRIVE_DISTANCE, 0.0);
-        // }   //getYDriveDistance
-
-        // public double getTurnAngle()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_TURN_ANGLE, 0.0);
-        // }   //getTurnAngle
-
-        // public double getDriveTime()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_DRIVE_TIME, 0.0);
-        // }   //getDriveTime
-
-        // public double getDrivePower()
-        // {
-        //     return dashboard.getNumber(Dashboard.DBKEY_AUTO_DRIVE_POWER, 0.0);
-        // }   //getDrivePower
 
         public void fetchChoices()
         {

@@ -23,7 +23,6 @@
 package teamcode.subsystems;
 
 import com.ctre.phoenix6.StatusCode;
-import com.studica.frc.AHRS.NavXComType;
 
 import frclib.drivebase.FrcRobotBase;
 import frclib.drivebase.FrcRobotBase.LEDInfo;
@@ -55,7 +54,8 @@ import trclib.subsystem.TrcSubsystem;
  */
 public class DriveBase extends TrcSubsystem<Void>
 {
-    private static final String moduleName = DriveBase.class.getSimpleName();
+    public static final String SUBSYSTEM_NAME = "DriveBase";
+    private static final boolean NEED_ZERO_CAL = false;
 
     /**
      * When the season starts, the competition robot may not be ready for programmers. It's crucial to save time by
@@ -66,8 +66,6 @@ public class DriveBase extends TrcSubsystem<Void>
     {
         // Generic Swerve Drive Base Robot
         RebuiltRobot,
-        ReefscapeRobot,
-        MaestroRobot,
         VisionOnly
     }   //enum RobotType
 
@@ -76,16 +74,16 @@ public class DriveBase extends TrcSubsystem<Void>
      */
     public static class RebuiltRobotInfo extends FrcSwerveBase.SwerveInfo
     {
-        public final static double DRIVE_WHEEL_DIAMETER         = 3.885547663;  // inches
-        public final static double DRIVE_MOTOR_GEAR_RATIO       = 5.51;
-        public final static double STEER_MOTOR_GEAR_RATIO       = 468.0/35.1;
-        public final static double ROBOT_WIDTH                  = RobotParams.Robot.ROBOT_WIDTH;
-        public final static double ROBOT_LENGTH                 = RobotParams.Robot.ROBOT_LENGTH;
-        public final static double WHEEL_BASE_WIDTH             = 22.249;
-        public final static double WHEEL_BASE_LENGTH            = 22.249;
+        private static final double DRIVE_WHEEL_DIAMETER        = 3.885547663;  // inches
+        private static final double DRIVE_MOTOR_GEAR_RATIO      = 5.51;
+        private static final double STEER_MOTOR_GEAR_RATIO      = 468.0/35.1;
+        private static final double ROBOT_WIDTH                 = 34.0;         // inches, with bumpers
+        private static final double ROBOT_LENGTH                = 34.0;         // inches, with bumpers
+        private static final double WHEEL_BASE_WIDTH            = 22.249;
+        private static final double WHEEL_BASE_LENGTH           = 22.249;
         // maxVel:184.4, maxAcc: 6845.1, maxDecel: 14318.0, turnVel: 423.4
-        public final static double MAX_DRIVE_VELOCITY           = 175.0 ;        // inches per second
-        public final static double MAX_TURN_VELOCITY            = 400.0 ;        // degrees per second
+        private static final double MAX_DRIVE_VELOCITY          = 175.0;        // inches per second
+        private static final double MAX_TURN_VELOCITY           = 400.0;        // degrees per second
         //0.368615
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.18, 0.0, 0.0, 0.0, 0.0);
@@ -173,191 +171,7 @@ public class DriveBase extends TrcSubsystem<Void>
     }   //class RebuiltRobotInfo
 
     /**
-     * This class contains the Reefscape Robot Parameters.
-     */
-    public static class ReefscapeRobotInfo extends FrcSwerveBase.SwerveInfo
-    {
-        public static final double DRIVE_WHEEL_DIAMETER         = 3.90408922;    // inches
-        public static final double DRIVE_MOTOR_GEAR_RATIO       = 5.6;
-        public static final double STEER_MOTOR_GEAR_RATIO       = 13.3714;
-        public final static double ROBOT_WIDTH                  = RobotParams.Robot.ROBOT_WIDTH;
-        public final static double ROBOT_LENGTH                 = RobotParams.Robot.ROBOT_LENGTH;
-        public final static double WHEEL_BASE_WIDTH             = 23.2;
-        public final static double WHEEL_BASE_LENGTH            = 23.2;
-        public final static double MAX_DRIVE_VELOCITY           = 110.0 ;        // inches per second
-        public final static double MAX_TURN_VELOCITY            = 200.0 ;        // degrees per second
-
-        private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
-            new TrcPidController.PidCoefficients(0.35, 0.0, 0.0, 0.12, 0.0);
-        private static final TrcPidController.PidCoefficients drivePidCoeffs =
-            new TrcPidController.PidCoefficients(0.02, 0.0, 0.002, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients turnPidCoeffs =
-            new TrcPidController.PidCoefficients(0.015, 0.0, 0.0, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients velPidCoeffs =
-            new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.00909090909090909090909090909091, 0.0);
-        private static final TrcPidController.PidCoefficients steerPidCoeffs =
-            new TrcPidController.PidCoefficients(3.0, 0.0, 0.0, 0.0, 0.0);
-
-        public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
-            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)
-            .setDriveVelocityControl(
-                new TrcDriveBase.DriveVelocityParams(MAX_DRIVE_VELOCITY)
-                    .setWheelPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
-                    .setPidCoefficients(driveMotorVelPidCoeffs)
-                    .setVoltageGainEnabled(false)
-                    .setSoftwarePidEnabled(false))
-            .setPidTolerances(1.0, 1.0)
-            .setXPidParams(drivePidCoeffs, 0.5)
-            .setYPidParams(drivePidCoeffs, 0.5)
-            .setTurnPidParams(turnPidCoeffs, 0.5)
-            .setPathVelocityPidParams(velPidCoeffs)
-            .setMotionProfileParams(110.0, 200.0, 90.0);
-        public static TrcSwerveDrive.SwerveParams swerveParams = new TrcSwerveDrive.SwerveParams()
-            .setSteerMotorPidParams(
-                new TrcMotor.PidParams()
-                    .setPidCoefficients(steerPidCoeffs)
-                    .setPidControlParams(0.5, false));
-
-        public ReefscapeRobotInfo()
-        {
-            this.setMaxVelocities(MAX_DRIVE_VELOCITY, MAX_TURN_VELOCITY);
-            this.setBaseParams(baseParams)
-                .setNavXImuInfo("NavX", NavXComType.kMXP_SPI)
-                .setDriveMotorInfo(
-                    MotorType.CanTalonFx, null, null,
-                    new String[] {"flDriveMotor", "frDriveMotor", "blDriveMotor", "brDriveMotor"},
-                    new int[] {
-                        HwConfig.CANID_FLDRIVE_MOTOR, HwConfig.CANID_FRDRIVE_MOTOR,
-                        HwConfig.CANID_BLDRIVE_MOTOR, HwConfig.CANID_BRDRIVE_MOTOR},
-                    new boolean[] {false, false, false, false})
-                .setDriveMotorPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
-                .setWpiOdometry()
-                .setDriveMotorCurrentLimits(40.0, 45.0, 0.2, 55.0)
-                .setPidRampRates(0.5, 0.5, 1.0)
-                .setDriveRampRate(0.25, 0.02)
-                .setPidStallDetectionEnabled(true)
-                .setPidDriveParams(false)
-                .setPurePursuitDriveParams(10.0, true, false)
-                .setVisionInfo(Vision.reefscapeFrontCamInfo, Vision.reefscapeBackCamInfo)
-                .setIndicators(
-                    new LEDInfo("LED", HwConfig.PWM_CHANNEL_LED, HwConfig.NUM_LEDS));
-            this.setSwerveParams(swerveParams)
-                .setSteerEncoderInfo(
-                    EncoderType.Canandmag,
-                    null,
-                    new String[] {"flSteerEncoder", "frSteerEncoder", "blSteerEncoder", "brSteerEncoder"},
-                    new int[] {
-                        HwConfig.CANID_FLSTEER_ENCODER, HwConfig.CANID_FRSTEER_ENCODER,
-                        HwConfig.CANID_BLSTEER_ENCODER, HwConfig.CANID_BRSTEER_ENCODER},
-                    new boolean[] {false, false, false, false}, 1.0,
-                    new double[] {0.0, 0.0, 0.0, 0.0}, SteerEncoderMode.SyncToMotorEncoder,
-                    RobotParams.Robot.teamFolderPath + RobotParams.Robot.STEER_ZERO_CAL_FILE_NAME)
-                .setSteerMotorInfo(
-                    MotorType.CanTalonFx, null, null,
-                    new String[] {"flSteerMotor", "frSteerMotor", "blSteerMotor", "brSteerMotor"},
-                    new int[] {
-                        HwConfig.CANID_FLSTEER_MOTOR, HwConfig.CANID_FRSTEER_MOTOR,
-                        HwConfig.CANID_BLSTEER_MOTOR, HwConfig.CANID_BRSTEER_MOTOR},
-                    new boolean[] {false, false, false, false})
-                .setSteerPosScale(STEER_MOTOR_GEAR_RATIO, 360.0 / STEER_MOTOR_GEAR_RATIO)
-                .setSwerveModuleNames(new String[] {"flWheel", "frWheel", "blWheel", "brWheel"});
-        }   //ReefscapeRobotInfo
-    }   //class ReefscapeRobotInfo
-
-    /**
-     * This class contains the Maestro Robot Parameters.
-     */
-    public static class MaestroRobotInfo extends FrcSwerveBase.SwerveInfo
-    {
-        public static final double DRIVE_WHEEL_DIAMETER         = 3.572739117;    // inches
-        public static final double DRIVE_MOTOR_GEAR_RATIO       = 6.75;
-        public static final double STEER_MOTOR_GEAR_RATIO       = 15.43;
-        public final static double ROBOT_WIDTH                  = RobotParams.Robot.ROBOT_WIDTH;
-        public final static double ROBOT_LENGTH                 = RobotParams.Robot.ROBOT_LENGTH;
-        public final static double WHEEL_BASE_WIDTH             = 23.25;
-        public final static double WHEEL_BASE_LENGTH            = 23.25;
-        public final static double MAX_DRIVE_VELOCITY           = 157.48;        // inches per second
-        public final static double MAX_TURN_VELOCITY            = 180.0 ;        // degrees per second
-
-        private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
-            new TrcPidController.PidCoefficients(0.35, 0.0, 0.0, 0.12, 0.0);
-        private static final TrcPidController.PidCoefficients drivePidCoeffs =
-            new TrcPidController.PidCoefficients(0.017, 0.0, 0.0025, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients turnPidCoeffs =
-            new TrcPidController.PidCoefficients(0.0065, 0.0, 0.0004, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients velPidCoeffs =
-            new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 1.0/171.0, 0.0);
-        private static final TrcPidController.PidCoefficients steerPidCoeffs =
-            new TrcPidController.PidCoefficients(3.0, 0.0, 0.0, 0.0, 0.0);
-
-        public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
-            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)
-            .setDriveVelocityControl(
-                new TrcDriveBase.DriveVelocityParams(MAX_DRIVE_VELOCITY)
-                    .setWheelPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
-                    .setPidCoefficients(driveMotorVelPidCoeffs)
-                    .setVoltageGainEnabled(false)
-                    .setSoftwarePidEnabled(false))
-            .setPidTolerances(1.0, 2.0)
-            .setXPidParams(drivePidCoeffs, 0.5)
-            .setYPidParams(drivePidCoeffs, 0.5)
-            .setTurnPidParams(turnPidCoeffs, 1.0)
-            .setPathVelocityPidParams(velPidCoeffs)
-            .setMotionProfileParams(157.48, 10000.0, 10000.0);
-        public static TrcSwerveDrive.SwerveParams swerveParams = new TrcSwerveDrive.SwerveParams()
-            .setSteerMotorPidParams(
-                new TrcMotor.PidParams()
-                    .setPidCoefficients(steerPidCoeffs)
-                    .setPidControlParams(0.5, false));
-
-        public MaestroRobotInfo()
-        {
-            this.setMaxVelocities(MAX_DRIVE_VELOCITY, MAX_TURN_VELOCITY);
-            this.setBaseParams(baseParams)
-                .setNavXImuInfo("NavX", NavXComType.kMXP_SPI)
-                .setDriveMotorInfo(
-                    MotorType.CanTalonFx, null, null,
-                    new String[] {"flDriveMotor", "frDriveMotor", "blDriveMotor", "brDriveMotor"},
-                    new int[] {
-                        HwConfig.CANID_FLDRIVE_MOTOR, HwConfig.CANID_FRDRIVE_MOTOR,
-                        HwConfig.CANID_BLDRIVE_MOTOR, HwConfig.CANID_BRDRIVE_MOTOR},
-                    new boolean[] {false, false, false, false})
-                .setDriveMotorPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
-                .setWpiOdometry()
-                .setDriveMotorCurrentLimits(40.0, 45.0, 0.2, 55.0)
-                .setPidRampRates(0.5, 0.5, 1.0)
-                .setDriveRampRate(0.25, 0.02)
-                .setPidStallDetectionEnabled(true)
-                .setPidDriveParams(false)
-                .setPurePursuitDriveParams(10.0, true, false)
-                .setVisionInfo(Vision.maestroFrontCamInfo, Vision.maestroBackCamInfo)
-                .setIndicators(
-                    new LEDInfo("LED", HwConfig.PWM_CHANNEL_LED, HwConfig.NUM_LEDS));
-            this.setSwerveParams(swerveParams)
-                .setSteerEncoderInfo(
-                    EncoderType.Canandmag,
-                    null,
-                    new String[] {"flSteerEncoder", "frSteerEncoder", "blSteerEncoder", "brSteerEncoder"},
-                    new int[] {
-                        HwConfig.CANID_FLSTEER_ENCODER, HwConfig.CANID_FRSTEER_ENCODER,
-                        HwConfig.CANID_BLSTEER_ENCODER, HwConfig.CANID_BRSTEER_ENCODER},
-                    new boolean[] {false, false, false, false}, 1.0,
-                    new double[] {0.0, 0.0, 0.0, 0.0}, SteerEncoderMode.SyncToMotorEncoder,
-                    RobotParams.Robot.teamFolderPath + RobotParams.Robot.STEER_ZERO_CAL_FILE_NAME)
-                .setSteerMotorInfo(
-                    MotorType.CanTalonFx, null, null,
-                    new String[] {"flSteerMotor", "frSteerMotor", "blSteerMotor", "brSteerMotor"},
-                    new int[] {
-                        HwConfig.CANID_FLSTEER_MOTOR, HwConfig.CANID_FRSTEER_MOTOR,
-                        HwConfig.CANID_BLSTEER_MOTOR, HwConfig.CANID_BRSTEER_MOTOR},
-                    new boolean[] {false, false, false, false})
-                .setSteerPosScale(STEER_MOTOR_GEAR_RATIO, 360.0 / STEER_MOTOR_GEAR_RATIO)
-                .setSwerveModuleNames(new String[] {"flWheel", "frWheel", "blWheel", "brWheel"});
-        }   //MaestroRobotInfo
-    }   //class MaestroRobotInfo
-
-    /**
-     * This class contains the VisionOnly Parameters. This is for tuning vision with only the Control Hub and no
+     * This class contains the VisionOnly Parameters. This is for tuning vision with only the robot controller and no
      * robot.
      */
     public static class VisionOnlyInfo extends FrcRobotBase.RobotInfo
@@ -373,8 +187,8 @@ public class DriveBase extends TrcSubsystem<Void>
     private final FrcRobotBase robotBase;
     private Double fieldForwardGyroHeading = null;
     // Data log entries (see updateDataLog).
-    private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry("DriveBase/pose");
-    private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry("DriveBase/targetPose");
+    private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/pose");
+    private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/targetPose");
 
     /** Keeps driver field orientation tied to the IMU while vision corrects the estimated field pose. */
     public void setDriveOrientation(DriveOrientation orientation, boolean resetHeading)
@@ -420,7 +234,7 @@ public class DriveBase extends TrcSubsystem<Void>
      */
     public DriveBase()
     {
-        super(RobotParams.Preferences.robotType.toString(), false);
+        super(SUBSYSTEM_NAME, NEED_ZERO_CAL);
 
         dashboard = FrcDashboard.getInstance();
 
@@ -429,16 +243,6 @@ public class DriveBase extends TrcSubsystem<Void>
             case RebuiltRobot:
                 robotInfo = new RebuiltRobotInfo();
                 robotBase = RobotParams.Preferences.useDriveBase? new FrcSwerveBase((RebuiltRobotInfo) robotInfo): null;
-                break;
-
-            case ReefscapeRobot:
-                robotInfo = new ReefscapeRobotInfo();
-                robotBase = RobotParams.Preferences.useDriveBase? new FrcSwerveBase((ReefscapeRobotInfo) robotInfo): null;
-                break;
-
-            case MaestroRobot:
-                robotInfo = new MaestroRobotInfo();
-                robotBase = RobotParams.Preferences.useDriveBase? new FrcSwerveBase((MaestroRobotInfo) robotInfo): null;
                 break;
 
             case VisionOnly:
@@ -539,7 +343,7 @@ public class DriveBase extends TrcSubsystem<Void>
         if (statusCode != StatusCode.OK)
         {
             TrcDbgTrace.globalTraceWarn(
-                moduleName,
+                instanceName,
                 swerveInfo.swerveModuleNames[index] + ": TalonFx.setPosition failed (code=" + statusCode +
                 ", pos=" + motorEncoderPos + ").");
         }
@@ -548,7 +352,7 @@ public class DriveBase extends TrcSubsystem<Void>
         if (Math.abs(motorEncoderPos - actualEncoderPos) > 0.1)
         {
             TrcDbgTrace.globalTraceWarn(
-                moduleName,
+                instanceName,
                 swerveInfo.swerveModuleNames[index] +
                 ": Steer encoder out-of-sync (expected=" + motorEncoderPos + ", actual=" + actualEncoderPos + ")");
         }

@@ -42,7 +42,6 @@ public class Climber extends TrcSubsystem<Void>
 
     public static final class Params
     {
-        public static final String CANBUS_NAME                  = RobotParams.HwConfig.CANBUS_CANIVORE;
 
         // Motor Characteristics
         public static final MotorType CLIMBER_MOTOR_TYPE        = MotorType.CanSparkMax;
@@ -100,7 +99,7 @@ public class Climber extends TrcSubsystem<Void>
         FrcMotorActuator.Params climberMotorParams = new FrcMotorActuator.Params()
             .setPrimaryMotor(
                 Params.CLIMBER_MOTOR_NAME, Params.CLIMBER_MOTOR_TYPE, Params.CLIMBER_MOTOR_INVERTED, true, true,
-                Params.CLIMBER_MOTOR_CANID, Params.CANBUS_NAME, Params.CLIMBER_SPARKMAX_PARAMS)
+                Params.CLIMBER_MOTOR_CANID, null, Params.CLIMBER_SPARKMAX_PARAMS)
             .setPositionScaleAndOffset(Params.CLIMBER_INCHES_PER_COUNT, Params.CLIMBER_POS_OFFSET);
         climber = new FrcMotorActuator(climberMotorParams).getMotor();
         // Limit switch is connected to motor controller.
