@@ -71,6 +71,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
     private double prevPanPower = 0.0;
     private Double prevTiltPower = 0.0;
     private double prevClimbPower = 0.0;
+    private boolean prevOperatorAltFunc = false;
     private boolean rTriggerShootPressed = false;
     private boolean leftTriggerIntakePressed = false;
     // Locked heading
@@ -307,7 +308,10 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 //
                 if (RobotParams.Preferences.useSubsystems)
                 {
-                    // Analog control of subsystems.
+                    // Analog control of subsystems. The power is also sent again when AltFunc changes while the
+                    // stick is held, or the motor would keep running without position limits.
+                    boolean altFuncChanged = operatorAltFunc != prevOperatorAltFunc;
+                    prevOperatorAltFunc = operatorAltFunc;
                     if (robot.turret != null)
                     {
                         // Stick right reads positive and turns the turret clockwise (right), which is negative
@@ -315,7 +319,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                         double panPower =
                             -robot.operatorController.getRightStickX(true) * Shooter.Params.TURRET_POWER_LIMIT;
 
-                        if (panPower != prevPanPower)
+                        if (panPower != prevPanPower || panPower != 0.0 && altFuncChanged)
                         {
                             if (operatorAltFunc)
                             {
@@ -336,7 +340,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                         double tiltPower =
                             robot.operatorController.getLeftStickY(true) * Shooter.Params.TILT_POWER_LIMIT;
 
-                        if (tiltPower != prevTiltPower)
+                        if (tiltPower != prevTiltPower || tiltPower != 0.0 && altFuncChanged)
                         {
                             if (operatorAltFunc)
                             {
@@ -375,7 +379,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                         double climbPower =
                             robot.operatorController.getTrigger(true) * Climber.Params.CLIMBER_POWER_LIMIT;
 
-                        if (climbPower != prevClimbPower)
+                        if (climbPower != prevClimbPower || climbPower != 0.0 && altFuncChanged)
                         {
                             if (operatorAltFunc)
                             {

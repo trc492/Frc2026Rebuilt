@@ -23,10 +23,12 @@
 package teamcode;
 
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
 
 import frclib.driverio.FrcChoiceMenu;
-import frclib.driverio.FrcMatchInfo;
 import frclib.driverio.FrcDashboard;
+import frclib.robotcore.FrcRobot;
 import teamcode.autocommands.CmdRebuiltAuto;
 import teamcode.autocommands.CmdDcmpAuto;
 import teamcode.autocommands.CmdDisruptAuto;
@@ -236,8 +238,8 @@ public class FrcAuto implements TrcRobot.RobotMode
         public void fetchChoices()
         {
             // Get alliance info from FMS if one is connected. If not, get it from dashboard.
-            FrcMatchInfo matchInfo = FrcMatchInfo.getMatchInfo();
-            alliance = matchInfo.eventName != null? matchInfo.alliance: allianceMenu.getCurrentChoiceObject();
+            Alliance menuAlliance = allianceMenu.getCurrentChoiceObject();
+            alliance = RobotState.isFMSAttached()? MatchState.getAlliance().orElse(menuAlliance): menuAlliance;
             strategy = autoStrategyMenu.getCurrentChoiceObject();
             startPos = autoStartPosMenu.getCurrentChoiceObject();
             startDelay = dashboard.getNumber(Dashboard.DBKEY_AUTO_START_DELAY, 0.0);
@@ -384,7 +386,7 @@ public class FrcAuto implements TrcRobot.RobotMode
                         robot.robotInfo.baseParams.profiledMaxDriveVelocity,
                         robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
                         robot.robotInfo.baseParams.profiledMaxDriveDeceleration, null, null,
-                        RobotParams.Robot.teamFolderPath + "/" + autoChoices.pathFile, false);
+                        FrcRobot.getTeamFolderPath() + "/" + autoChoices.pathFile, false);
                 }
                 break;
 
@@ -416,7 +418,6 @@ public class FrcAuto implements TrcRobot.RobotMode
             case DO_NOTHING:
             default:
                 autoCommand = null;
-                robot.globalTracer.traceInfo(moduleName, "MatchInfo: " + FrcMatchInfo.getMatchInfo());
                 robot.globalTracer.traceInfo(moduleName, "AutoChoices: " + autoChoices);
                 break;
         }

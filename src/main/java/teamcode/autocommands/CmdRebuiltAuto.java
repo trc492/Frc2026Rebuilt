@@ -26,7 +26,6 @@ import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
 import teamcode.FrcAuto.MoveTo;
 import teamcode.FrcAuto.PassBack;
-import teamcode.Robot.RelocalizationMode;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.subsystems.Shooter;
@@ -243,7 +242,10 @@ public class CmdRebuiltAuto extends TrcCommand
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             if (wpCtxt.index == 2)
                             {
                                 // At depotPickupPose.
@@ -277,7 +279,10 @@ public class CmdRebuiltAuto extends TrcCommand
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             if (wpCtxt.index == 1)
                             {
                                 // At intermediatePose.
@@ -399,7 +404,10 @@ public class CmdRebuiltAuto extends TrcCommand
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             if (wpCtxt.index == 2)
                             {
                                 // At pickupPose.
@@ -434,7 +442,10 @@ public class CmdRebuiltAuto extends TrcCommand
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             if (wpCtxt.index == 4 || wpCtxt.index == -1)
                             {
                                 //robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.5);

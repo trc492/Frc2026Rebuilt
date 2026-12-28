@@ -241,7 +241,7 @@ public class Dashboard
         dashboard.refreshKey(DBKEY_YPID_INFO, "");
         dashboard.refreshKey(DBKEY_TURNPID_INFO, "");
         // Vision.
-        dashboard.refreshKey(DBKEY_VISION_RELOCALIZE, RobotParams.Preferences.visionRelocalizeEnabled);
+        dashboard.refreshKey(DBKEY_VISION_RELOCALIZE, RobotParams.Preferences.visionLocalizationEnabled);
         dashboard.refreshKey(DBKEY_SHOOTER_DISTANCE_TO_TARGET, 0.0);
         // Shooter.
         shooterInterpolationMenu.addChoice(
@@ -285,16 +285,6 @@ public class Dashboard
         dashboard.refreshKey(DBKEY_TEST_RSHOOTER_TARGET_RPM, 0.0);
         dashboard.refreshKey(DBKEY_TEST_RTILT_TARGET_POS, 0.0);
     }   //Dashboard
-
-    /**
-     * This method returns the FrcDashboard object.
-     *
-     * @return dashboard object.
-     */
-    public FrcDashboard getDashboard()
-    {
-        return dashboard;
-    }   //getDashboard
 
     /**
      * This method is called periodically to check the Dashboard switch for enabling/disabling Dashboard update.

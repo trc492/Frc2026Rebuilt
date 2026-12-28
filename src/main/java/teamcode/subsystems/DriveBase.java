@@ -31,6 +31,7 @@ import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
+import frclib.robotcore.FrcRobot;
 import frclib.sensor.FrcEncoder.EncoderType;
 import teamcode.Dashboard;
 import teamcode.RobotParams;
@@ -41,6 +42,7 @@ import trclib.drivebase.TrcDriveBase;
 import trclib.drivebase.TrcDriveBase.DriveOrientation;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.drivebase.TrcSwerveDrive;
+import trclib.drivebase.TrcWheelOdometry;
 import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDbgTrace;
@@ -82,7 +84,7 @@ public class DriveBase extends TrcSubsystem<Void>
         private static final double WHEEL_BASE_WIDTH            = 22.249;
         private static final double WHEEL_BASE_LENGTH           = 22.249;
         // maxVel:184.4, maxAcc: 6845.1, maxDecel: 14318.0, turnVel: 423.4
-        private static final double MAX_DRIVE_VELOCITY          = 175.0;        // inches per second
+        private static final double MAX_WHEEL_VELOCITY          = 175.0;        // inches per second
         private static final double MAX_TURN_VELOCITY           = 400.0;        // degrees per second
         //0.368615
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
@@ -102,9 +104,9 @@ public class DriveBase extends TrcSubsystem<Void>
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
             .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)
+            .setMaxWheelVelocity(MAX_WHEEL_VELOCITY)
             .setDriveVelocityControl(
-                new TrcDriveBase.DriveVelocityParams(MAX_DRIVE_VELOCITY)
-                    .setWheelPosScale(DRIVE_WHEEL_DIAMETER*Math.PI/DRIVE_MOTOR_GEAR_RATIO)
+                new TrcDriveBase.DriveVelocityParams()
                     .setPidCoefficients(driveMotorVelPidCoeffs)
                     .setFFCoefficients(driveMotorVelFFCoeffs)
                     .setVoltageGainEnabled(false)
@@ -124,7 +126,7 @@ public class DriveBase extends TrcSubsystem<Void>
 
         public RebuiltRobotInfo()
         {
-            this.setMaxVelocities(MAX_DRIVE_VELOCITY, MAX_TURN_VELOCITY);
+            this.setMaxTurnVelocity(MAX_TURN_VELOCITY);
             this.setBaseParams(baseParams)
                 .setPigeon2ImuInfo("Pigeon2", RobotParams.HwConfig.CANID_PIGEON2, RobotParams.HwConfig.CANBUS_CANIVORE)
                 .setDriveMotorInfo(
@@ -135,7 +137,7 @@ public class DriveBase extends TrcSubsystem<Void>
                         HwConfig.CANID_BLDRIVE_MOTOR, HwConfig.CANID_BRDRIVE_MOTOR},
                     new boolean[] {true, false, true, false})
                 .setDriveMotorPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
-                .setWpiOdometry()
+                .setDriveBaseOdometry(base -> new TrcWheelOdometry(base.driveBase, base.imu))
                 .setDriveMotorCurrentLimits(40.0, 45.0, 0.2, 55.0)
                 .setPidRampRates(0.5, 0.5, 1.0)
                 .setDriveRampRate(0.25, 0.02)
@@ -157,7 +159,7 @@ public class DriveBase extends TrcSubsystem<Void>
                     new double[] {0.126221, 0.35791015625, -0.456787, 0.233398},
                     //new double[] {0.000000, -0.353516, -0.000732, 0.001709},
                     SteerEncoderMode.CtreFusedCanCoder,
-                    RobotParams.Robot.teamFolderPath + RobotParams.Robot.STEER_ZERO_CAL_FILE_NAME)
+                    FrcRobot.getTeamFolderPath() + RobotParams.Robot.STEER_ZERO_CAL_FILE_NAME)
                 .setSteerMotorInfo(
                     MotorType.CanTalonFx, RobotParams.HwConfig.CANBUS_CANIVORE, null,
                     new String[] {"flSteerMotor", "frSteerMotor", "blSteerMotor", "brSteerMotor"},

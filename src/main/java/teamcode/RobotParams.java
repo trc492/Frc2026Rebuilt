@@ -22,10 +22,8 @@
 
 package teamcode;
 
-import org.wpilib.hardware.power.PowerDistribution.ModuleType;
 import org.wpilib.system.Filesystem;
 
-import frclib.robotcore.FrcField;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.DriveBase.RobotType;
 import teamcode.subsystems.Shooter;
@@ -33,6 +31,7 @@ import trclib.dataprocessor.TrcLookupTable.Interpolation;
 import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDbgTrace;
+import trclib.robotcore.TrcField;
 
 /**
  * This class contains robot and subsystem constants and parameters.
@@ -56,7 +55,6 @@ public class RobotParams
         public static final boolean useDataLog                  = true;
         public static final boolean useCommStatusMonitor        = false;
         // Sensors and Indicators
-        public static final boolean usePdp                      = false;
         public static final boolean usePressureSensor           = false;
         // Driver feedback
         // Status Update: Dashboard Update may affect robot loop time, don't do it when in competition.
@@ -74,8 +72,7 @@ public class RobotParams
         public static final boolean useWebcamColorBlobVision    = false;
         public static final boolean useSolvePnp                 = false;
         public static final boolean useStreamCamera             = false;
-        public static final boolean visionRelocalizeEnabled     = true;
-        public static final boolean useWpiLibPoseEstimator      = true;
+        public static final boolean visionLocalizationEnabled   = true;
         // Master switches for Subsystems
         public static final boolean useSubsystems               = robotType == RobotType.RebuiltRobot;
         public static final boolean showSubsystemStatus         = true;
@@ -118,7 +115,6 @@ public class RobotParams
         public static final String CANBUS_DEFAULT               = "can_s0";
         public static final String CANBUS_CANIVORE              = "2026_CANivore";
         // CAN IDs.
-        public static final int CANID_PDP                       = 1;
         public static final int CANID_PCM                       = 2;
         public static final int CANID_PIGEON2                   = 10;
         // Drive Motor CAN IDs.
@@ -168,11 +164,6 @@ public class RobotParams
         // Relay channels.
 
         // Pneumatic channels.
-
-        // PDP Channels.
-        public static final ModuleType PDP_MODULE_TYPE          = ModuleType.REV;
-
-        public static final double BATTERY_CAPACITY_WATT_HOUR   = 18.0*12.0;
     }   //class HwConfig
 
     /**
@@ -183,8 +174,6 @@ public class RobotParams
         public static final String VOL_PATH                     = "/u";
         public static final String DEF_VOL_PATH                 = Filesystem.getOperatingDirectory().getPath();
         public static final String TEAM_FOLDER_NAME             = "/trc492";
-        public static String teamFolderPath                     = VOL_PATH + TEAM_FOLDER_NAME;
-        public static final String LOG_FOLDER_NAME              = "/tracelogs";
         public static final String STEER_ZERO_CAL_FILE_NAME     = "/SteerZeroCalibration.txt";
         public static final TrcDriveBase.BaseParams baseParams  = getRobotBaseParams();
 
@@ -231,8 +220,8 @@ public class RobotParams
         // Field configuration and dimensions in inches.
         //
         public static final boolean mirroredField               = false;
-        public static final double fieldWidth                   = FrcField.getFieldWidth();     //317.69
-        public static final double fieldLength                  = FrcField.getFieldLength();    //651.22
+        public static final double fieldWidth                   = TrcField.getFieldWidth();     //317.69
+        public static final double fieldLength                  = TrcField.getFieldLength();    //651.22
         public static final double halfFieldWidth               = fieldWidth / 2.0;             //158.845
         public static final double halfFieldLength              = fieldLength / 2.0;            //325.61
         //
@@ -244,7 +233,7 @@ public class RobotParams
 
             for (int i = 0; i < poses.length; i++)
             {
-                poses[i] = FrcField.getAprilTagFieldPose(i + 1);
+                poses[i] = TrcField.getAprilTagFieldPose(i + 1);
                 TrcDbgTrace.globalTraceDebug("AprilTagPoses", "[%d] %s", i, poses[i]);
             }
 

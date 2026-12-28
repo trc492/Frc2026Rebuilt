@@ -28,7 +28,6 @@ import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
 import teamcode.FrcAuto.SweepDistance;
 import teamcode.FrcAuto.Type;
-import teamcode.Robot.RelocalizationMode;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
@@ -240,7 +239,10 @@ double[] timestamps = new double[8];
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             if (wpCtxt.index == 1)
                             {
                                 robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
@@ -350,7 +352,7 @@ double[] timestamps = new double[8];
 //                         {
 //                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
 //                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-//                             robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+//                             robot.visionLocalizer.setWaypointMode(wpCtxt.index);
 //                             if (wpCtxt.index == 1)
 //                             {
 //                                 robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
@@ -431,7 +433,10 @@ timestamps[2] = TrcTimer.getModeElapsedTime();
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             
                             // Main auto
                             if (wpCtxt.index == 1)
@@ -510,7 +515,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //         {
                 //             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                 //             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                //             robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                //             robot.visionLocalizer.setWaypointMode(wpCtxt.index);
                 //             if (isTrench)
                 //             {
                 //                 if (wpCtxt.index == 1)
@@ -570,7 +575,10 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                         {
                             TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            robot.setRelocalizationMode(wpCtxt.index == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                            if (robot.visionLocalizer != null)
+                            {
+                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                            }
                             if (wpCtxt.index == 1)
                             {
                                 if (robot.shooterSubsystem != null)
@@ -619,7 +627,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //         (i, wp) ->
                 //         {
                 //             robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + i);
-                //             robot.setRelocalizationMode(i == -1? RelocalizationMode.Continuous: RelocalizationMode.OneShot);
+                //             robot.visionLocalizer.setWaypointMode(i);
                 //         },
                 //         robot.adjustPathByAlliance(alliance, hubReturnPath));
                 //     sm.waitForEvents(State.SHOOT_HUB_FUEL, event);

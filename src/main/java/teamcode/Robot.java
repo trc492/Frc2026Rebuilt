@@ -22,30 +22,18 @@
 
 package teamcode;
 
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
-import org.wpilib.driverstation.Alliance;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.Fields;
 import org.wpilib.hardware.discrete.AnalogInput;
-import org.wpilib.system.DataLogManager;
 import org.wpilib.vision.camera.UsbCamera;
 import org.wpilib.vision.stream.CameraServer;
 
-import java.io.File;
-import java.util.stream.Stream;
-
-import frclib.drivebase.FrcRobotBase;
-import frclib.drivebase.FrcSwerveBase;
-import frclib.drivebase.FrcSwerveDrive;
 import frclib.driverio.FrcDashboard;
-import frclib.driverio.FrcMatchInfo;
 import frclib.driverio.FrcXboxController;
-import frclib.robotcore.FrcField;
 import frclib.robotcore.FrcRobot;
-import frclib.sensor.FrcPdp;
-import frclib.sensor.FrcRobotBattery;
-import frclib.vision.FrcPhotonVision;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
@@ -55,22 +43,16 @@ import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Intake;
 import teamcode.subsystems.Shooter;
 import teamcode.vision.Vision;
+import teamcode.vision.VisionLocalizer;
 import trclib.drivebase.TrcDriveBase.DriveOrientation;
 import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
-import trclib.robotcore.TrcAutoTask;
-import trclib.robotcore.TrcBuildInfo;
 import trclib.robotcore.TrcCANBus;
-import trclib.robotcore.TrcCommand;
-import trclib.robotcore.TrcDataLog;
-import trclib.robotcore.TrcDbgTrace;
-import trclib.robotcore.TrcEvent;
+import trclib.robotcore.TrcField;
 import trclib.robotcore.TrcRobot.RunMode;
-import trclib.sensor.TrcRobotBattery;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
 import trclib.subsystem.TrcSubsystem;
-import trclib.timer.TrcTimer;
 import trclib.vision.TrcVisionLocalizer;
 
 /**
@@ -81,37 +63,20 @@ import trclib.vision.TrcVisionLocalizer;
  */
 public class Robot extends FrcRobot
 {
-    public enum RelocalizationMode
-    {
-        Disabled,
-        OneShot,
-        Continuous
-    }   //enum RelocalizationMode
-
     // Global objects.
     public static final String moduleName = Robot.class.getSimpleName();
-    public final TrcDbgTrace globalTracer = TrcDbgTrace.getGlobalTracer();
-    public FrcDashboard dashboard;
-    private TrcBuildInfo buildInfo;
-    private FrcMatchInfo matchInfo;
     // Inputs.
     public FrcXboxController driverController;
     public FrcXboxController operatorController;
     // Sensors.
-    public FrcPdp pdp;
-    public TrcRobotBattery battery;
     public AnalogInput pressureSensor;
     // Robot Drive.
     public DriveBase robotDriveBase;
-    public FrcRobotBase.RobotInfo robotInfo;
-    public FrcRobotBase robotBase;
-    private TrcPose2d endOfAutoRobotPose = null;
     // Miscellaneous hardware.
     public LEDIndicator ledIndicator;
     // Vision.
     public Vision vision;
-    public boolean hasVisionPoseEstimator = false;
-    public TrcVisionLocalizer visionLocalizer = null;
+    public VisionLocalizer visionLocalizer;
     // Hybrid mode objects.
     public Command m_autonomousCommand;
     // Other subsystems.
@@ -130,9 +95,6 @@ public class Robot extends FrcRobot
     public TaskAutoShoot autoShootTask;
     public TaskAutoPickup autoPickupTask;
     public TaskAutoClimb autoClimbTask;
-    // Miscellaneous
-    private boolean zeroCalibrated = false;
-    private RelocalizationMode relocalizationMode = RelocalizationMode.Continuous;
 
     /**
      * Constructor: Creates an instance of the object. It creates and initializes all robot hardware and subsystems.
@@ -148,20 +110,28 @@ public class Robot extends FrcRobot
     @SuppressWarnings("unused")
     public Robot()
     {
-        super(RobotParams.Preferences.robotType.toString());
+        super(
+            RobotParams.Preferences.robotType.toString(),
+            new FrcRobot.Params()
+                .setMirroredField(RobotParams.Game.mirroredField)
+                // This robot's field frame starts at the blue alliance wall (see below).
+                .setPoseAlliance(Alliance.BLUE)
+                .setLogsEnabled(RobotParams.Preferences.useTraceLog, RobotParams.Preferences.useDataLog)
+                .setZeroCalOnStart(
+                    () -> FrcDashboard.getInstance().getBoolean(
+                        Dashboard.DBKEY_PREFERENCE_SUBSYSTEM_ZEROCAL, RobotParams.Preferences.zeroCalSubsystems)));
         // Must be done before creating any CAN device.
         TrcCANBus.setDefaultBusName(RobotParams.HwConfig.CANBUS_DEFAULT);
         // The field of this robot's game. All field poses of this robot, including the AprilTag map of its vision
         // coprocessors, are measured from the right corner of the blue alliance wall. Must be done before using any
         // field pose.
-        FrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
-        FrcField.getField().setOrigin(Field.OriginPosition.BLUE_ALLIANCE_WALL_RIGHT_SIDE);
+        TrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
+        TrcField.getField().setOrigin(Field.OriginPosition.BLUE_ALLIANCE_WALL_RIGHT_SIDE);
 
-        // Initialize global objects.
-        dashboard = new Dashboard().getDashboard();
-        createTeamFolderPath();
-        DataLogManager.start();
-        buildInfo = TrcBuildInfo.getBuildInfo();
+        // Publish the dashboard keys.
+        new Dashboard();
+        setTeamFolder(
+            RobotParams.Robot.VOL_PATH, RobotParams.Robot.DEF_VOL_PATH, RobotParams.Robot.TEAM_FOLDER_NAME);
         // Create and initialize inputs.
         if (RobotParams.Preferences.hasDriverGameController)
         {
@@ -182,13 +152,6 @@ public class Robot extends FrcRobot
         }
 
         // Create and initialize sensors.
-        if (RobotParams.Preferences.usePdp)
-        {
-            pdp = new FrcPdp(RobotParams.HwConfig.CANID_PDP, null, RobotParams.HwConfig.PDP_MODULE_TYPE);
-            pdp.setSwitchableChannel(false);
-            battery = new FrcRobotBattery(pdp);
-        }
-
         if (RobotParams.Preferences.usePressureSensor)
         {
             pressureSensor = new AnalogInput(RobotParams.HwConfig.AIN_PRESSURE_SENSOR);
@@ -196,8 +159,7 @@ public class Robot extends FrcRobot
 
         // Create and initialize RobotInfo. This must be done early because subsequent components may require it.
         robotDriveBase = new DriveBase();
-        robotInfo = robotDriveBase.getRobotInfo();
-        robotBase = robotDriveBase.getRobotBase();
+        setRobotBase(robotDriveBase.getRobotInfo(), robotDriveBase.getRobotBase());
 
         // Create and initialize sensors and indicators.
         ledIndicator =
@@ -208,23 +170,9 @@ public class Robot extends FrcRobot
         {
             vision = new Vision(this);
 
-            if (RobotParams.Preferences.visionRelocalizeEnabled && robotBase != null)
+            if (RobotParams.Preferences.visionLocalizationEnabled && robotBase != null)
             {
-                if (RobotParams.Preferences.useWpiLibPoseEstimator &&
-                    robotBase.driveBase instanceof FrcSwerveDrive)
-                {
-                    ((FrcSwerveDrive) robotBase.driveBase).createPoseEstimator(
-                        vision.leftShooterVision, vision.rightShooterVision);
-                    hasVisionPoseEstimator = true;
-                }
-                else
-                {
-                    // Used as the odometry pose history only: relocalizeRobot timestamps the poses with the WPILib
-                    // timer, the same time base as the PhotonVision frame timestamps.
-                    visionLocalizer = new TrcVisionLocalizer(
-                        moduleName + ".visionLocalizer", robotBase.driveBase,
-                        new TrcVisionLocalizer.Params().setVisionPoseSource(this::getVisionPose));
-                }
+                visionLocalizer = new VisionLocalizer(this);
             }
 
             if (RobotParams.Preferences.useStreamCamera)
@@ -281,11 +229,6 @@ public class Robot extends FrcRobot
             }
         }
 
-        // Miscellaneous.
-        if (pdp != null)
-        {
-            pdp.registerEnergyUsedForAllUnregisteredChannels();
-        }
         //
         // Miscellaneous initializations.
         //
@@ -293,7 +236,7 @@ public class Robot extends FrcRobot
         if (dashboard.getBoolean(
                 Dashboard.DBKEY_PREFERENCE_COMMSTATUS_MONITOR, RobotParams.Preferences.useCommStatusMonitor))
         {
-            super.setCommStatusMonitorEnabled(this::commStatusCallback);
+            enableCommLossStop();
         }
         //
         // Create Robot Modes. This must be the last step.
@@ -302,202 +245,55 @@ public class Robot extends FrcRobot
     }   //Robot
 
     /**
-     * This method is called to prepare the robot before a robot mode is about to start.
+     * This method is called by robotStartMode for the season's start work.
      *
-     * @param runMode specifies the current run mode.
-     * @param prevMode specifies the previous run mode.
+     * @param runMode specifies the robot mode that is about to start.
+     * @param prevMode specifies the previous robot mode.
      */
     @Override
-    public void robotStartMode(RunMode runMode, RunMode prevMode)
+    protected void onStartMode(RunMode runMode, RunMode prevMode)
     {
-        // Read FMS Match info and Build info.
-        matchInfo = FrcMatchInfo.getMatchInfo();
-        if (runMode == RunMode.DISABLED_MODE)
+        if (runMode != RunMode.DISABLED_MODE)
         {
-            if (RobotParams.Preferences.useTraceLog)
-            {
-                // Entering Disabled mode, close previous trace log and re-open a new trace log for the next RunMode.
-                // But don't enable trace logging because we don't want to log Disabled mode.
-                closeTraceLog(matchInfo, prevMode);
-                openTraceLog();
-            }
-
-            if (RobotParams.Preferences.useDataLog)
-            {
-                // Same for the data log: the next mode's subsystem data go in a new file.
-                closeDataLog(matchInfo, prevMode);
-                openDataLog();
-            }
-        }
-        else
-        {
-            // Start trace logging and data logging.
-            setTraceLogEnabled(true);
             if (FrcAuto.autoChoices.strategy == null)
             {
                 // The auto choices were not submitted since the robot code started, use what the dashboard shows.
                 globalTracer.traceWarn(moduleName, "Auto choices were not submitted, using the dashboard choices.");
                 FrcAuto.autoChoices.fetchChoices();
             }
-            if (RobotParams.Preferences.useDataLog)
-            {
-                TrcSubsystem.startDataLogTask();
-            }
-            // Start RobotDrive.
-            if (robotBase != null)
-            {
-                robotBase.driveBase.setOdometryEnabled(true, true);
-                // Set ramp rate control in TeleOp.
-                if (runMode == RunMode.TELEOP_MODE && robotInfo.driveOpenLoopRampRate != null)
-                {
-                    for (int i = 0; i < robotBase.driveMotors.length; i++)
-                    {
-                        robotBase.driveMotors[i].setOpenLoopRampRate(robotInfo.driveOpenLoopRampRate);
-                    }
-                }
 
-                if (runMode != RunMode.AUTO_MODE)
-                {
-                    if (runMode == RunMode.TELEOP_MODE && endOfAutoRobotPose != null)
-                    {
-                        robotBase.driveBase.setFieldPosition(endOfAutoRobotPose);
-                        endOfAutoRobotPose = null;
-                    }
-
-                    if (RobotParams.Preferences.useGyroAssist)
-                    {
-                        robotBase.driveBase.setGyroAssistEnabled(robotBase.pidDrive.getTurnPidCtrl());
-                    }
-                }
-            }
-            // Zero calibrate it only once. Don't do it again just because we are enabling/disabling robot.
-            if (!zeroCalibrated &&
-                dashboard.getBoolean(
-                    Dashboard.DBKEY_PREFERENCE_SUBSYSTEM_ZEROCAL, RobotParams.Preferences.zeroCalSubsystems))
+            if (robotBase != null && runMode != RunMode.AUTO_MODE && RobotParams.Preferences.useGyroAssist)
             {
-                if (runMode != RunMode.AUTO_MODE)
-                {
-                    zeroCalibrate(null, null);
-                }
+                robotBase.driveBase.setGyroAssistEnabled(robotBase.pidDrive.getTurnPidCtrl());
             }
-            // Start subsystems.
+
             if (ledIndicator != null)
             {
                 ledIndicator.reset();
             }
+
+            if (visionLocalizer != null)
+            {
+                // Auto paths change the mode at their waypoints, so set it again for every robot mode.
+                visionLocalizer.setLocalizationMode(TrcVisionLocalizer.LocalizationMode.Fused, false, false);
+            }
         }
-        globalTracer.traceInfo(moduleName, matchInfo.eventDate + ": ***** " + runMode + " *****");
-        globalTracer.traceInfo(moduleName, "<BuildInfo " + buildInfo + " />");
-    }   //robotStartMode
+    }   //onStartMode
 
     /**
-     * This method is called to prepare the robot right after a robot mode has been stopped.
+     * This method is called by robotStopMode for the season's stop work.
      *
-     * @param runMode specifies the current run mode.
-     * @param nextMode specifies the next run mode.
+     * @param runMode specifies the robot mode that has stopped.
+     * @param nextMode specifies the next robot mode.
      */
     @Override
-    public void robotStopMode(RunMode runMode, RunMode nextMode)
+    protected void onStopMode(RunMode runMode, RunMode nextMode)
     {
-        // Stop logging the subsystem state before the subsystems are stopped.
-        TrcSubsystem.stopDataLogTask();
-        // Stop everything.
-        cancelAll();
-        if (runMode != RunMode.DISABLED_MODE && robotBase != null)
-        {
-            if (runMode == RunMode.AUTO_MODE)
-            {
-                endOfAutoRobotPose = robotBase.driveBase.getFieldPosition();
-            }
-            robotBase.driveBase.setOdometryEnabled(false);
-            //robotDrive.pidDrive.pidDriveTaskProfiler.printPerformanceMetrics(robotDrive.pidDrive.tracer);
-        }
-        // Stop subsystems.
         if (ledIndicator != null)
         {
             ledIndicator.reset();
         }
-        // Performance status report.
-        if (battery != null)
-        {
-            double totalEnergy = battery.getTotalEnergy();
-            globalTracer.traceInfo(
-                moduleName, "TotalEnergy=%.3fWh (%.2f%%)",
-                totalEnergy, totalEnergy * 100.0 / RobotParams.HwConfig.BATTERY_CAPACITY_WATT_HOUR);
-        }
-
-        if (runMode != RunMode.DISABLED_MODE)
-        {
-            printPerformanceMetrics(globalTracer);
-        }
-        // Stop trace logging.
-        setTraceLogEnabled(false);
-    }   //robotStopMode
-
-    /**
-     * This method relocalizes the robot using vision.
-     *
-     * @param overwritePose specifies true to set the robot pose to the vision pose, false to let the pose estimator
-     *        blend it with the odometry. Without a pose estimator, the robot pose is always set to the vision pose.
-     * @return true if vision sees AprilTag and relocalize successfully, false otherwise.
-     */
-    public boolean relocalizeRobot(boolean overwritePose)
-    {
-        boolean seenAprilTag = false;
-
-        if (vision != null && shooterSubsystem != null && shooterSubsystem.isTurretZeroCalibrated() &&
-            dashboard.getBoolean(Dashboard.DBKEY_VISION_RELOCALIZE, RobotParams.Preferences.visionRelocalizeEnabled))
-        {
-            if (hasVisionPoseEstimator)
-            {
-                FrcSwerveDrive swerveDrive = (FrcSwerveDrive) robotBase.driveBase;
-                seenAprilTag = swerveDrive.visionUpdate(overwritePose);
-            }
-            else if (visionLocalizer != null)
-            {
-                FrcPhotonVision.TargetInfo aprilTagObj = vision.getBestDetectedAprilTag(null);
-                double currTime = TrcTimer.getCurrentTime();
-                TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
-
-                visionLocalizer.addTimedPose(currTime, robotPose);
-                if (aprilTagObj != null && aprilTagObj.getRobotPose() != null)
-                {
-                    seenAprilTag = true;
-                    TrcPose2d robotVel = robotBase.driveBase.getRobotVelocity();
-                    TrcPose2d relocalizedPose =
-                        Math.hypot(robotVel.x, robotVel.y) > 0.01 || Math.abs(robotVel.angle) > 1.0?
-                            visionLocalizer.getLocalizedPose(
-                                aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose):
-                            aprilTagObj.getRobotPose();
-
-                    robotBase.driveBase.setFieldPosition(relocalizedPose);
-                    globalTracer.traceDebug(
-                        moduleName,
-                        "VisionRelocalize: Time=%.6f, Relocalize %s->%s, VisionPose[%d](time=%.6f, pose=%s)",
-                        currTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(),
-                        aprilTagObj.timestamp, aprilTagObj.getRobotPose());
-                }
-            }
-
-            if (ledIndicator != null)
-            {
-                ledIndicator.setStatusPatternState(LEDIndicator.APRILTAG_FOUND, seenAprilTag);
-            }
-        }
-
-        return seenAprilTag;
-    }   //relocalizeRobot
-
-    /**
-     * This method enables/disables background relocalization.
-     *
-     * @param enabled specifies true to enable background relocalization, false to disable.
-     */
-    public void setRelocalizationMode(RelocalizationMode relocalizationMode)
-    {
-        globalTracer.traceInfo(moduleName, "setRelocalizationMode to " + relocalizationMode);
-        this.relocalizationMode = relocalizationMode;
-    }   //setRelocalizationMode
+    }   //onStopMode
 
     /**
      * This method is called periodically in the specified run mode. This is typically used to execute periodic tasks
@@ -514,16 +310,6 @@ public class Robot extends FrcRobot
         {
             // Vision needs to know where the turret was when a camera frame was taken.
             shooterSubsystem.recordTurretPosition();
-        }
-
-        if (relocalizationMode != RelocalizationMode.Disabled)
-        {
-            // An auto path may arm OneShot while this is running, so check the mode this relocalization was done for.
-            boolean oneShot = relocalizationMode == RelocalizationMode.OneShot;
-            if (relocalizeRobot(oneShot) && oneShot)
-            {
-                relocalizationMode = RelocalizationMode.Disabled;
-            }
         }
 
         Runtime runtime = Runtime.getRuntime();
@@ -550,131 +336,6 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             CommandScheduler.getInstance().run();
         }
     }   //robotModePeriodic
-
-    /**
-     * This method is called to cancel all pending operations and release the ownership of all subsystems.
-     */
-    public void cancelAll()
-    {
-        globalTracer.traceInfo(moduleName, "Cancel all operations.");
-        // Cancel subsystems.
-        if (robotBase != null) robotBase.cancel();
-        TrcSubsystem.cancelAll();
-        // Cancel auto tasks and commands.
-        TrcAutoTask.cancelAllTasks();
-        TrcCommand.cancelAll();
-    }   //cancelAll
-
-    /**
-     * This method zero calibrates all subsystems.
-     *
-     * @param owner specifies the owner ID to check if the caller has ownership of the motor.
-     * @param completionEvent specifies the event to signal when the zero calibration is done,
-     *        can be null if not provided.
-     */
-    public void zeroCalibrate(String owner, TrcEvent completionEvent)
-    {
-        globalTracer.traceInfo(moduleName, "Zero calibrate all subsystems.");
-        TrcSubsystem.zeroCalibrateAll(owner, completionEvent);
-        zeroCalibrated = true;
-    }   //zeroCalibrate
-
-    /**
-     * This method retracts all appendages for robot high speed travelling.
-     */
-    public void turtle()
-    {
-        globalTracer.traceInfo(moduleName, "Turtle mode.");
-        TrcSubsystem.resetStateAll();
-    }   //turtle
-
-    /**
-     * This method checks if the team folder exists. If not, it will try creating the team folder in the VOL_PATH.
-     * If VOL_PATH doesn't exist or is not writable, it will create the team folder in the DEF_VOL_PATH.
-     */
-    public void createTeamFolderPath()
-    {
-        if (!new File(RobotParams.Robot.teamFolderPath).exists())
-        {
-            File usbDrive = new File(RobotParams.Robot.VOL_PATH);
-            String volPath = usbDrive.isDirectory() && usbDrive.canWrite()?
-                RobotParams.Robot.VOL_PATH: RobotParams.Robot.DEF_VOL_PATH;
-            String teamFolderPath = volPath + RobotParams.Robot.TEAM_FOLDER_NAME;
-            File teamFolder = new File(teamFolderPath);
-
-            if (!teamFolder.exists())
-            {
-                teamFolder.mkdir();
-            }
-            RobotParams.Robot.teamFolderPath = teamFolderPath;
-        }
-    }   //createTeamFolderPath
-
-    /**
-     * This method creates and opens the trace log with the file name derived from the given match info.
-     * Note that the trace log is disabled after it is opened. The caller must explicitly call setTraceLogEnabled
-     * to enable/disable it.
-     */
-    public void openTraceLog()
-    {
-        if (!TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.openTraceLog(RobotParams.Robot.teamFolderPath + RobotParams.Robot.LOG_FOLDER_NAME, null);
-        }
-    }   //openTraceLog
-
-    /**
-     * This method closes the trace log if it was opened.
-     *
-     * @param matchInfo specifies the match info from which the trace log file name is derived.
-     * @param prevRunMode specifies the previous run mode as the file name suffix.
-     */
-    public void closeTraceLog(FrcMatchInfo matchInfo, RunMode prevRunMode)
-    {
-        if (TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.closeTraceLog(
-                prevRunMode != RunMode.INVALID_MODE? matchInfo.getLogName(prevRunMode.name()): null);
-        }
-    }   //closeTraceLog
-
-    /**
-     * This method opens the data log (a wpilog file of the subsystem data) in the trace log folder.
-     */
-    public void openDataLog()
-    {
-        if (!TrcDataLog.isOpen())
-        {
-            TrcDataLog.open(RobotParams.Robot.teamFolderPath + RobotParams.Robot.LOG_FOLDER_NAME, null);
-        }
-    }   //openDataLog
-
-    /**
-     * This method closes the data log if it was opened.
-     *
-     * @param matchInfo specifies the match info from which the data log file name is derived.
-     * @param prevRunMode specifies the previous run mode as the file name suffix.
-     */
-    public void closeDataLog(FrcMatchInfo matchInfo, RunMode prevRunMode)
-    {
-        if (TrcDataLog.isOpen())
-        {
-            TrcDataLog.close(prevRunMode != RunMode.INVALID_MODE? matchInfo.getLogName(prevRunMode.name()): null);
-        }
-    }   //closeDataLog
-
-    /**
-     * This method enables/disables the trace log.
-     *
-     * @param enabled specifies true to enable trace log, false to disable.
-     */
-    public void setTraceLogEnabled(boolean enabled)
-    {
-        if (TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.setTraceLogEnabled(enabled);
-        }
-    }   //setTraceLogEnabled
 
     /**
      * This method sets the robot's starting position according to the autonomous choices.
@@ -708,66 +369,6 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     }   //setDriveOrientation
 
     /**
-     * This method returns the robot field pose from the best detected AprilTag, for the vision localizer.
-     *
-     * @return vision pose, null if no AprilTag with a robot pose is detected.
-     */
-    private TrcVisionLocalizer.VisionPose getVisionPose()
-    {
-        FrcPhotonVision.TargetInfo aprilTagObj = vision != null? vision.getBestDetectedAprilTag(null): null;
-        TrcPose2d robotPose = aprilTagObj != null? aprilTagObj.getRobotPose(): null;
-
-        return robotPose != null?
-            new TrcVisionLocalizer.VisionPose(
-                Integer.toString(aprilTagObj.target.getFiducialId()), robotPose, aprilTagObj.getFrameAge()): null;
-    }   //getVisionPose
-
-    /**
-     * This method uses the detect AprilTag to relocalize the robot's position.
-     *
-     * @param aprilTagObj specifies the detected AprilTag object to be used for relocalization.
-     * @param inMotion specifies true if the robot is in motion, false if the robot is still.
-     * @return true if relocalization is successful, false otherwise.
-     */
-    public boolean relocalizeRobotByAprilTag(FrcPhotonVision.TargetInfo aprilTagObj, boolean inMotion)
-    {
-        boolean success = false;
-
-        if (aprilTagObj.getRobotPose() != null)
-        {
-            TrcPose2d relocalizedPose;
-            if (visionLocalizer != null && inMotion)
-            {
-                double currTime = TrcTimer.getCurrentTime();
-                TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
-                relocalizedPose =
-                    visionLocalizer.getLocalizedPose(aprilTagObj.timestamp, aprilTagObj.getRobotPose(), robotPose);
-                globalTracer.traceInfo(
-                    moduleName,
-                    ">>>>> VisionRelocalize: Time=%.6f, Before=%s, After=%s, VisionPose[%d](time=%.6f, pose=%s)",
-                    currTime, robotPose, relocalizedPose, aprilTagObj.target.getFiducialId(), aprilTagObj.timestamp,
-                    aprilTagObj.getRobotPose());
-            }
-            else
-            {
-                relocalizedPose = aprilTagObj.getRobotPose();
-                globalTracer.traceInfo(
-                    moduleName,
-                    ">>>>> VisionRelocalize: Before=%s, After=%s",
-                    robotBase.driveBase.getFieldPosition(), aprilTagObj.getRobotPose());
-            }
-            robotBase.driveBase.setFieldPosition(relocalizedPose);
-            success = true;
-        }
-        else
-        {
-            globalTracer.traceInfo(moduleName, ">>>>> Fail to re-localize: AprilTag not found.");
-        }
-
-        return success;
-    }   //relocalizeRobotByAprilTag
-
-    /**
      * This method returns the relative pose from the center point of the two shooters to the target.
      *
      * @return relative pose from center point of the two shooters to the target.
@@ -793,104 +394,6 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
 
         return targetPose;
     }   //getShooterToTargetPose
-
-    /**
-     * This method is called when Comm Status changes state. This is an indication of losing or regaining comm.
-     *
-     * @param context specifies true for comm connected, false for comm disconnected.
-     * @param canceled specifies true if callback is canceled.
-     */
-    private void commStatusCallback(Object context, boolean canceled)
-    {
-        if (!canceled)
-        {
-            Boolean commStatus = (Boolean) context;
-
-            if (!commStatus)
-            {
-                // We lost comm, do emergency shutdown to prevent damage.
-                if (robotBase != null && robotBase instanceof FrcSwerveBase)
-                {
-                    ((FrcSwerveBase) robotBase).setXModeEnabled(null, true);
-                    globalTracer.traceInfo(moduleName, "***** Putting robot in X-Mode. *****");
-                    cancelAll();
-                }
-            }
-        }
-    }   //commStatusCallback
-
-    /**
-     * This method adjusts the given pose in the blue alliance to be the specified alliance.
-     *
-     * @param alliance specifies the alliance to be converted to.
-     * @param x specifies x position in the blue alliance.
-     * @param y specifies y position in the blue alliance.
-     * @param heading specifies heading in the blue alliance.
-     * @return pose adjusted to be in the specified alliance.
-     */
-    public TrcPose2d adjustPoseByAlliance(Alliance alliance, double x, double y, double heading)
-    {
-        TrcPose2d newPose = new TrcPose2d(x, y, heading);
-
-        if (alliance == Alliance.RED)
-        {
-            // Translate blue alliance pose to red alliance pose.
-            if (RobotParams.Game.mirroredField)
-            {
-                // Mirrored field: mirror across the center line (X flips, heading becomes 180 - heading).
-                newPose.x = RobotParams.Game.fieldLength - newPose.x;
-                newPose.angle = 180.0 - newPose.angle;
-            }
-            else
-            {
-                // Symmetrical field: rotate 180 degrees about the field center.
-                newPose.x = RobotParams.Game.fieldLength - newPose.x;
-                newPose.y = RobotParams.Game.fieldWidth - newPose.y;
-                newPose.angle = (newPose.angle + 180.0) % 360.0;
-            }
-        }
-
-        return newPose;
-    }   //adjustPoseByAlliance
-
-    /**
-     * This method adjusts the given pose in the blue alliance to be the specified alliance.
-     *
-     * @param alliance specifies the alliance to be converted to.
-     * @param pose specifies pose in the blue alliance.
-     * @return pose adjusted to be in the specified alliance.
-     */
-    public TrcPose2d adjustPoseByAlliance(Alliance alliance, TrcPose2d pose)
-    {
-        return adjustPoseByAlliance(alliance, pose.x, pose.y, pose.angle);
-    }   //adjustPoseByAlliance
-
-    /**
-     * This method adjusts the array of poses in the blue alliance to be the specified alliance.
-     *
-     * @param alliance specifies the alliance to be converted to.
-     * @param poses specifies an array of poses in the blue alliance.
-     * @return pose adjusted to be in the specified alliance.
-     */
-    public TrcPose2d[] adjustPathByAlliance(Alliance alliance, TrcPose2d... poses)
-    {
-        return Stream.of(poses)
-                     .map(pose -> adjustPoseByAlliance(alliance, pose))
-                     .toArray(TrcPose2d[]::new);
-    }   //adjustPathByAlliance
-
-    /**
-     * This method adjusts the given pose by the given x and y offsets.
-     *
-     * @param pose specifies the pose that needs adjustment.
-     * @param xOffset specifies the x offset.
-     * @param yOffset specifies the y offset.
-     * @return adjusted pose.
-     */
-    public TrcPose2d adjustPoseByOffset(TrcPose2d pose, double xOffset, double yOffset)
-    {
-        return pose.addRelativePose(new TrcPose2d(xOffset, yOffset, 0.0));
-    }   //adjustPoseByOffset
 
     //
     // Getters for sensor data.

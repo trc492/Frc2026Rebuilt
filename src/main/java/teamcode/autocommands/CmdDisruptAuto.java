@@ -25,7 +25,6 @@ package teamcode.autocommands;
 import frclib.drivebase.FrcSwerveBase;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
-import teamcode.Robot.RelocalizationMode;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
@@ -238,8 +237,10 @@ public class CmdDisruptAuto extends TrcCommand {
                             (ctxt, canceled) -> {
                                 TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
                                 robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                                robot.setRelocalizationMode(wpCtxt.index == -1 ? RelocalizationMode.Continuous
-                                        : RelocalizationMode.OneShot);
+                                if (robot.visionLocalizer != null)
+                                {
+                                    robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                }
                                 if (wpCtxt.index == 1) {
                                     // Intaking, set to lower speed
                                     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.6);

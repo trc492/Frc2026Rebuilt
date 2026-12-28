@@ -32,7 +32,6 @@ import org.wpilib.math.util.UnitConversions;
 import java.util.Comparator;
 
 import frclib.driverio.FrcDashboard;
-import frclib.robotcore.FrcField;
 import frclib.vision.FrcPhotonVision;
 import frclib.vision.FrcPhotonVision.TargetInfo;
 import teamcode.Dashboard;
@@ -44,6 +43,7 @@ import trclib.dataprocessor.TrcUtil;
 import trclib.pathdrive.TrcPose2d;
 import trclib.pathdrive.TrcPose3d;
 import trclib.robotcore.TrcDbgTrace;
+import trclib.robotcore.TrcField;
 import trclib.vision.TrcVision;
 import trclib.vision.TrcVision.CameraInfo;
 
@@ -207,7 +207,7 @@ public class Vision //implements TrcVision.ObjectInfo
     private double getAprilTagGroundOffset(Object object)
     {
         double aprilTagGroundOffset = 0.0;
-        Pose3d aprilTagPose = FrcField.getAprilTagFieldPose3d(((PhotonTrackedTarget) object).getFiducialId());
+        Pose3d aprilTagPose = TrcField.getAprilTagFieldPose3d(((PhotonTrackedTarget) object).getFiducialId());
         // Even though PhotonVision said detected target, FieldLayout may not give us AprilTagPose.
         // Check it before access the AprilTag pose.
         if (aprilTagPose != null)
