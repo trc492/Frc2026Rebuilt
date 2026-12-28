@@ -49,7 +49,6 @@ import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCANBus;
 import trclib.robotcore.TrcField;
-import trclib.robotcore.TrcRobot.RunMode;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
 import trclib.subsystem.TrcSubsystem;
