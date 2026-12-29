@@ -25,6 +25,7 @@ package teamcode.subsystems;
 import com.ctre.phoenix6.StatusCode;
 import com.studica.frc.AHRS.NavXComType;
 
+import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import frclib.drivebase.FrcRobotBase;
 import frclib.drivebase.FrcRobotBase.LEDInfo;
 import frclib.drivebase.FrcSwerveBase.SteerEncoderMode;
@@ -34,6 +35,7 @@ import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
 import frclib.sensor.FrcEncoder.EncoderType;
 import teamcode.Dashboard;
+import teamcode.FrcAuto;
 import teamcode.RobotParams;
 import teamcode.RobotParams.HwConfig;
 import teamcode.vision.Vision;
@@ -376,10 +378,22 @@ public class DriveBase extends TrcSubsystem<Void>
     private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry("DriveBase/pose");
     private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry("DriveBase/targetPose");
 
-    /** Keeps driver field orientation tied to the IMU while vision corrects the estimated field pose. */
+    /**
+     * This method sets the drive orientation. It keeps driver field orientation tied to the IMU while vision corrects
+     * the estimated field pose.
+     *
+     * @param orientation specifies the drive orientation.
+     * @param resetHeading specifies true to make the current robot heading the "forward" of the driver, false if
+     *        "forward" is away from the driver according to the alliance (the robot must know its field heading).
+     */
     public void setDriveOrientation(DriveOrientation orientation, boolean resetHeading)
     {
         robotBase.driveBase.setDriveOrientation(orientation, resetHeading);
+        if (!resetHeading)
+        {
+            // Heading 0 faces the red alliance wall.
+            robotBase.driveBase.setFieldForwardHeading(FrcAuto.autoChoices.alliance == Alliance.Blue? 0.0: 180.0);
+        }
         if (orientation == DriveOrientation.Field && robotBase.imu != null)
         {
             double gyroHeading = robotBase.imu.getZHeading().value;

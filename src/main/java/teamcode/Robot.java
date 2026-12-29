@@ -108,6 +108,9 @@ public class Robot extends FrcRobot
     public FrcRobotBase.RobotInfo robotInfo;
     public FrcRobotBase robotBase;
     private TrcPose2D endOfAutoRobotPose = null;
+    // True if this mode started with the robot pose of the end of autonomous. If not, the heading starts at 0 whichever
+    // way the robot faces.
+    private boolean fieldHeadingKnown = false;
     // Miscellaneous hardware.
     public LEDIndicator ledIndicator;
     // Vision.
@@ -349,6 +352,7 @@ public class Robot extends FrcRobot
             if (robotBase != null)
             {
                 robotBase.driveBase.setOdometryEnabled(true, true);
+                fieldHeadingKnown = false;
                 // Set ramp rate control in TeleOp.
                 if (runMode == RunMode.TELEOP_MODE && robotInfo.driveOpenLoopRampRate != null)
                 {
@@ -364,6 +368,7 @@ public class Robot extends FrcRobot
                     {
                         robotBase.driveBase.setFieldPosition(endOfAutoRobotPose);
                         endOfAutoRobotPose = null;
+                        fieldHeadingKnown = true;
                     }
 
                     if (RobotParams.Preferences.useGyroAssist)
@@ -780,13 +785,14 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
      * This method sets the drive orientation mode and update the LEDs if necessary.
      *
      * @param orientation specifies the drive orientation.
-     * @param resetHeading specifies true to also reset the robot heading, only valid for FIELD mode.
+     * @param resetHeading specifies true to make the current robot heading the "forward" of the driver, only valid for
+     *        FIELD mode. It is always done if the robot doesn't know its field heading.
      */
     public void setDriveOrientation(DriveOrientation orientation, boolean resetHeading)
     {
         if (robotBase != null)
         {
-            robotDriveBase.setDriveOrientation(orientation, resetHeading);
+            robotDriveBase.setDriveOrientation(orientation, resetHeading || !fieldHeadingKnown);
             if (ledIndicator != null)
             {
                 ledIndicator.setDriveOrientation(orientation);

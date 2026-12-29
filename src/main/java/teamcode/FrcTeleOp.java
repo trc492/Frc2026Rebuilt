@@ -73,6 +73,9 @@ public class FrcTeleOp implements TrcRobot.RobotMode
     private boolean prevOperatorAltFunc = false;
     private boolean rTriggerShootPressed = false;
     private boolean leftTriggerIntakePressed = false;
+    // The kind of shot that was started, AltFunc may change before the button is released.
+    private boolean driverManualShoot = false;
+    private boolean operatorManualShoot = false;
     // Locked heading
     private final TrcPidController turnPidCtrl;
     private Double lockedHeading;
@@ -148,8 +151,10 @@ public class FrcTeleOp implements TrcRobot.RobotMode
         }
         driverProfile = DriverProfiles.loadConfiguredProfile(selectedProfile);
         applyDriverProfile();
+        // In toggle mode, a trigger that is already held doesn't count as a press.
         leftTriggerIntakePressed =
-            robot.driverController != null && robot.driverController.getLeftTrigger() >= 0.5;
+            robot.driverController != null && driverProfile.getIntakeControlMode() == IntakeControlMode.TOGGLE &&
+            robot.driverController.getLeftTrigger() >= 0.5;
         //
         // Enabling joysticks.
         //
@@ -254,7 +259,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                                         robot.robotInfo.baseParams.turnPidTolerance)
                                     {
                                         turnPower = TrcUtil.clipRange(
-                                            turnPidCtrl.calculate(currHeading, lockedHeading),
+                                            turnPidCtrl.calculate(currHeading, targetHeading),
                                             robot.robotInfo.baseParams.turnPowerLimit);
                                         robot.globalTracer.traceDebug(
                                             moduleName,
@@ -400,7 +405,8 @@ public class FrcTeleOp implements TrcRobot.RobotMode
 
                         if (driverProfile.getIntakeControlMode() == IntakeControlMode.HOLD)
                         {
-                            if (intakePressed != robot.intakeSubsystem.isIntakeOn())
+                            // Only when the trigger changes, or it would turn off the intake the operator turned on.
+                            if (intakePressed != leftTriggerIntakePressed)
                             {
                                 robot.globalTracer.traceInfo(
                                     moduleName, intakePressed? ">>>>> Enable Intake.": ">>>>> Disable Intake.");
@@ -420,7 +426,11 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                         if (rTriggerPressed != rTriggerShootPressed)
                         {
                             robot.globalTracer.traceInfo(moduleName, rTriggerPressed ? ">>>>> Starting Auto Shoot" : ">>>>> Canceling Auto Shoot");
-                            shoot(rTriggerPressed, driverAltFunc);
+                            if (rTriggerPressed)
+                            {
+                                driverManualShoot = driverAltFunc;
+                            }
+                            shoot(rTriggerPressed, driverManualShoot);
                             if (rTriggerPressed)
                             {
                                 robot.globalTracer.traceInfo(moduleName, ">>>>> Slow Drive");
@@ -487,7 +497,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                             // End Game period, both alliances are active.
                             shiftAlliance = null;
                         }
-                        if (shiftIndex % 2 == 0)
+                        else if (shiftIndex % 2 == 0)
                         {
                             shiftAlliance = allianceInactiveFirst == 'R'? Alliance.Red: Alliance.Blue;
                         }
@@ -822,7 +832,11 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                 break;
 
             case Y:
-                shoot(pressed, operatorAltFunc);
+                if (pressed)
+                {
+                    operatorManualShoot = operatorAltFunc;
+                }
+                shoot(pressed, operatorManualShoot);
                 break;
 
             case LeftBumper:

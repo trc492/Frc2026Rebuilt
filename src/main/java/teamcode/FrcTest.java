@@ -242,7 +242,7 @@ public class FrcTest extends FrcTeleOp
 
         public double getMaxDeceleration()
         {
-            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_ACCELERATION, 0.0);
+            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_DECELERATION, 0.0);
         }   //getMaxDeceleration
 
         public String getSubsystemName()
@@ -490,6 +490,8 @@ public class FrcTest extends FrcTeleOp
         if (testCommand != null)
         {
             testCommand.cancel();
+            // The next test may not have a command, it must not start this one again.
+            testCommand = null;
         }
 
         super.stopMode(prevMode, nextMode);
@@ -676,7 +678,7 @@ public class FrcTest extends FrcTeleOp
                                 robot.robotBase.driveMotors[MotorIndex.BackLeft.value].getMotorPosition(): 0.0);
                         double brEnc = Math.abs(
                             robot.robotBase.driveMotors[MotorIndex.BackRight.value] != null?
-                                robot.robotBase.driveMotors[MotorIndex.FrontRight.value].getMotorPosition(): 0.0);
+                                robot.robotBase.driveMotors[MotorIndex.BackRight.value].getMotorPosition(): 0.0);
                         robot.dashboard.displayPrintf(lineNum++, "Enc:fl=%f,fr=%f", flEnc, frEnc);
                         robot.dashboard.displayPrintf(lineNum++, "Enc:bl=%f,br=%f", blEnc, brEnc);
                         robot.dashboard.displayPrintf(lineNum++, "EncAverage=%f", (flEnc + frEnc + blEnc + brEnc) / 4.0);

@@ -202,6 +202,8 @@ public class Intake extends TrcSubsystem<Void>
     public void cancel()
     {
         intake.cancel();
+        // Also remember that it is off.
+        setIntakeEnabled(false);
     }   //cancel
 
    /**
