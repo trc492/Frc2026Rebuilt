@@ -32,11 +32,11 @@ import org.wpilib.vision.camera.UsbCamera;
 import org.wpilib.vision.stream.CameraServer;
 
 import frclib.driverio.FrcDashboard;
-import frclib.driverio.FrcXboxController;
 import frclib.robotcore.FrcRobot;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
+import teamcode.gamepadprofiles.ProfileSelector;
 import teamcode.indicators.LEDIndicator;
 import teamcode.subsystems.Climber;
 import teamcode.subsystems.DriveBase;
@@ -44,7 +44,7 @@ import teamcode.subsystems.Intake;
 import teamcode.subsystems.Shooter;
 import teamcode.vision.Vision;
 import teamcode.vision.VisionLocalizer;
-import trclib.drivebase.TrcDriveBase.DriveOrientation;
+import trclib.driverio.TrcGamepad;
 import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCANBus;
@@ -65,8 +65,8 @@ public class Robot extends FrcRobot
     // Global objects.
     public static final String moduleName = Robot.class.getSimpleName();
     // Inputs.
-    public FrcXboxController driverController;
-    public FrcXboxController operatorController;
+    public TrcGamepad driverGamepad;
+    public TrcGamepad operatorGamepad;
     // Sensors.
     public AnalogInput pressureSensor;
     // Robot Drive.
@@ -94,6 +94,8 @@ public class Robot extends FrcRobot
     public TaskAutoShoot autoShootTask;
     public TaskAutoPickup autoPickupTask;
     public TaskAutoClimb autoClimbTask;
+    // Selects the gamepad profiles, created by FrcTeleOp.
+    public ProfileSelector profileSelector;
 
     /**
      * Constructor: Creates an instance of the object. It creates and initializes all robot hardware and subsystems.
@@ -104,7 +106,8 @@ public class Robot extends FrcRobot
      * 3. Create a public class variable for the new subsystem.
      * 4. Instantiate and initialize the new subsystem object in the constructor under the "Create other subsystems"
      *    section.
-     * 5. Put code in FrcTeleOp to operate the subsystem if necessary (i.e. slowPeriodic/xxxButtonEvent).
+     * 5. Declare the button and analog actions of the subsystem (see TrcSubsystem) and register them with the buttons
+     *    and sticks in gamepadprofiles/DefaultProfile.
      */
     @SuppressWarnings("unused")
     public Robot()
@@ -134,20 +137,20 @@ public class Robot extends FrcRobot
         // Create and initialize inputs.
         if (RobotParams.Preferences.hasDriverGameController)
         {
-            driverController = new FrcXboxController(
+            driverGamepad = new TrcGamepad(
                 "DriverController", RobotParams.HwConfig.XBOX_DRIVER_CONTROLLER);
-            // Read the drive controls in the robot frame: stick up and left positive, left trigger turns left.
-            driverController.setLeftStickInverted(true, true);
-            driverController.setRightStickInverted(true, true);
-            driverController.setTriggerInverted(true);
+            // Read the controls in the robot frame: stick up and left positive, left trigger turns left.
+            driverGamepad.setLeftStickInverted(true, true);
+            driverGamepad.setRightStickInverted(true, true);
+            driverGamepad.setTriggerInverted(true);
         }
 
         if (RobotParams.Preferences.hasOperatorGameController)
         {
-            operatorController = new FrcXboxController(
+            operatorGamepad = new TrcGamepad(
                 "OperatorController", RobotParams.HwConfig.XBOX_OPERATOR_CONTROLLER);
-            operatorController.setLeftStickInverted(false, true);
-            operatorController.setRightStickInverted(false, true);
+            operatorGamepad.setLeftStickInverted(true, true);
+            operatorGamepad.setRightStickInverted(true, true);
         }
 
         // Create and initialize sensors.
@@ -157,7 +160,7 @@ public class Robot extends FrcRobot
         }
 
         // Create and initialize RobotInfo. This must be done early because subsequent components may require it.
-        robotDriveBase = new DriveBase();
+        robotDriveBase = new DriveBase(this);
         setRobotBase(robotDriveBase.getRobotInfo(), robotDriveBase.getRobotBase());
 
         // Create and initialize sensors and indicators.
@@ -212,7 +215,7 @@ public class Robot extends FrcRobot
 
                 if (RobotParams.Preferences.useClimber)
                 {
-                    climberSubsystem = new Climber();
+                    climberSubsystem = new Climber(this);
                     climber = climberSubsystem.getClimber();
                 }
 
@@ -249,6 +252,7 @@ public class Robot extends FrcRobot
      * @param runMode specifies the robot mode that is about to start.
      * @param prevMode specifies the previous robot mode.
      */
+    @SuppressWarnings("unused")
     @Override
     protected void onStartMode(RunMode runMode, RunMode prevMode)
     {
@@ -256,9 +260,9 @@ public class Robot extends FrcRobot
         {
             if (FrcAuto.autoChoices.strategy == null)
             {
-                // The auto choices were not submitted since the robot code started, use what the dashboard shows.
-                globalTracer.traceWarn(moduleName, "Auto choices were not submitted, using the dashboard choices.");
-                FrcAuto.autoChoices.fetchChoices();
+                // The choices were not submitted since the robot code started, use what the dashboard shows.
+                globalTracer.traceWarn(moduleName, "Choices were not submitted, using the dashboard choices.");
+                fetchDashboardChoices();
             }
 
             if (robotBase != null && runMode != RunMode.AUTO_MODE && RobotParams.Preferences.useGyroAssist)
@@ -320,8 +324,8 @@ public class Robot extends FrcRobot
             Dashboard.checkDashboardUpdateEnabled();
             if (dashboard.getBoolean(Dashboard.DBKEY_AUTO_CHOICES_SUBMIT, false))
             {
-                FrcAuto.autoChoices.fetchChoices();
-dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
+                fetchDashboardChoices();
+                dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
                 dashboard.putBoolean(Dashboard.DBKEY_AUTO_CHOICES_SUBMIT, false);
             }
         }
@@ -337,6 +341,16 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
     }   //robotModePeriodic
 
     /**
+     * This method reads the choices made on the dashboard. It is called when they are submitted, so time consuming work
+     * that depends on them belongs here and not in the start of a robot mode.
+     */
+    private void fetchDashboardChoices()
+    {
+        FrcAuto.autoChoices.fetchChoices();
+        profileSelector.fetchChoices();
+    }   //fetchDashboardChoices
+
+    /**
      * This method sets the robot's starting position according to the autonomous choices.
      *
      * @param autoChoices specifies the autoChoices object to select the robot starting position.
@@ -348,24 +362,6 @@ dashboard.displayPrintf(7, "%s", FrcAuto.autoChoices);
             FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]);
         robotBase.driveBase.setFieldPosition(robotPose);
     }   //setRobotStartPosition
-
-    /**
-     * This method sets the drive orientation mode and update the LEDs if necessary.
-     *
-     * @param orientation specifies the drive orientation.
-     * @param resetHeading specifies true to also reset the robot heading, only valid for FIELD mode.
-     */
-    public void setDriveOrientation(DriveOrientation orientation, boolean resetHeading)
-    {
-        if (robotBase != null)
-        {
-            robotDriveBase.setDriveOrientation(orientation, resetHeading);
-            if (ledIndicator != null)
-            {
-                ledIndicator.setDriveOrientation(orientation);
-            }
-        }
-    }   //setDriveOrientation
 
     /**
      * This method returns the relative pose from the center point of the two shooters to the target.

@@ -25,7 +25,6 @@ package teamcode.subsystems;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 
-import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANSparkMax.SparkMaxMotorParams;
 import frclib.motor.FrcCANSparkMax;
 import frclib.motor.FrcCANTalonFX;
@@ -59,8 +58,42 @@ import trclib.subsystem.TrcShooter.TargetInfo;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcTimer;
 
-public class Shooter extends TrcSubsystem<Void>
+public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAction>
 {
+    /**
+     * This enum specifies what a gamepad button can do with this subsystem. "Toggle" actions run once when the button
+     * is pressed, "Set" actions run while it is held.
+     */
+    public enum ButtonAction
+    {
+        // Goal tracking with pre-spin.
+        ToggleGoalTracking,
+        SetAutoShoot,
+        // Shoot from the hub shoot point without goal tracking.
+        SetManualShoot,
+        // Feed the shooters with the feeder and the transfers.
+        SetManualFeed,
+        // Run the feeder, the transfers and the shooters backward.
+        SetUnjam,
+        SetFeederForward,
+        SetFeederReverse,
+        SetTransferIntake,
+        SetTransferEject,
+        // Move the turret and the tilt without position limits.
+        SetManualOverride
+    }   //enum ButtonAction
+
+    /**
+     * This enum specifies what the analog controls of a gamepad can do with this subsystem.
+     */
+    public enum AnalogAction
+    {
+        // Input: turret power, positive turns it counter-clockwise (left).
+        Pan,
+        // Input: tilt power, positive tilts up.
+        Tilt
+    }   //enum AnalogAction
+
     public static final String SUBSYSTEM_NAME = "Shooter";
     private static final boolean NEED_ZERO_CAL = true;
     private static Double enteredShadowZoneLTransfer = null;
@@ -345,7 +378,6 @@ public class Shooter extends TrcSubsystem<Void>
     }   //enum TrackingMode
 
     private final GoalTrackingState goalTrackingState = new GoalTrackingState();
-    private final FrcDashboard dashboard;
     private final Robot robot;
     private final TrcShooter leftShooter;
     private final TrcShooter rightShooter;
@@ -360,6 +392,12 @@ public class Shooter extends TrcSubsystem<Void>
     private final TrcEvent turretZeroCalCallbackEvent;
     private final TrcDbgTrace tracer;
     private boolean turretZeroCalibrated = Params.TURRET_HAS_ABS_ENC;
+    private boolean manualOverride = false;
+    // Last powers sent by subsystemControl, and whether they were sent without position limits.
+    private double prevPanPower = 0.0;
+    private double prevTiltPower = 0.0;
+    private boolean prevPanOverride = false;
+    private boolean prevTiltOverride = false;
     // Recent turret positions, only used on the main robot thread.
     private final TimeInterpolatableBuffer<Double> turretPosHistory =
         TimeInterpolatableBuffer.createDoubleBuffer(Params.TURRET_HISTORY_TIME);
@@ -388,10 +426,9 @@ public class Shooter extends TrcSubsystem<Void>
      */
     public Shooter(Robot robot)
     {
-        super(SUBSYSTEM_NAME, NEED_ZERO_CAL);
+        super(SUBSYSTEM_NAME, NEED_ZERO_CAL, ButtonAction.class, AnalogAction.class);
         TrcMotor motor;
 
-        dashboard = FrcDashboard.getInstance();
         this.robot = robot;
 
         if (RobotParams.Preferences.useLeftShooter)
@@ -1721,28 +1758,210 @@ public class Shooter extends TrcSubsystem<Void>
     }   //resetState
 
     /**
-     * This method is called when gamepad analog control is operated on the subsystem.
+     * This method performs a button action.
      *
-     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
-     * @param inputs specifies an array of analog values.
+     * @param action specifies the button action to perform.
+     * @param pressed specifies true to start the action, false to end it.
      */
     @Override
-    public void subsystemControl(boolean altFunc, double... inputs)
+    public void subsystemAction(ButtonAction action, boolean pressed)
     {
-        // TeleOp controls this subsystem through its own methods.
+        switch (action)
+        {
+            case ToggleGoalTracking:
+                if (isGoalTrackingEnabled())
+                {
+                    disableGoalTracking();
+                }
+                else
+                {
+                    enableGoalTracking(true, false, true, false);
+                }
+                tracer.traceInfo(instanceName, ">>>>> GoalTracking=" + isGoalTrackingEnabled());
+                break;
+
+            case SetAutoShoot:
+                if (robot.autoShootTask != null)
+                {
+                    if (pressed && !robot.autoShootTask.isActive())
+                    {
+                        robot.autoShootTask.autoShoot(null, null, false, false, isGoalTrackingEnabled());
+                    }
+                    else
+                    {
+                        robot.autoShootTask.cancel();
+                        resetState();
+                    }
+                }
+                break;
+
+            case SetManualShoot:
+                if (pressed)
+                {
+                    shootAt(hubShootParamsTable, HUB_SHOOT_POINT, false);
+                }
+                else
+                {
+                    cancel();
+                }
+                break;
+
+            case SetManualFeed:
+                if (pressed)
+                {
+                    if (feeder != null) feeder.setPower(Params.FEEDER_FORWARD_POWER);
+                    if (leftTransfer != null) leftTransfer.intake();
+                    if (rightTransfer != null) rightTransfer.intake();
+                }
+                else
+                {
+                    if (feeder != null) feeder.cancel();
+                    cancelTransfers();
+                }
+                break;
+
+            case SetUnjam:
+                if (pressed)
+                {
+                    if (leftShooter != null) leftShooter.shootMotor1.setPower(-0.2);
+                    if (rightShooter != null) rightShooter.shootMotor1.setPower(-0.2);
+                    if (leftTransfer != null) leftTransfer.setPower(-0.5);
+                    if (rightTransfer != null) rightTransfer.setPower(-0.5);
+                    if (feeder != null) feeder.setPower(-0.5);
+                }
+                else
+                {
+                    if (leftShooter != null) leftShooter.cancel();
+                    if (rightShooter != null) rightShooter.cancel();
+                    cancelTransfers();
+                    if (feeder != null) feeder.cancel();
+                }
+                break;
+
+            case SetFeederForward:
+            case SetFeederReverse:
+                if (feeder != null)
+                {
+                    if (pressed)
+                    {
+                        feeder.setPower(
+                            action == ButtonAction.SetFeederForward?
+                                Params.FEEDER_FORWARD_POWER: Params.FEEDER_REVERSE_POWER);
+                    }
+                    else
+                    {
+                        feeder.cancel();
+                    }
+                }
+                break;
+
+            case SetTransferIntake:
+                if (pressed)
+                {
+                    if (leftTransfer != null) leftTransfer.intake(Params.TRANSFER_INTAKE_POWER);
+                    if (rightTransfer != null) rightTransfer.intake(Params.TRANSFER_INTAKE_POWER);
+                }
+                else
+                {
+                    cancelTransfers();
+                }
+                break;
+
+            case SetTransferEject:
+                if (pressed)
+                {
+                    if (leftTransfer != null) leftTransfer.eject(Params.TRANSFER_EJECT_POWER);
+                    if (rightTransfer != null) rightTransfer.eject(Params.TRANSFER_EJECT_POWER);
+                }
+                else
+                {
+                    cancelTransfers();
+                }
+                break;
+
+            case SetManualOverride:
+                manualOverride = pressed;
+                break;
+        }
+    }   //subsystemAction
+
+    /**
+     * This method cancels the left and right transfers.
+     */
+    private void cancelTransfers()
+    {
+        if (leftTransfer != null) leftTransfer.cancel();
+        if (rightTransfer != null) rightTransfer.cancel();
+    }   //cancelTransfers
+
+    /**
+     * This method performs an analog action.
+     *
+     * @param action specifies the analog action to perform.
+     * @param inputs specifies the values of the analog controls in the order described by the action.
+     */
+    @Override
+    public void subsystemControl(AnalogAction action, double... inputs)
+    {
+        // The power is also sent again when the manual override changes while the stick is held, or the motor would
+        // keep running without position limits.
+        switch (action)
+        {
+            case Pan:
+                double panPower = inputs[0]*Params.TURRET_POWER_LIMIT;
+
+                if (turret != null &&
+                    (panPower != prevPanPower || panPower != 0.0 && manualOverride != prevPanOverride))
+                {
+                    if (manualOverride)
+                    {
+                        turret.setPower(panPower);
+                    }
+                    else
+                    {
+                        turret.setPidPower(
+                            panPower, Params.TURRET_POWER_LIMIT, Params.TURRET_MIN_POS, Params.TURRET_MAX_POS, true);
+                    }
+                    prevPanPower = panPower;
+                    prevPanOverride = manualOverride;
+                }
+                break;
+
+            case Tilt:
+                double tiltPower = inputs[0]*Params.TILT_POWER_LIMIT;
+
+                if (tiltPower != prevTiltPower || tiltPower != 0.0 && manualOverride != prevTiltOverride)
+                {
+                    if (leftShooter != null) setTiltPower(leftShooter.tiltMotor, tiltPower);
+                    if (rightShooter != null) setTiltPower(rightShooter.tiltMotor, tiltPower);
+                    prevTiltPower = tiltPower;
+                    prevTiltOverride = manualOverride;
+                }
+                break;
+        }
     }   //subsystemControl
 
     /**
-     * This method is called to perform the subsystem action.
+     * This method sets the power of a tilt motor, with position limits unless the manual override is on.
      *
-     * @param action specifies the subsystem action to perform.
-     * @param context specifies the context object for the action.
+     * @param tiltMotor specifies the tilt motor, can be null if the shooter has no tilt.
+     * @param power specifies the motor power.
      */
-    @Override
-    public void subsystemAction(Void action, Object context)
+    private void setTiltPower(TrcMotor tiltMotor, double power)
     {
-        // TeleOp controls this subsystem through its own methods.
-    }   //subsystemAction
+        if (tiltMotor != null)
+        {
+            if (manualOverride)
+            {
+                tiltMotor.setPower(power);
+            }
+            else
+            {
+                tiltMotor.setPidPower(
+                    power, Params.TILT_POWER_LIMIT, Params.TILT_MIN_POS, Params.TILT_MAX_POS, true);
+            }
+        }
+    }   //setTiltPower
 
     /**
      * This method is called to move the tune item if the subsystem owns it.

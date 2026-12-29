@@ -22,21 +22,46 @@
 
  package teamcode.subsystems;
 
-import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANSparkMax.SparkMaxMotorParams;
 import frclib.motor.FrcMotorActuator;
 import frclib.motor.FrcMotorActuator.MotorType;
 import teamcode.Dashboard;
+import teamcode.FrcAuto;
 import teamcode.FrcTest;
+import teamcode.Robot;
 import teamcode.RobotParams;
+import teamcode.autotasks.TaskAutoClimb.ClimbSide;
 import trclib.motor.TrcMotor;
 import trclib.motor.TrcMotor.PidParams;
 import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.subsystem.TrcSubsystem;
 
-public class Climber extends TrcSubsystem<Void>
+public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAction>
 {
+    /**
+     * This enum specifies what a gamepad button can do with this subsystem. "Set" actions run while the button is held,
+     * the others run once when it is pressed.
+     */
+    public enum ButtonAction
+    {
+        Extend,
+        Retract,
+        AutoClimbDepot,
+        AutoClimbOutpost,
+        // Move the climber without position limits.
+        SetManualOverride
+    }   //enum ButtonAction
+
+    /**
+     * This enum specifies what the analog controls of a gamepad can do with this subsystem.
+     */
+    public enum AnalogAction
+    {
+        // Input: climber power, positive extends it.
+        Climb
+    }   //enum AnalogAction
+
     public static final String SUBSYSTEM_NAME = "Climber";
     private static final boolean NEED_ZERO_CAL = true;
 
@@ -78,8 +103,12 @@ public class Climber extends TrcSubsystem<Void>
         public static final double CLIMBER_STALL_RESET_TIMEOUT  = 0.0;
     }   //class Params
 
-    private final FrcDashboard dashboard;
+    private final Robot robot;
     private final TrcMotor climber;
+    private boolean manualOverride = false;
+    // Last power sent by subsystemControl, and whether it was sent without position limits.
+    private double prevPower = 0.0;
+    private boolean prevOverride = false;
 
     // Data log entries (see updateDataLog).
     private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
@@ -89,12 +118,14 @@ public class Climber extends TrcSubsystem<Void>
 
     /**
      * Constructor: Creates an instance of the object.
+     *
+     * @param robot specifies the robot object.
      */
-    public Climber()
+    public Climber(Robot robot)
     {
-        super(SUBSYSTEM_NAME, NEED_ZERO_CAL);
+        super(SUBSYSTEM_NAME, NEED_ZERO_CAL, ButtonAction.class, AnalogAction.class);
 
-        this.dashboard = FrcDashboard.getInstance();
+        this.robot = robot;
 
         FrcMotorActuator.Params climberMotorParams = new FrcMotorActuator.Params()
             .setPrimaryMotor(
@@ -162,28 +193,68 @@ public class Climber extends TrcSubsystem<Void>
     }   //resetState
 
     /**
-     * This method is called when gamepad analog control is operated on the subsystem.
+     * This method performs a button action.
      *
-     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
-     * @param inputs specifies an array of analog values.
+     * @param action specifies the button action to perform.
+     * @param pressed specifies true to start the action, false to end it.
      */
     @Override
-    public void subsystemControl(boolean altFunc, double... inputs)
+    public void subsystemAction(ButtonAction action, boolean pressed)
     {
-        // TeleOp controls this subsystem through its own methods.
-    }   //subsystemControl
+        switch (action)
+        {
+            case Extend:
+                climber.setPosition(Params.CLIMBER_EXTEND_POS, true, Params.CLIMBER_POWER_LIMIT);
+                break;
+
+            case Retract:
+                climber.setPosition(Params.CLIMBER_RETRACT_POS, true, Params.CLIMBER_POWER_LIMIT);
+                break;
+
+            case AutoClimbDepot:
+            case AutoClimbOutpost:
+                if (robot.autoClimbTask != null)
+                {
+                    robot.autoClimbTask.autoClimb(
+                        null, null, FrcAuto.autoChoices.alliance,
+                        action == ButtonAction.AutoClimbDepot? ClimbSide.DEPOT: ClimbSide.OUTPOST, 0.0);
+                }
+                break;
+
+            case SetManualOverride:
+                manualOverride = pressed;
+                break;
+        }
+    }   //subsystemAction
 
     /**
-     * This method is called to perform the subsystem action.
+     * This method performs an analog action.
      *
-     * @param action specifies the subsystem action to perform.
-     * @param context specifies the context object for the action.
+     * @param action specifies the analog action to perform.
+     * @param inputs specifies the values of the analog controls in the order described by the action.
      */
     @Override
-    public void subsystemAction(Void action, Object context)
+    public void subsystemControl(AnalogAction action, double... inputs)
     {
-        // TeleOp controls this subsystem through its own methods.
-    }   //subsystemAction
+        double power = inputs[0]*Params.CLIMBER_POWER_LIMIT;
+
+        // Also send it again when the manual override changes while the control is held, or the motor would keep
+        // running without position limits.
+        if (power != prevPower || power != 0.0 && manualOverride != prevOverride)
+        {
+            if (manualOverride)
+            {
+                climber.setPower(power);
+            }
+            else
+            {
+                climber.setPidPower(
+                    power, Params.CLIMBER_POWER_LIMIT, Params.CLIMBER_MIN_POS, Params.CLIMBER_MAX_POS, true);
+            }
+            prevPower = power;
+            prevOverride = manualOverride;
+        }
+    }   //subsystemControl
 
     /**
      * This method is called to move the tune item if the subsystem owns it.

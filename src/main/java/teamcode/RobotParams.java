@@ -24,6 +24,8 @@ package teamcode;
 
 import org.wpilib.system.Filesystem;
 
+import teamcode.gamepadprofiles.DefaultProfile;
+import teamcode.gamepadprofiles.WynstonProfile;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.DriveBase.RobotType;
 import teamcode.subsystems.Shooter;
@@ -63,6 +65,9 @@ public class RobotParams
         public static final boolean useRumble                   = true;
         public static final boolean hasDriverGameController     = true;
         public static final boolean hasOperatorGameController   = robotType == RobotType.RebuiltRobot;
+        // Gamepad profiles selected at the start (see gamepadprofiles), the dashboard can select others.
+        public static final String driverId                     = WynstonProfile.ID;
+        public static final String operatorId                   = DefaultProfile.ID;
         // Vision
         public static final boolean useVision                   = true;
         public static final boolean showVisionStatus            = !inCompetition;

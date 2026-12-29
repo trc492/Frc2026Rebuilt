@@ -22,7 +22,6 @@
 
 package teamcode.autocommands;
 
-import frclib.drivebase.FrcSwerveBase;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
 import teamcode.Robot;
@@ -30,6 +29,7 @@ import teamcode.RobotParams;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
 import teamcode.subsystems.Shooter;
 import teamcode.subsystems.Intake.Params;
+import trclib.drivebase.TrcSwerveDrive;
 import trclib.pathdrive.TrcPose2d;
 import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcCommand;
@@ -111,8 +111,8 @@ public class CmdDisruptAuto extends TrcCommand {
         if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null) {
             robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
         }
-        if (robot.robotBase instanceof FrcSwerveBase) {
-            ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, false);
+        if (robot.robotBase != null && robot.robotBase.driveBase instanceof TrcSwerveDrive) {
+            ((TrcSwerveDrive) robot.robotBase.driveBase).setXModeEnabled(moduleName, false);
         }
         sm.stop();
     } // stopCommand
@@ -195,16 +195,16 @@ public class CmdDisruptAuto extends TrcCommand {
                     break;
 
                 case X_AND_WAIT:
-                    if (robot.robotBase instanceof FrcSwerveBase) {
-                        ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, true);
+                    if (robot.robotBase != null && robot.robotBase.driveBase instanceof TrcSwerveDrive) {
+                        ((TrcSwerveDrive) robot.robotBase.driveBase).setXModeEnabled(moduleName, true);
                     }
                     timer.set(5.0, event); // TODO: Make configurable
                     sm.waitForEvents(State.NEUTRAL_ZONE_RETURN_AND_SHOOT, event);
                     break;
 
                 case NEUTRAL_ZONE_RETURN_AND_SHOOT:
-                    if (robot.robotBase instanceof FrcSwerveBase) {
-                        ((FrcSwerveBase) robot.robotBase).setXModeEnabled(moduleName, false);
+                    if (robot.robotBase != null && robot.robotBase.driveBase instanceof TrcSwerveDrive) {
+                        ((TrcSwerveDrive) robot.robotBase.driveBase).setXModeEnabled(moduleName, false);
                     }
                     // event.clear(); // Adding this here because no clue what the event is going at this point and we
                                    // aren't registering the new one until like 5 years later

@@ -22,7 +22,6 @@
 
  package teamcode.subsystems;
 
-import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator;
 import frclib.motor.FrcMotorActuator.MotorType;
@@ -38,8 +37,18 @@ import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.subsystem.TrcSubsystem;
 
-public class Intake extends TrcSubsystem<Void>
+public class Intake extends TrcSubsystem<Intake.ButtonAction, TrcSubsystem.NoAction>
 {
+    /**
+     * This enum specifies what a gamepad button can do with this subsystem. "Toggle" actions run once when the button
+     * is pressed, "Set" actions run while it is held.
+     */
+    public enum ButtonAction
+    {
+        ToggleIntake,
+        SetIntake
+    }   //enum ButtonAction
+
     public static final String SUBSYSTEM_NAME = "Intake";
     private static final boolean NEED_ZERO_CAL = false;
 
@@ -87,7 +96,6 @@ public class Intake extends TrcSubsystem<Void>
         public static final double[] DEPLOYER_POS_PRESETS       = {DEPLOYER_MIN_POS, DEPLOYER_MAX_POS};
     }   //class Params
 
-    private final FrcDashboard dashboard;
     private final Robot robot;
     private final FrcCANCoder deployerEncoder;
     private final TrcMotor intake;
@@ -103,9 +111,8 @@ public class Intake extends TrcSubsystem<Void>
      */
     public Intake(Robot robot)
     {
-        super(SUBSYSTEM_NAME, NEED_ZERO_CAL);
+        super(SUBSYSTEM_NAME, NEED_ZERO_CAL, ButtonAction.class, NoAction.class);
 
-        this.dashboard = FrcDashboard.getInstance();
         this.robot = robot;
 
         if (Params.INTAKE_HAS_ENCODER)
@@ -202,6 +209,8 @@ public class Intake extends TrcSubsystem<Void>
     public void cancel()
     {
         intake.cancel();
+        // Also remember that it is off.
+        setIntakeEnabled(false);
     }   //cancel
 
    /**
@@ -227,28 +236,37 @@ public class Intake extends TrcSubsystem<Void>
     }   //resetState
 
     /**
-     * This method is called when gamepad analog control is operated on the subsystem.
+     * This method performs a button action.
      *
-     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
-     * @param inputs specifies an array of analog values.
+     * @param action specifies the button action to perform.
+     * @param pressed specifies true to start the action, false to end it.
      */
     @Override
-    public void subsystemControl(boolean altFunc, double... inputs)
+    public void subsystemAction(ButtonAction action, boolean pressed)
     {
-        // TeleOp controls this subsystem through its own methods.
-    }   //subsystemControl
+        switch (action)
+        {
+            case ToggleIntake:
+                setIntakeEnabled(!intakeOn);
+                break;
+
+            case SetIntake:
+                setIntakeEnabled(pressed);
+                break;
+        }
+    }   //subsystemAction
 
     /**
-     * This method is called to perform the subsystem action.
+     * This method performs an analog action.
      *
-     * @param action specifies the subsystem action to perform.
-     * @param context specifies the context object for the action.
+     * @param action specifies the analog action to perform.
+     * @param inputs specifies the values of the analog controls in the order described by the action.
      */
     @Override
-    public void subsystemAction(Void action, Object context)
+    public void subsystemControl(NoAction action, double... inputs)
     {
-        // TeleOp controls this subsystem through its own methods.
-    }   //subsystemAction
+        // Intake has no analog actions.
+    }   //subsystemControl
 
     /**
      * This method is called to move the tune item if the subsystem owns it.

@@ -25,6 +25,7 @@ package teamcode;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
 import trclib.dataprocessor.TrcLookupTable.Interpolation;
+import trclib.subsystem.TrcDriveSubsystem;
 
 /**
  * This class contains Dashboard constants and parameters.
@@ -140,19 +141,8 @@ public class Dashboard
 
     // TeleOp.
     public static final String DBKEY_TELEOP_DRIVER_PROFILE          = "TeleOp/DriverProfile";       //Choices
-    public static final String DBKEY_TELEOP_ACTIVE_DRIVER_PROFILE   = "TeleOp/ActiveDriverProfile"; //String
-    public static final String DBKEY_TELEOP_ACTIVE_DRIVE_ORIENTATION =
-                                                                    "TeleOp/ActiveDriveOrientation"; //String
-    public static final String DBKEY_TELEOP_ACTIVE_INTAKE_MODE      = "TeleOp/ActiveIntakeMode";    //String
-    public static final String DBKEY_TELEOP_ACTIVE_JOYSTICK_CURVE   = "TeleOp/ActiveJoystickCurve"; //String
-    public static final String DBKEY_TELEOP_DRIVE_MODE              = "TeleOp/DriveMode";           //Choices
+    public static final String DBKEY_TELEOP_OPERATOR_PROFILE        = "TeleOp/OperatorProfile";     //Choices
     public static final String DBKEY_TELEOP_DRIVE_ORIENTATION       = "TeleOp/DriveOrientation";    //Choices
-    public static final String DBKEY_TELEOP_DRIVE_NORMAL_SCALE      = "TeleOp/DriveNormalScale";    //Number
-    public static final String DBKEY_TELEOP_DRIVE_SLOW_SCALE        = "TeleOp/DriveSlowScale";      //Number
-    public static final String DBKEY_TELEOP_TURN_NORMAL_SCALE       = "TeleOp/TurnNormalScale";     //Number
-    public static final String DBKEY_TELEOP_TURN_SLOW_SCALE         = "TeleOp/TurnSlowScale";       //Number
-    public static final String DBKEY_TELEOP_SHOW_DRIVE_POWER        = "TeleOp/ShowDrivePower";      //Boolean
-    public static final String DBKEY_TELEOP_DRIVE_POWER             = "TeleOp/DrivePower";          //String
     public static final String DBKEY_TELEOP_RED_SHIFT               = "TeleOp/RedShift";            //Boolean
     public static final String DBKEY_TELEOP_BLUE_SHIFT              = "TeleOp/BlueShift";           //Boolean
     public static final String DBKEY_TELEOP_SHIFT_TIME_LEFT         = "TeleOp/ShiftTimeLeft";       //Number
@@ -270,12 +260,12 @@ public class Dashboard
         // Autonomous.
         dashboard.refreshKey(DBKEY_AUTO_CHOICES_SUBMIT, false);
         // TeleOp.
-        dashboard.refreshKey(DBKEY_TELEOP_DRIVE_NORMAL_SCALE, FrcTeleOp.DEF_DRIVE_NORMAL_SCALE);
-        dashboard.refreshKey(DBKEY_TELEOP_DRIVE_SLOW_SCALE, FrcTeleOp.DEF_DRIVE_SLOW_SCALE);
-        dashboard.refreshKey(DBKEY_TELEOP_TURN_NORMAL_SCALE, FrcTeleOp.DEF_TURN_NORMAL_SCALE);
-        dashboard.refreshKey(DBKEY_TELEOP_TURN_SLOW_SCALE, FrcTeleOp.DEF_TURN_SLOW_SCALE);
-        dashboard.refreshKey(DBKEY_TELEOP_SHOW_DRIVE_POWER, RobotParams.Preferences.showDrivePower);
-        dashboard.refreshKey(DBKEY_TELEOP_DRIVE_POWER, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DRIVE_NORMAL_SCALE, TrcDriveSubsystem.DEF_DRIVE_NORMAL_SCALE);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DRIVE_SLOW_SCALE, TrcDriveSubsystem.DEF_DRIVE_SLOW_SCALE);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TURN_NORMAL_SCALE, TrcDriveSubsystem.DEF_TURN_NORMAL_SCALE);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TURN_SLOW_SCALE, TrcDriveSubsystem.DEF_TURN_SLOW_SCALE);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_SHOW_DRIVE_POWER, RobotParams.Preferences.showDrivePower);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DRIVE_POWER, "");
         dashboard.refreshKey(DBKEY_TELEOP_RED_SHIFT, false);
         dashboard.refreshKey(DBKEY_TELEOP_BLUE_SHIFT, false);
         dashboard.refreshKey(DBKEY_TELEOP_SHIFT_TIME_LEFT, "");

@@ -1790,6 +1790,19 @@
         "layouts": [],
         "containers": [
           {
+            "title": "Submit choices",
+            "x": 256.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Switch",
+            "properties": {
+              "topic": "/TrcDashboard/Auto/ChoicesSubmit",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
             "title": "Alliance",
             "x": 256.0,
             "y": 0.0,
@@ -2035,12 +2048,25 @@
       }
     },
     {
-      "name": "Driver Profiles",
+      "name": "Gamepad Profiles",
       "grid_layout": {
         "layouts": [],
         "containers": [
           {
-            "title": "Selected Driver (applies next TeleOp enable)",
+            "title": "Submit choices",
+            "x": 768.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Switch",
+            "properties": {
+              "topic": "/TrcDashboard/Auto/ChoicesSubmit",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Selected Driver (needs Submit)",
             "x": 0.0,
             "y": 0.0,
             "width": 384.0,
@@ -2053,213 +2079,16 @@
             }
           },
           {
-            "title": "Active Driver",
+            "title": "Selected Operator (needs Submit)",
             "x": 384.0,
             "y": 0.0,
-            "width": 256.0,
+            "width": 384.0,
             "height": 128.0,
-            "type": "Text Display",
+            "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/TeleOp/ActiveDriverProfile",
+              "topic": "/TrcDashboard/TeleOp/OperatorProfile",
               "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": false
-            }
-          },
-          {
-            "title": "Active Orientation",
-            "x": 640.0,
-            "y": 0.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/TrcDashboard/TeleOp/ActiveDriveOrientation",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": false
-            }
-          },
-          {
-            "title": "Active Intake Mode",
-            "x": 896.0,
-            "y": 0.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/TrcDashboard/TeleOp/ActiveIntakeMode",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": false
-            }
-          },
-          {
-            "title": "Wynston Name",
-            "x": 0.0,
-            "y": 128.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Wynston/Name",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Wynston Orientation (FIELD/ROBOT)",
-            "x": 256.0,
-            "y": 128.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Wynston/DefaultDriveOrientation",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Wynston Intake (HOLD/TOGGLE)",
-            "x": 512.0,
-            "y": 128.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Wynston/IntakeControlMode",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Wynston Motion (TRAPEZOIDAL)",
-            "x": 768.0,
-            "y": 128.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Wynston/MotionProfileShape",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Wynston Curve (S_CURVE/LINEAR)",
-            "x": 1024.0,
-            "y": 128.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Wynston/JoystickResponseCurve",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Andrew Name",
-            "x": 0.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Andrew/Name",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Andrew Orientation (FIELD/ROBOT)",
-            "x": 256.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Andrew/DefaultDriveOrientation",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Andrew Intake (HOLD/TOGGLE)",
-            "x": 512.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Andrew/IntakeControlMode",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Andrew Motion (TRAPEZOIDAL)",
-            "x": 768.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Andrew/MotionProfileShape",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Andrew Curve (S_CURVE/LINEAR)",
-            "x": 1024.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Preferences/DriverProfiles/Andrew/JoystickResponseCurve",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Active Motion Profile",
-            "x": 0.0,
-            "y": 384.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/TrcDashboard/TeleOp/ActiveMotionProfile",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": false
-            }
-          },
-          {
-            "title": "Active Joystick Curve",
-            "x": 256.0,
-            "y": 384.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/TrcDashboard/TeleOp/ActiveJoystickCurve",
-              "period": 0.06,
-              "data_type": "string",
-              "show_submit_button": false
+              "sort_options": false
             }
           }
         ]
@@ -2270,19 +2099,6 @@
       "grid_layout": {
         "layouts": [],
         "containers": [
-          {
-            "title": "DriveMode",
-            "x": 0.0,
-            "y": 0.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "ComboBox Chooser",
-            "properties": {
-              "topic": "/TrcDashboard/TeleOp/DriveMode",
-              "period": 0.06,
-              "sort_options": false
-            }
-          },
           {
             "title": "DriveNormalScale",
             "x": 0.0,

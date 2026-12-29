@@ -24,16 +24,19 @@ package teamcode.subsystems;
 
 import com.ctre.phoenix6.StatusCode;
 
+import org.wpilib.driverstation.Alliance;
+
 import frclib.drivebase.FrcRobotBase;
 import frclib.drivebase.FrcRobotBase.LEDInfo;
 import frclib.drivebase.FrcSwerveBase.SteerEncoderMode;
 import frclib.drivebase.FrcSwerveBase;
-import frclib.driverio.FrcDashboard;
 import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
 import frclib.robotcore.FrcRobot;
 import frclib.sensor.FrcEncoder.EncoderType;
 import teamcode.Dashboard;
+import teamcode.FrcAuto;
+import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.RobotParams.HwConfig;
 import teamcode.vision.Vision;
@@ -49,12 +52,12 @@ import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.sensor.TrcEncoder;
-import trclib.subsystem.TrcSubsystem;
+import trclib.subsystem.TrcDriveSubsystem;
 
 /**
  * This class creates the appropriate Robot Drive Base according to the specified robot type.
  */
-public class DriveBase extends TrcSubsystem<Void>
+public class DriveBase extends TrcDriveSubsystem
 {
     public static final String SUBSYSTEM_NAME = "DriveBase";
     private static final boolean NEED_ZERO_CAL = false;
@@ -184,61 +187,23 @@ public class DriveBase extends TrcSubsystem<Void>
         }   //VisionOnlyInfo
     }   //class VisionOnlyInfo
 
-    private final FrcDashboard dashboard;
+    private final Robot robot;
     private final FrcRobotBase.RobotInfo robotInfo;
     private final FrcRobotBase robotBase;
-    private Double fieldForwardGyroHeading = null;
     // Data log entries (see updateDataLog).
     private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/pose");
     private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/targetPose");
 
-    /** Keeps driver field orientation tied to the IMU while vision corrects the estimated field pose. */
-    public void setDriveOrientation(DriveOrientation orientation, boolean resetHeading)
-    {
-        robotBase.driveBase.setDriveOrientation(orientation, resetHeading);
-        if (orientation == DriveOrientation.Field && robotBase.imu != null)
-        {
-            double gyroHeading = robotBase.imu.getZHeading().value;
-            fieldForwardGyroHeading = resetHeading?
-                gyroHeading: gyroHeading - robotBase.driveBase.getDriveGyroAngle();
-        }
-    }   //setDriveOrientation
-
-    public void resetFieldForwardHeading()
-    {
-        if (robotBase.driveBase.getDriveOrientation() == DriveOrientation.Field)
-        {
-            robotBase.driveBase.resetFieldForwardHeading();
-            if (robotBase.imu != null)
-            {
-                fieldForwardGyroHeading = robotBase.imu.getZHeading().value;
-            }
-        }
-    }   //resetFieldForwardHeading
-
-    public Double getTeleopDriveGyroAngle()
-    {
-        Double angle = robotBase.driveBase.getDriveGyroAngle();
-        if (robotBase.driveBase.getDriveOrientation() == DriveOrientation.Field && robotBase.imu != null)
-        {
-            double gyroHeading = robotBase.imu.getZHeading().value;
-            if (fieldForwardGyroHeading == null)
-            {
-                fieldForwardGyroHeading = gyroHeading - angle;
-            }
-            angle = gyroHeading - fieldForwardGyroHeading;
-        }
-        return angle;
-    }   //getTeleopDriveGyroAngle
-
     /**
-     * Constructor: Create an instance of the object.
+     * Constructor: Creates an instance of the object.
+     *
+     * @param robot specifies the robot object.
      */
-    public DriveBase()
+    public DriveBase(Robot robot)
     {
         super(SUBSYSTEM_NAME, NEED_ZERO_CAL);
 
-        dashboard = FrcDashboard.getInstance();
+        this.robot = robot;
 
         switch (RobotParams.Preferences.robotType)
         {
@@ -258,6 +223,13 @@ public class DriveBase extends TrcSubsystem<Void>
                 break;
         }
         configureRobotDrive();
+        if (robotBase != null)
+        {
+            setDriveBase(
+                robotBase.driveBase,
+                robotBase.purePursuitDrive != null? robotBase.purePursuitDrive.getTurnPidCtrl(): null,
+                robotInfo.baseParams.turnPidTolerance, robotInfo.baseParams.turnPowerLimit);
+        }
     }   //DriveBase
 
     /**
@@ -375,6 +347,36 @@ public class DriveBase extends TrcSubsystem<Void>
     }   //getPidStateInfo
 
     //
+    // Overrides TrcDriveSubsystem methods.
+    //
+
+    /**
+     * This method returns the field heading that faces away from the driver.
+     *
+     * @return field heading in degrees.
+     */
+    @Override
+    protected double getDriverForwardHeading()
+    {
+        // Heading 0 faces the red alliance wall.
+        return FrcAuto.autoChoices.alliance == Alliance.BLUE? 0.0: 180.0;
+    }   //getDriverForwardHeading
+
+    /**
+     * This method is called when the drive orientation was set. It shows the orientation on the LED.
+     *
+     * @param orientation specifies the drive orientation.
+     */
+    @Override
+    protected void onDriveOrientationSet(DriveOrientation orientation)
+    {
+        if (robot.ledIndicator != null)
+        {
+            robot.ledIndicator.setDriveOrientation(orientation);
+        }
+    }   //onDriveOrientationSet
+
+    //
     // Implements TrcSubsystem abstract methods.
     //
 
@@ -384,6 +386,7 @@ public class DriveBase extends TrcSubsystem<Void>
     @Override
     public void cancel()
     {
+        super.cancel();
         if (robotBase != null)
         {
             robotBase.cancel();
@@ -411,30 +414,6 @@ public class DriveBase extends TrcSubsystem<Void>
     {
         // DriveBase does not support resetState.
     }   //resetState
-
-    /**
-     * This method is called when gamepad analog control is operated on the subsystem.
-     *
-     * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
-     * @param inputs specifies an array of analog values.
-     */
-    @Override
-    public void subsystemControl(boolean altFunc, double... inputs)
-    {
-        // TeleOp drives the robot through the drive base directly.
-    }   //subsystemControl
-
-    /**
-     * This method is called to perform the subsystem action.
-     *
-     * @param action specifies the subsystem action to perform.
-     * @param context specifies the context object for the action.
-     */
-    @Override
-    public void subsystemAction(Void action, Object context)
-    {
-        // TeleOp drives the robot through the drive base directly.
-    }   //subsystemAction
 
     /**
      * This method is called to move the tune item if the subsystem owns it.

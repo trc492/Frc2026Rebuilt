@@ -29,7 +29,7 @@ import java.util.Locale;
 import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
-import frclib.driverio.FrcXboxController;
+import teamcode.gamepadprofiles.TestModeProfile;
 import teamcode.subsystems.Intake;
 import teamcode.subsystems.Shooter;
 import trclib.command.CmdDriveMotorsTest;
@@ -240,7 +240,7 @@ public class FrcTest extends FrcTeleOp
 
         public double getMaxDeceleration()
         {
-            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_ACCELERATION, 0.0);
+            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_DECELERATION, 0.0);
         }   //getMaxDeceleration
 
         public String getSubsystemName()
@@ -316,7 +316,9 @@ public class FrcTest extends FrcTeleOp
     //
     private static final double STEER_ZERO_CAL_TIME = 5.0;   // in seconds
     public static final TestChoices testChoices = new TestChoices();
-    private TrcCommand testCommand;
+    // The test that was selected when the mode started.
+    private Test test = null;
+    private TrcCommand testCommand = null;
     // Drive Speed Test.
     private double maxDriveVelocity = 0.0;
     private double maxDriveAcceleration = 0.0;
@@ -335,11 +337,48 @@ public class FrcTest extends FrcTeleOp
         // Call TeleOp constructor.
         //
         super(robot);
-        //
-        // Create and initialize global objects.
-        //
-
+        // FrcTeleOp has created the profiles of the people.
+        new TestModeProfile(robot, this);
     }   //FrcTest
+
+    /**
+     * This method selects the gamepad profiles for the selected test.
+     */
+    @Override
+    protected void selectGamepadProfiles()
+    {
+        String driverSuffix = "", operatorSuffix = "";
+
+        switch (test)
+        {
+            case SUBSYSTEMS_TEST:
+            case DRIVE_SPEED_TEST:
+            case VISION_TEST:
+                break;
+
+            case TUNE_SUBSYSTEM:
+                operatorSuffix = TestModeProfile.TUNE_SUBSYSTEM;
+                break;
+
+            case TUNE_SHOOT_TABLE:
+                operatorSuffix = TestModeProfile.TUNE_SHOOT_TABLE;
+                break;
+
+            case TUNE_DRIVE_PID:
+                driverSuffix = TestModeProfile.TUNE_DRIVE_PID;
+                operatorSuffix = TestModeProfile.NO_STICKS;
+                break;
+
+            default:
+                driverSuffix = TestModeProfile.NO_STICKS;
+                operatorSuffix = TestModeProfile.NO_STICKS;
+                break;
+        }
+
+        robot.profileSelector.selectProfiles(
+            robot.profileSelector.getDriverId() + driverSuffix,
+            robot.profileSelector.getOperatorId() + operatorSuffix);
+    }   //selectGamepadProfiles
 
     //
     // Overriding TrcRobot.RobotMode.
@@ -353,6 +392,8 @@ public class FrcTest extends FrcTeleOp
             // Cancels all running commands at the start of test mode.
             CommandScheduler.getInstance().cancelAll();
         }
+        // Changing the test on the dashboard takes effect the next time Test mode starts.
+        test = testChoices.getTest();
         //
         // Call TeleOp startMode.
         //
@@ -364,7 +405,7 @@ public class FrcTest extends FrcTeleOp
         //
         // Create Command objects according to test choice.
         //
-        switch (testChoices.getTest())
+        switch (test)
         {
             case DRIVE_MOTORS_TEST:
                 if (robot.robotBase != null)
@@ -431,10 +472,10 @@ public class FrcTest extends FrcTeleOp
                 if (robot.robotBase != null && robot.robotBase instanceof FrcSwerveBase)
                 {
                     robot.globalTracer.traceInfo(moduleName, "Start Swerve Calibration.");
-                    setControlsEnabled(false);
+                    robot.profileSelector.setControlsEnabled(false);
                     // Samples for STEER_ZERO_CAL_TIME, then saves and applies the zeros. Disabling earlier saves the
                     // samples taken so far (see stopMode).
-                    ((FrcSwerveBase) robot.robotBase).startSteeringCalibration(STEER_ZERO_CAL_TIME);
+                    ((FrcSwerveBase) robot.robotBase).steerCalibration.start(STEER_ZERO_CAL_TIME);
                 }
                 break;
 
@@ -454,22 +495,25 @@ public class FrcTest extends FrcTeleOp
     @Override
     public void stopMode(RunMode prevMode, RunMode nextMode)
     {
-        switch (testChoices.getTest())
+        switch (test)
         {
             case X_TIMED_DRIVE:
             case Y_TIMED_DRIVE:
                 // Cancel GyroAssist in case we turned it on for timed drive.
-                robot.robotBase.driveBase.setGyroAssistEnabled(null);
+                if (robot.robotBase != null)
+                {
+                    robot.robotBase.driveBase.setGyroAssistEnabled(null);
+                }
                 break;
 
             case SWERVE_CALIBRATION:
                 if (robot.robotBase != null && robot.robotBase instanceof FrcSwerveBase)
                 {
                     FrcSwerveBase swerveBase = (FrcSwerveBase) robot.robotBase;
-                    if (swerveBase.isSteeringCalibrationActive())
+                    if (swerveBase.steerCalibration.isActive())
                     {
                         robot.globalTracer.traceInfo(moduleName, "Stop Swerve Calibration.");
-                        swerveBase.stopSteeringCalibration();
+                        swerveBase.steerCalibration.stop();
                     }
                 }
                 break;
@@ -481,6 +525,8 @@ public class FrcTest extends FrcTeleOp
         if (testCommand != null)
         {
             testCommand.cancel();
+            // The next test may not have a command, it must not start this one again.
+            testCommand = null;
         }
 
         super.stopMode(prevMode, nextMode);
@@ -493,10 +539,10 @@ public class FrcTest extends FrcTeleOp
      */
     private void commitTuneParams(String tuneItemName)
     {
-        TrcSubsystem<?>[] subsystems =
+        TrcSubsystem<?, ?>[] subsystems =
             {robot.robotDriveBase, robot.shooterSubsystem, robot.intakeSubsystem, robot.climberSubsystem};
 
-        for (TrcSubsystem<?> subsystem: subsystems)
+        for (TrcSubsystem<?, ?> subsystem: subsystems)
         {
             if (subsystem != null)
             {
@@ -522,7 +568,6 @@ public class FrcTest extends FrcTeleOp
     public void periodic(double elapsedTime, boolean slowPeriodicLoop)
     {
         int lineNum = 1;
-        Test test = testChoices.getTest();
 
         //
         // Run test Cmd.
@@ -532,7 +577,7 @@ public class FrcTest extends FrcTeleOp
             case TUNE_SUBSYSTEM:
                 String subsystemName = testChoices.getSubsystemName();
 
-                if (robot.leftShooter.tiltMotor != null &&
+                if (robot.leftShooter != null && robot.leftShooter.tiltMotor != null &&
                     subsystemName.equalsIgnoreCase(Shooter.Params.LTILT_MOTOR_NAME))
                 {
                     robot.dashboard.putNumber(
@@ -641,17 +686,6 @@ public class FrcTest extends FrcTeleOp
 
         if (slowPeriodicLoop)
         {
-            if (allowTeleOp(test))
-            {
-                //
-                // Allow TeleOp to run so we can control the robot in subsystem test or drive speed test modes.
-                //
-                super.periodic(elapsedTime, true);
-            }
-
-            //
-            // Call super.runPeriodic only if you need TeleOp control of the robot.
-            //
             switch (test)
             {
                 case X_TIMED_DRIVE:
@@ -667,7 +701,7 @@ public class FrcTest extends FrcTeleOp
                                 robot.robotBase.driveMotors[MotorIndex.BackLeft.value].getMotorPosition(): 0.0);
                         double brEnc = Math.abs(
                             robot.robotBase.driveMotors[MotorIndex.BackRight.value] != null?
-                                robot.robotBase.driveMotors[MotorIndex.FrontRight.value].getMotorPosition(): 0.0);
+                                robot.robotBase.driveMotors[MotorIndex.BackRight.value].getMotorPosition(): 0.0);
                         robot.dashboard.displayPrintf(lineNum++, "Enc:fl=%f,fr=%f", flEnc, frEnc);
                         robot.dashboard.displayPrintf(lineNum++, "Enc:bl=%f,br=%f", blEnc, brEnc);
                         robot.dashboard.displayPrintf(lineNum++, "EncAverage=%f", (flEnc + frEnc + blEnc + brEnc) / 4.0);
@@ -736,7 +770,7 @@ public class FrcTest extends FrcTeleOp
                     if (robot.robotBase != null && robot.robotBase instanceof FrcSwerveBase)
                     {
                         FrcSwerveBase swerveBase = (FrcSwerveBase) robot.robotBase;
-                        swerveBase.displaySteerZeroCalibration(lineNum);
+                        swerveBase.steerCalibration.displayProgress(lineNum);
                     }
                     break;
 
@@ -746,416 +780,254 @@ public class FrcTest extends FrcTeleOp
         }
     }   //periodic
 
-    /**
-     * This method is called to determine if Test mode is allowed to do teleop control of the robot.
-     *
-     * @param test specifies the test mode.
-     * @return true to allow and false otherwise.
-     */
-    private boolean allowTeleOp(Test test)
-    {
-        return test == Test.SUBSYSTEMS_TEST || test == Test.TUNE_SUBSYSTEM || test == Test.TUNE_SHOOT_TABLE ||
-               test == Test.VISION_TEST || test == Test.DRIVE_SPEED_TEST;
-    }   //allowTeleOp
-
     //
-    // Overriding ButtonEvent here if necessary.
+    // Gamepad handlers of the tests.
     //
-    /**
-     * This method is called when an driver controller button event is detected.
-     *
-     * @param button specifies the button that generated the event.
-     * @param pressed specifies true if the button is pressed, false otherwise.
-     */
-    @Override
-    protected void driverControllerButtonEvent(FrcXboxController.ButtonType button, boolean pressed)
-    {
-        boolean passToTeleOp = true;
-        Test test = testChoices.getTest();
-
-        if (traceButtonEvents)
-        {
-            robot.globalTracer.traceInfo(moduleName, "##### button=" + button + ", pressed=" + pressed);
-        }
-
-        robot.dashboard.displayPrintf(
-            15, "TestDriverController: " + button + "=" + (pressed ? "pressed" : "released"));
-        switch (button)
-        {
-            case A:
-            case B:
-            case X:
-            case Y:
-            case LeftBumper:
-            case RightBumper:
-            case DpadUp:
-            case DpadDown:
-            case DpadLeft:
-            case DpadRight:
-            case Back:
-                break;
-
-            case Start:
-                if (test == Test.TUNE_DRIVE_PID)
-                {
-                    if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
-                    {
-                        if (pressed)
-                        {
-                            if (!tuneDriveAtEndPoint)
-                            {
-                                robot.robotBase.driveBase.resetOdometry();
-                                tuneDriveStartPoint = robot.robotBase.driveBase.getFieldPosition();
-                                tuneDriveEndPoint = tuneDriveStartPoint.addRelativePose(
-                                    new TrcPose2d(
-                                        testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
-                                        testChoices.getTurnTarget()));
-                                tuneDriveAtEndPoint = false;
-                            }
-                            robot.robotBase.purePursuitDrive.setXPositionPidCoefficients(
-                                testChoices.getXPidCoefficients());
-                            robot.robotBase.purePursuitDrive.setYPositionPidCoefficients(
-                                testChoices.getYPidCoefficients());
-                            robot.robotBase.purePursuitDrive.setTurnPidCoefficients(
-                                testChoices.getTurnPidCoefficients());
-                            robot.robotBase.purePursuitDrive.setMoveOutputLimit(testChoices.getDrivePower());
-                            robot.robotBase.purePursuitDrive.setRotOutputLimit(testChoices.getTurnPower());
-                            robot.robotBase.purePursuitDrive.start(
-                                false,
-                                testChoices.getMaxVelocity(),
-                                testChoices.getMaxAcceleration(),
-                                testChoices.getMaxDeceleration(),
-                                null,
-                                tuneDriveAtEndPoint? tuneDriveStartPoint: tuneDriveEndPoint);
-                            tuneDriveAtEndPoint = !tuneDriveAtEndPoint;
-                        }
-                        passToTeleOp = false;
-                    }
-                }
-                break;
-
-            default:
-                break;
-        }
-        //
-        // If the control was not processed by this method, pass it back to TeleOp.
-        //
-        if (passToTeleOp)
-        {
-            super.driverControllerButtonEvent(button, pressed);
-        }
-    }   //driverControllerButtonEvent
 
     /**
-     * This method is called when an operator controller button event is detected.
-     *
-     * @param button specifies the button that generated the event.
-     * @param pressed specifies true if the button is pressed, false otherwise.
+     * This method starts driving to the target of the Tune Drive PID test with the PID parameters on the dashboard, or
+     * back to where the robot was.
      */
-    @Override
-    protected void operatorControllerButtonEvent(FrcXboxController.ButtonType button, boolean pressed)
+    public void tuneDrivePid()
     {
-        boolean passToTeleOp = true;
-        Test test = testChoices.getTest();
-
-        if (traceButtonEvents)
+        if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
         {
-            robot.globalTracer.traceInfo(moduleName, "##### button=" + button + ", pressed=" + pressed);
+            if (!tuneDriveAtEndPoint)
+            {
+                robot.robotBase.driveBase.resetOdometry();
+                tuneDriveStartPoint = robot.robotBase.driveBase.getFieldPosition();
+                tuneDriveEndPoint = tuneDriveStartPoint.addRelativePose(
+                    new TrcPose2d(
+                        testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
+                        testChoices.getTurnTarget()));
+                tuneDriveAtEndPoint = false;
+            }
+            robot.robotBase.purePursuitDrive.setXPositionPidCoefficients(
+                testChoices.getXPidCoefficients());
+            robot.robotBase.purePursuitDrive.setYPositionPidCoefficients(
+                testChoices.getYPidCoefficients());
+            robot.robotBase.purePursuitDrive.setTurnPidCoefficients(
+                testChoices.getTurnPidCoefficients());
+            robot.robotBase.purePursuitDrive.setMoveOutputLimit(testChoices.getDrivePower());
+            robot.robotBase.purePursuitDrive.setRotOutputLimit(testChoices.getTurnPower());
+            robot.robotBase.purePursuitDrive.start(
+                false,
+                testChoices.getMaxVelocity(),
+                testChoices.getMaxAcceleration(),
+                testChoices.getMaxDeceleration(),
+                null,
+                tuneDriveAtEndPoint? tuneDriveStartPoint: tuneDriveEndPoint);
+            tuneDriveAtEndPoint = !tuneDriveAtEndPoint;
+        }
+    }   //tuneDrivePid
+
+    /**
+     * This method turns the subsystem that is being tuned on or off, with the target on the dashboard if it has one.
+     */
+    public void toggleTuneSubsystem()
+    {
+        String subsystemName = testChoices.getSubsystemName();
+        if (robot.shooterSubsystem != null && subsystemName.equalsIgnoreCase(Shooter.SUBSYSTEM_NAME))
+        {
+            // Toggle left and right shooter flywheels ON/OFF with velocity specified in Dashboard.
+            if (robot.shooterSubsystem.getLeftFlywheelTargetRPM() != 0.0)
+            {
+                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
+                robot.shooterSubsystem.stopFlywheel();
+            }
+            else
+            {
+                double flywheelRPM = testChoices.getSubsystemTargetParam();
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
+                robot.shooterSubsystem.setFlywheelRPM(flywheelRPM, flywheelRPM);
+            }
+        }
+        else if (robot.leftShooter != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.LSHOOTER_PRIMARY_MOTOR_NAME))
+        {
+            // Toggle left shooter flywheel ON/OFF with velocity specified in Dashboard.
+            if (robot.leftShooter.getShootMotor1TargetRPM() != 0.0)
+            {
+                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
+                robot.leftShooter.stopShootMotors();
+            }
+            else
+            {
+                double flywheelRPM = testChoices.getSubsystemTargetParam();
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
+                robot.leftShooter.setShootMotorRPM(flywheelRPM, null);
+            }
+        }
+        else if (robot.rightShooter != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.RSHOOTER_PRIMARY_MOTOR_NAME))
+        {
+            // Toggle right shooter flywheel ON/OFF with velocity specified in Dashboard.
+            if (robot.rightShooter.getShootMotor1TargetRPM() != 0.0)
+            {
+                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
+                robot.rightShooter.stopShootMotors();
+            }
+            else
+            {
+                double flywheelRPM = testChoices.getSubsystemTargetParam();
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
+                robot.rightShooter.setShootMotorRPM(flywheelRPM, null);
+            }
+        }
+        else if (robot.leftTransfer != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.LTRANSFER_MOTOR_NAME))
+        {
+            if (robot.leftTransfer.isActive())
+            {
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: Cancel Auto Left Transfer!", subsystemName);
+                robot.leftTransfer.cancel();
+            }
+            else
+            {
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: Start Auto Left Transfer!", subsystemName);
+                robot.leftTransfer.autoIntake(null);
+            }
+        }
+        else if (robot.rightTransfer != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.RTRANSFER_MOTOR_NAME))
+        {
+            if (robot.rightTransfer.isActive())
+            {
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: Cancel Auto Right Transfer!", subsystemName);
+                robot.rightTransfer.cancel();
+            }
+            else
+            {
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: Start Auto Right Transfer!", subsystemName);
+                robot.rightTransfer.autoIntake(null);
+            }
+        }
+        else if (robot.feeder != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.FEEDER_MOTOR_NAME))
+        {
+            if (robot.feeder.getPower() != 0.0)
+            {
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: Stop Feeder!", subsystemName);
+                robot.feeder.setPower(0.0);
+            }
+            else
+            {
+                robot.globalTracer.traceInfo(
+                    moduleName, ">>>>> Tune %s: Start Feeder!", subsystemName);
+                robot.feeder.setPower(1.0);
+            }
+        }
+        else if (robot.intakeSubsystem != null &&
+                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
+        {
+            boolean intakeOn = robot.intakeSubsystem.isIntakeOn();
+            robot.globalTracer.traceInfo(
+                moduleName, ">>>>> Tune %s: Turn %s Intake!",
+                subsystemName, intakeOn? "Off": "On");
+            robot.intakeSubsystem.setIntakeEnabled(!intakeOn);
+        }
+    }   //toggleTuneSubsystem
+
+    /**
+     * This method moves the subsystem that is being tuned to its next preset position.
+     *
+     * @param up specifies true to move to the next higher preset position, false to the next lower one.
+     */
+    public void moveTuneSubsystem(boolean up)
+    {
+        String subsystemName = testChoices.getSubsystemName();
+        TrcMotor tuneMotor = null;
+        double powerLimit = 0.0;
+
+        if (robot.leftShooter != null && robot.leftShooter.tiltMotor != null &&
+            subsystemName.equalsIgnoreCase(Shooter.Params.LTILT_MOTOR_NAME))
+        {
+            tuneMotor = robot.leftShooter.tiltMotor;
+            powerLimit = Shooter.Params.TILT_POWER_LIMIT;
+        }
+        else if (robot.rightShooter != null && robot.rightShooter.tiltMotor != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.RTILT_MOTOR_NAME))
+        {
+            tuneMotor = robot.rightShooter.tiltMotor;
+            powerLimit = Shooter.Params.TILT_POWER_LIMIT;
+        }
+        else if (robot.turret != null &&
+                 subsystemName.equalsIgnoreCase(Shooter.Params.TURRET_MOTOR_NAME))
+        {
+            tuneMotor = robot.turret;
+            powerLimit = Shooter.Params.TURRET_POWER_LIMIT;
+        }
+        else if (robot.intake != null &&
+                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
+        {
+            tuneMotor = robot.intake;
+            powerLimit = Intake.Params.DEPLOYER_POWER_LIMIT;
         }
 
-        robot.dashboard.displayPrintf(
-            15, "TestOperatorController: " + button + "=" + (pressed ? "pressed" : "released"));
-
-        switch (button)
+        if (tuneMotor != null)
         {
-            case A:
-                if (test == Test.TUNE_SUBSYSTEM)
-                {
-                    if (pressed)
-                    {
-                        String subsystemName = testChoices.getSubsystemName();
-                        if (robot.shooterSubsystem != null && subsystemName.equalsIgnoreCase(Shooter.SUBSYSTEM_NAME))
-                        {
-                            // Toggle left and right shooter flywheels ON/OFF with velocity specified in Dashboard.
-                            if (robot.shooterSubsystem.getLeftFlywheelTargetRPM() != 0.0)
-                            {
-                                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
-                                robot.shooterSubsystem.stopFlywheel();
-                            }
-                            else
-                            {
-                                double flywheelRPM = testChoices.getSubsystemTargetParam();
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
-                                robot.shooterSubsystem.setFlywheelRPM(flywheelRPM, flywheelRPM);
-                            }
-                        }
-                        else if (robot.leftShooter != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.LSHOOTER_PRIMARY_MOTOR_NAME))
-                        {
-                            // Toggle left shooter flywheel ON/OFF with velocity specified in Dashboard.
-                            if (robot.leftShooter.getShootMotor1TargetRPM() != 0.0)
-                            {
-                                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
-                                robot.leftShooter.stopShootMotors();
-                            }
-                            else
-                            {
-                                double flywheelRPM = testChoices.getSubsystemTargetParam();
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
-                                robot.leftShooter.setShootMotorRPM(flywheelRPM, null);
-                            }
-                        }
-                        else if (robot.rightShooter != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.RSHOOTER_PRIMARY_MOTOR_NAME))
-                        {
-                            // Toggle right shooter flywheel ON/OFF with velocity specified in Dashboard.
-                            if (robot.rightShooter.getShootMotor1TargetRPM() != 0.0)
-                            {
-                                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
-                                robot.rightShooter.stopShootMotors();
-                            }
-                            else
-                            {
-                                double flywheelRPM = testChoices.getSubsystemTargetParam();
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
-                                robot.rightShooter.setShootMotorRPM(flywheelRPM, null);
-                            }
-                        }
-                        else if (robot.leftTransfer != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.LTRANSFER_MOTOR_NAME))
-                        {
-                            if (robot.leftTransfer.isActive())
-                            {
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: Cancel Auto Left Transfer!", subsystemName);
-                                robot.leftTransfer.cancel();
-                            }
-                            else
-                            {
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: Start Auto Left Transfer!", subsystemName);
-                                robot.leftTransfer.autoIntake(null);
-                            }
-                        }
-                        else if (robot.rightTransfer != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.RTRANSFER_MOTOR_NAME))
-                        {
-                            if (robot.rightTransfer.isActive())
-                            {
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: Cancel Auto Right Transfer!", subsystemName);
-                                robot.rightTransfer.cancel();
-                            }
-                            else
-                            {
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: Start Auto Right Transfer!", subsystemName);
-                                robot.rightTransfer.autoIntake(null);
-                            }
-                        }
-                        else if (robot.feeder != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.FEEDER_MOTOR_NAME))
-                        {
-                            if (robot.feeder.getPower() != 0.0)
-                            {
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: Stop Feeder!", subsystemName);
-                                robot.feeder.setPower(0.0);
-                            }
-                            else
-                            {
-                                robot.globalTracer.traceInfo(
-                                    moduleName, ">>>>> Tune %s: Start Feeder!", subsystemName);
-                                robot.feeder.setPower(1.0);
-                            }
-                        }
-                        else if (robot.intakeSubsystem != null &&
-                                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
-                        {
-                            boolean intakeOn = robot.intakeSubsystem.isIntakeOn();
-                            robot.globalTracer.traceInfo(
-                                moduleName, ">>>>> Tune %s: Turn %s Intake!",
-                                subsystemName, intakeOn? "Off": "On");
-                            robot.intakeSubsystem.setIntakeEnabled(!intakeOn);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                else if (test == Test.TUNE_SHOOT_TABLE && robot.shooterSubsystem != null)
-                {
-                    if (pressed)
-                    {
-                        if (robot.leftShooter != null)
-                        {
-                            robot.leftShooter.setShootMotorRPM(
-                                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_LSHOOTER_TARGET_RPM, 0.0),
-                                null);
-                            robot.leftShooter.setTiltAngle(
-                                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_LTILT_TARGET_POS, 0.0));
-                        }
-
-                        if (robot.rightShooter != null)
-                        {
-                            robot.rightShooter.setShootMotorRPM(
-                                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_RSHOOTER_TARGET_RPM, 0.0),
-                                null);
-                            robot.rightShooter.setTiltAngle(
-                                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_RTILT_TARGET_POS, 0.0));
-                        }
-                    }
-
-                    passToTeleOp = false;
-                }
-                break;
-
-            case B:
-                if (test == Test.TUNE_SHOOT_TABLE && robot.feeder != null)
-                {
-                    if (robot.leftTransfer != null)
-                    {
-                        if (pressed)
-                        {
-                            robot.feeder.setPower(Shooter.Params.FEEDER_FORWARD_POWER);
-                            robot.leftTransfer.intake();
-                        }
-                        else
-                        {
-                            robot.feeder.setPower(0.0);
-                            robot.leftTransfer.cancel();
-                        }
-                    }
-
-                    if (robot.rightTransfer != null)
-                    {
-                        if (pressed)
-                        {
-                            robot.feeder.setPower(Shooter.Params.FEEDER_FORWARD_POWER);
-                            robot.rightTransfer.intake();
-                        }
-                        else
-                        {
-                            robot.feeder.setPower(0.0);
-                            robot.rightTransfer.cancel();
-                        }
-                    }
-
-                    passToTeleOp = false;
-                }
-                break;
-
-            case X:
-            case Y:
-            case LeftBumper:
-            case RightBumper:
-                break;
-
-            case DpadUp:
-                if (test == Test.TUNE_SUBSYSTEM)
-                {
-                    if (pressed)
-                    {
-                        String subsystemName = testChoices.getSubsystemName();
-
-                        robot.globalTracer.traceInfo(
-                            moduleName, ">>>>> Tune %s: Position up!", subsystemName);
-                        if (robot.leftShooter.tiltMotor != null &&
-                            subsystemName.equalsIgnoreCase(Shooter.Params.LTILT_MOTOR_NAME))
-                        {
-                            robot.leftShooter.tiltMotor.presetPositionUp(moduleName, Shooter.Params.TILT_POWER_LIMIT);
-                        }
-                        else if (robot.rightShooter != null && robot.rightShooter.tiltMotor != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.RTILT_MOTOR_NAME))
-                        {
-                            robot.rightShooter.tiltMotor.presetPositionUp(moduleName, Shooter.Params.TILT_POWER_LIMIT);
-                        }
-                        else if (robot.turret != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.TURRET_MOTOR_NAME))
-                        {
-                            robot.turret.presetPositionUp(moduleName, Shooter.Params.TURRET_POWER_LIMIT);
-                        }
-                        else if (robot.intake != null &&
-                                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
-                        {
-                            robot.intake.presetPositionUp(moduleName, Intake.Params.DEPLOYER_POWER_LIMIT);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                break;
-
-            case DpadDown:
-                if (test == Test.TUNE_SUBSYSTEM)
-                {
-                    if (pressed)
-                    {
-                        String subsystemName = testChoices.getSubsystemName();
-
-                        robot.globalTracer.traceInfo(
-                            moduleName, ">>>>> Tune %s: Position down!", subsystemName);
-                        if (robot.leftShooter.tiltMotor != null &&
-                            subsystemName.equalsIgnoreCase(Shooter.Params.LTILT_MOTOR_NAME))
-                        {
-                            robot.leftShooter.tiltMotor.presetPositionDown(moduleName, Shooter.Params.TILT_POWER_LIMIT);
-                        }
-                        else if (robot.rightShooter != null && robot.rightShooter.tiltMotor != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.RTILT_MOTOR_NAME))
-                        {
-                            robot.rightShooter.tiltMotor.presetPositionDown(moduleName, Shooter.Params.TILT_POWER_LIMIT);
-                        }
-                        else if (robot.turret != null &&
-                                 subsystemName.equalsIgnoreCase(Shooter.Params.TURRET_MOTOR_NAME))
-                        {
-                            robot.turret.presetPositionDown(moduleName, Shooter.Params.TURRET_POWER_LIMIT);
-                        }
-                        else if (robot.intake != null &&
-                                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
-                        {
-                            robot.intake.presetPositionDown(moduleName, Intake.Params.DEPLOYER_POWER_LIMIT);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                break;
-
-            case DpadLeft:
-            case DpadRight:
-            case Back:
-                break;
-
-            case Start:
-                if (test == Test.TUNE_SUBSYSTEM)
-                {
-                    if (pressed)
-                    {
-                        if (operatorAltFunc)
-                        {
-                            robot.globalTracer.traceInfo(moduleName, ">>>>> Populate tune parameters subsystem in test.");
-                            TrcSubsystem.loadTuneParams(testChoices.getSubsystemName());
-                        }
-                        else
-                        {
-                            robot.globalTracer.traceInfo(moduleName, ">>>>> Commit tune parameters to subsystem in test.");
-                            commitTuneParams(testChoices.getSubsystemName());
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                break;
-
-            default:
-                break;
+            robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Position %s!", subsystemName, up? "up": "down");
+            if (up)
+            {
+                tuneMotor.presetPositionUp(moduleName, powerLimit);
+            }
+            else
+            {
+                tuneMotor.presetPositionDown(moduleName, powerLimit);
+            }
         }
-        //
-        // If the control was not processed by this method, pass it back to TeleOp.
-        //
-        if (passToTeleOp)
+    }   //moveTuneSubsystem
+
+    /**
+     * This method applies the tune parameters on the dashboard to the subsystem that is being tuned.
+     */
+    public void commitTuneParams()
+    {
+        robot.globalTracer.traceInfo(moduleName, ">>>>> Commit tune parameters to subsystem in test.");
+        commitTuneParams(testChoices.getSubsystemName());
+    }   //commitTuneParams
+
+    /**
+     * This method shows the parameters of the subsystem that is being tuned on the dashboard.
+     */
+    public void loadTuneParams()
+    {
+        robot.globalTracer.traceInfo(moduleName, ">>>>> Load tune parameters of subsystem in test.");
+        TrcSubsystem.loadTuneParams(testChoices.getSubsystemName());
+    }   //loadTuneParams
+
+    /**
+     * This method sets the flywheel velocity and the tilt angle of both shooters to the ones on the dashboard, for
+     * tuning the shoot table.
+     */
+    public void aimShooters()
+    {
+        if (robot.leftShooter != null)
         {
-            super.operatorControllerButtonEvent(button, pressed);
+            robot.leftShooter.setShootMotorRPM(
+                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_LSHOOTER_TARGET_RPM, 0.0),
+                null);
+            robot.leftShooter.setTiltAngle(
+                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_LTILT_TARGET_POS, 0.0));
         }
-    }   //operatorControllerButtonEvent
+
+        if (robot.rightShooter != null)
+        {
+            robot.rightShooter.setShootMotorRPM(
+                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_RSHOOTER_TARGET_RPM, 0.0),
+                null);
+            robot.rightShooter.setTiltAngle(
+                robot.dashboard.getNumber(Dashboard.DBKEY_TEST_RTILT_TARGET_POS, 0.0));
+        }
+    }   //aimShooters
 
     //
     // Implement tests.
