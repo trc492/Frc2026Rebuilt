@@ -57,14 +57,14 @@ public class DefaultProfile
     {
         this.robot = robot;
 
-        if (robot.driverController != null)
+        if (robot.driverGamepad != null)
         {
-            createDriverProfile(robot.driverController);
+            createDriverProfile(robot.driverGamepad);
         }
 
-        if (robot.operatorController != null)
+        if (robot.operatorGamepad != null)
         {
-            createOperatorProfile(robot.operatorController);
+            createOperatorProfile(robot.operatorGamepad);
         }
     }   //DefaultProfile
 

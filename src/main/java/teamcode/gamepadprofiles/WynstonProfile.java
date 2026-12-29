@@ -39,9 +39,9 @@ public class WynstonProfile
      */
     public WynstonProfile(Robot robot)
     {
-        if (robot.driverController != null)
+        if (robot.driverGamepad != null)
         {
-            robot.driverController.createProfile(ID, DefaultProfile.ID);
+            robot.driverGamepad.createProfile(ID, DefaultProfile.ID);
         }
     }   //WynstonProfile
 

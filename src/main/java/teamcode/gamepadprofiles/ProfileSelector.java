@@ -55,13 +55,13 @@ public class ProfileSelector
     public ProfileSelector(Robot robot)
     {
         this.robot = robot;
-        driverMenu = robot.driverController != null?
+        driverMenu = robot.driverGamepad != null?
             createMenu(
-                robot.driverController, Dashboard.DBKEY_TELEOP_DRIVER_PROFILE, RobotParams.Preferences.driverId):
+                robot.driverGamepad, Dashboard.DBKEY_TELEOP_DRIVER_PROFILE, RobotParams.Preferences.driverId):
             null;
-        operatorMenu = robot.operatorController != null?
+        operatorMenu = robot.operatorGamepad != null?
             createMenu(
-                robot.operatorController, Dashboard.DBKEY_TELEOP_OPERATOR_PROFILE,
+                robot.operatorGamepad, Dashboard.DBKEY_TELEOP_OPERATOR_PROFILE,
                 RobotParams.Preferences.operatorId):
             null;
         fetchChoices();
@@ -97,8 +97,8 @@ public class ProfileSelector
      */
     public void fetchChoices()
     {
-        driverId = fetchChoice(robot.driverController, driverMenu, driverId);
-        operatorId = fetchChoice(robot.operatorController, operatorMenu, operatorId);
+        driverId = fetchChoice(robot.driverGamepad, driverMenu, driverId);
+        operatorId = fetchChoice(robot.operatorGamepad, operatorMenu, operatorId);
     }   //fetchChoices
 
     /**
@@ -153,14 +153,14 @@ public class ProfileSelector
      */
     public void selectProfiles(String driverProfileId, String operatorProfileId)
     {
-        if (robot.driverController != null)
+        if (robot.driverGamepad != null)
         {
-            robot.driverController.selectProfile(driverProfileId);
+            robot.driverGamepad.selectProfile(driverProfileId);
         }
 
-        if (robot.operatorController != null)
+        if (robot.operatorGamepad != null)
         {
-            robot.operatorController.selectProfile(operatorProfileId);
+            robot.operatorGamepad.selectProfile(operatorProfileId);
         }
     }   //selectProfiles
 
@@ -171,14 +171,14 @@ public class ProfileSelector
      */
     public void setControlsEnabled(boolean enabled)
     {
-        if (robot.driverController != null)
+        if (robot.driverGamepad != null)
         {
-            robot.driverController.setControlsEnabled(enabled);
+            robot.driverGamepad.setControlsEnabled(enabled);
         }
 
-        if (robot.operatorController != null)
+        if (robot.operatorGamepad != null)
         {
-            robot.operatorController.setControlsEnabled(enabled);
+            robot.operatorGamepad.setControlsEnabled(enabled);
         }
     }   //setControlsEnabled
 

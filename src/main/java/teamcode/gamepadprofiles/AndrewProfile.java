@@ -42,9 +42,9 @@ public class AndrewProfile
      */
     public AndrewProfile(Robot robot)
     {
-        if (robot.driverController != null)
+        if (robot.driverGamepad != null)
         {
-            robot.driverController.createProfile(ID, DefaultProfile.ID)
+            robot.driverGamepad.createProfile(ID, DefaultProfile.ID)
                 .setStartHandler(() -> robot.robotDriveBase.setDriveOrientation(DriveOrientation.Robot))
                 .setExponent(1)
                 .registerButtonAction(ButtonType.LeftTriggerButton, Intake.ButtonAction.ToggleIntake);

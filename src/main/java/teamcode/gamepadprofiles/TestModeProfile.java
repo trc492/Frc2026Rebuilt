@@ -53,14 +53,14 @@ public class TestModeProfile
      */
     public TestModeProfile(Robot robot, FrcTest test)
     {
-        if (robot.driverController != null)
+        if (robot.driverGamepad != null)
         {
-            createDriverProfiles(robot.driverController, test);
+            createDriverProfiles(robot.driverGamepad, test);
         }
 
-        if (robot.operatorController != null)
+        if (robot.operatorGamepad != null)
         {
-            createOperatorProfiles(robot.operatorController, test);
+            createOperatorProfiles(robot.operatorGamepad, test);
         }
     }   //TestModeProfile
 
