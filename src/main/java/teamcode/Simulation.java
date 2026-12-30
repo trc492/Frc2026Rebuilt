@@ -74,13 +74,14 @@ public final class Simulation
         addTilt(Shooter.Params.LTILT_MOTOR_NAME, neo);
         addTilt(Shooter.Params.RTILT_MOTOR_NAME, neo);
 
-        // The position sensor of the turret motor is the absolute encoder on the turret, so the gears are between the
-        // motor and the sensor.
+        // Rotations of the turret encoder in use per rotation of the turret. It is 1.0 for the absolute encoder on the
+        // turret, the gears are then between the motor and the encoder.
+        double turretEncRatio = 360.0/Shooter.Params.TURRET_ENC_DEG_PER_ROTATION;
         TrcSimulator.addMechanism(
             Shooter.Params.TURRET_MOTOR_NAME,
             TrcSimMechanism.createRotary(
-                neo.withReduction(360.0/Shooter.Params.TURRET_MOTOR_DEG_PER_COUNT), 1.0, TURRET_INERTIA,
-                TURRET_LOWER_STOP, TURRET_UPPER_STOP)
+                neo.withReduction(360.0/Shooter.Params.TURRET_MOTOR_DEG_PER_COUNT/turretEncRatio), turretEncRatio,
+                TURRET_INERTIA, TURRET_LOWER_STOP, TURRET_UPPER_STOP)
             .setFriction(TURRET_FRICTION).setState(TURRET_START_ANGLE, 0.0));
 
         // Climber.

@@ -49,7 +49,7 @@ import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCANBus;
 import trclib.robotcore.TrcField;
-import trclib.simulation.TrcSimSwerveDrive;
+import trclib.simulation.TrcSimDriveBase;
 import trclib.simulation.TrcSimulator;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
@@ -370,7 +370,7 @@ public class Robot extends FrcRobot
             FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]);
         robotBase.driveBase.setFieldPosition(robotPose);
 
-        TrcSimSwerveDrive simDriveBase = TrcSimulator.getDriveBase();
+        TrcSimDriveBase simDriveBase = TrcSimulator.getDriveBase();
         if (simDriveBase != null)
         {
             // In simulation, nobody puts the robot at its start position.

@@ -26,7 +26,6 @@ import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 
 import frclib.motor.FrcCANSparkMax.SparkMaxMotorParams;
-import frclib.motor.FrcCANSparkMax;
 import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator;
 import frclib.motor.FrcMotorActuator.MotorType;
@@ -49,7 +48,6 @@ import trclib.robotcore.TrcRobot;
 import trclib.sensor.TrcTriggerThresholdRange;
 import trclib.sensor.TrcTriggerThresholdZones;
 import trclib.sensor.TrcTrigger.TriggerMode;
-import trclib.simulation.TrcSimMotor;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcRollerIntake.TriggerAction;
 import trclib.subsystem.TrcShooter;
@@ -244,17 +242,21 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
 
         // Common Turret Motor Characteristics
         public static final boolean TURRET_HAS_ABS_ENC          = true;
+        // True to use the absolute encoder only once, to sync the encoder of the motor to it.
         public static final boolean TURRET_SYNC_MOTOR_ENC       = false;
         // public static final double TURRET_MOTOR_GEAR_RATIO      = 0.92237430460894509389916604972163*(60.0*130.0/40.0)*2.0; // Load/Motor
         // public static final double TURRET_MOTOR_DEG_PER_COUNT   = 360.0/TURRET_MOTOR_GEAR_RATIO;
         public static final double TURRET_MOTOR_DEG_PER_COUNT   = 1.9887;
+        // Turret angle per rotation of the encoder in use: the absolute encoder or the one of the motor.
+        public static final double TURRET_ENC_DEG_PER_ROTATION  =
+            TURRET_HAS_ABS_ENC && !TURRET_SYNC_MOTOR_ENC? 360.0: TURRET_MOTOR_DEG_PER_COUNT;
         public static final MotorType TURRET_MOTOR_TYPE         = MotorType.CanSparkMax;
         public static final SparkMaxMotorParams TURRET_SPARKMAX_PARAMS = new SparkMaxMotorParams(true);
         public static final String TURRET_MOTOR_NAME            = SUBSYSTEM_NAME + ".TurretMotor";
         public static final boolean TURRET_MOTOR_INVERTED       = true;     // pan counter-clockwise positive
         public static final int TURRET_MOTOR_CANID              = RobotParams.HwConfig.CANID_TURRET_MOTOR;
-        // The SPARK MAX PID works in rotations of the absolute encoder: gain per degree * 360.
-        public static final double TURRET_MOTOR_PID_KP          = 0.045*360.0;
+        // The SPARK MAX PID works in rotations of the encoder in use.
+        public static final double TURRET_MOTOR_PID_KP          = 0.045*TURRET_ENC_DEG_PER_ROTATION;
         public static final double TURRET_MOTOR_PID_KI          = 0.0;  
         public static final double TURRET_MOTOR_PID_KD          = 0.0;  
         public static final double TURRET_MOTOR_PID_KF          = 0.0;  
@@ -289,6 +291,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
         public static final boolean TURRET_ABS_ENC_INVERTED     = false;    // pan counter-clockwise positive
         public static final double TURRET_ABS_ENC_SCALE         = 360.0;
         public static final double TURRET_ABS_ENC_POS_OFFSET    = -180.0;
+        // The encoder is a Canandmag that is zero calibrated with its button, so there is no zero offset.
         public static final double TURRET_ABS_ENC_ZERO_OFFSET   = 0.0;
 
         public static final double CAM_ROTATE_RADIUS            = 5.800896;         // inches from turret center
@@ -609,11 +612,21 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                     Params.TURRET_MOTOR_CANID, null, Params.TURRET_SPARKMAX_PARAMS)
                 .setPositionPresets(Params.TURRET_POS_PRESET_TOLERANCE, Params.TURRET_POS_PRESETS);
 
-            if (Params.TURRET_HAS_ABS_ENC)
+            if (Params.TURRET_HAS_ABS_ENC && Params.TURRET_SYNC_MOTOR_ENC)
+            {
+                // Sync the encoder of the motor to the absolute encoder. Both are scaled to the unit of degrees.
+                turretMotorParams
+                    .setMotorAbsoluteEncoderSync(
+                        Params.TURRET_ABS_ENC_INVERTED, Params.TURRET_ABS_ENC_ZERO_OFFSET, Params.TURRET_ABS_ENC_SCALE,
+                        Params.TURRET_ABS_ENC_POS_OFFSET)
+                    .setPositionScaleAndOffset(Params.TURRET_MOTOR_DEG_PER_COUNT, Params.TURRET_POS_OFFSET);
+            }
+            else if (Params.TURRET_HAS_ABS_ENC)
             {
                 // Absolute encoder is in rotations, scale it to the unit of degrees.
-                turretMotorParams.setPositionScaleAndOffset(
-                    Params.TURRET_ABS_ENC_SCALE, Params.TURRET_ABS_ENC_POS_OFFSET);
+                turretMotorParams
+                    .setMotorAbsoluteEncoder(Params.TURRET_ABS_ENC_INVERTED, Params.TURRET_ABS_ENC_ZERO_OFFSET)
+                    .setPositionScaleAndOffset(Params.TURRET_ABS_ENC_SCALE, Params.TURRET_ABS_ENC_POS_OFFSET);
             }
             else
             {
@@ -631,7 +644,6 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                     .setPidControlParams(
                         Params.TURRET_PID_TOLERANCE, Params.TURRET_PID_SETTLING, Params.TURRET_SOFTWARE_PID_ENABLED),
                 this::getTurretPosition);
-            scaleTurretEncoder(Params.TURRET_SYNC_MOTOR_ENC);
             // turret.enableMotionProfile(
             //     Params.TURRET_SOFTWARE_PID_ENABLED, Params.TURRET_MAX_VELOCITY, Params.TURRET_MAX_ACCELERATION,
             //     0.0, 0.0, Params.TURRET_PID_TOLERANCE);
@@ -679,43 +691,6 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
             }
         }
     }   //Shooter
-
-    /**
-     * This method sets up the turret encoder. If syncMotorEnc is false, it enables the absolute encoder. If
-     * syncMotorEnc is true, it enables the absolute encoder, syncs the motor's relative encoder to it, then disables
-     * the absolute encoder so it will use the motor's relative encoder.
-     *
-     * @param syncMotorEnc specifies true to sync to motor's relative encoder and use it.
-     */
-    private void scaleTurretEncoder(boolean syncMotorEnc)
-    {
-        if (turret != null && Params.TURRET_HAS_ABS_ENC && turret instanceof TrcSimMotor)
-        {
-            // The simulated turret faces forward at the start (see Simulation), where the absolute encoder reads half a
-            // rotation.
-            turret.resetMotorPosition(-Params.TURRET_ABS_ENC_POS_OFFSET/Params.TURRET_ABS_ENC_SCALE);
-        }
-        else if (turret != null && Params.TURRET_HAS_ABS_ENC)
-        {
-            // Absolute encoder outputs a range between 0.0 and 1.0 rotation.
-            // Absolute encoder is Canandmag encoder which has hardware zero calibration switch, so there is no zero
-            // offset.
-            FrcCANSparkMax turretMotor = (FrcCANSparkMax) turret;
-            turretMotor.enableAbsoluteEncoder(Params.TURRET_ABS_ENC_INVERTED, null);
-            if (syncMotorEnc)
-            {
-                // Scale absolute encoder to degrees.
-                double absEncPos = turretMotor.getMotorPosition()*Params.TURRET_ABS_ENC_SCALE;
-                // Convert degrees to motor revolutions.
-                double motorEncPos = absEncPos / Params.TURRET_MOTOR_DEG_PER_COUNT;
-                turret.tracer.traceInfo(instanceName, "SyncTurretMotorEnc: absEncPos=%f, motorEncPos=%f", absEncPos, motorEncPos);
-                turretMotor.disableAbsoluteEncoder();
-                turretMotor.resetMotorPosition(motorEncPos);
-                turret.setPositionSensorScaleAndOffset(
-                    Params.TURRET_MOTOR_DEG_PER_COUNT, Params.TURRET_ABS_ENC_POS_OFFSET);
-            }
-        }
-    }   //scaleTurretEncoder
 
     /**
      * This method returns the created left shooter.
