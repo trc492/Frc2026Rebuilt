@@ -30,6 +30,7 @@ import teamcode.FrcAuto;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
+import trclib.command.CmdMechanismCharacterization;
 import trclib.motor.TrcMotor;
 import trclib.motor.TrcMotor.PidParams;
 import trclib.robotcore.TrcDataLog;
@@ -143,6 +144,10 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
         climber.setStallProtection(
             Params.CLIMBER_STALL_MIN_POWER, Params.CLIMBER_STALL_TOLERANCE, Params.CLIMBER_STALL_TIMEOUT,
             Params.CLIMBER_STALL_RESET_TIMEOUT);
+        addCharacterization(
+            Params.CLIMBER_MOTOR_NAME, climber,
+            CmdMechanismCharacterization.Params.forElevator(Params.CLIMBER_MIN_POS, Params.CLIMBER_MAX_POS)
+                .setMaxPower(Params.CLIMBER_POWER_LIMIT));
     }   //Climber
 
     public TrcMotor getClimber()
@@ -367,6 +372,7 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
             if (subsystemName.equalsIgnoreCase(Params.CLIMBER_MOTOR_NAME))
             {
                 climber.setPositionPidParameters(pidParams, null);
+                applyTuneProfile(climber);
                 foundMatch = true;
             }
 

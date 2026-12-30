@@ -142,7 +142,6 @@ public class Dashboard
     public static final String DBKEY_TEST_TURN_POWER                = "Test/TurnPower";
     public static final String DBKEY_TEST_DRIVE_TIME                = "Test/DriveTime";
 
-    public static final String DBKEY_TEST_SUBSYSTEM_NAME            = "Test/SubsystemName";
 
     public static final String DBKEY_TEST_LSHOOTER_TARGET_RPM       = "Test/LShooterTargetRPM";
     public static final String DBKEY_TEST_LTILT_TARGET_POS          = "Test/LTiltTarget";
