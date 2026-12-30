@@ -486,12 +486,22 @@ public class FrcAuto implements TrcRobot.RobotMode
                         moduleName + ".autoCommand", robot.robotBase.driveBase,
                         robot.robotInfo.baseParams.xDrivePidCoeffs, robot.robotInfo.baseParams.yDrivePidCoeffs,
                         robot.robotInfo.baseParams.turnPidCoeffs, robot.robotInfo.baseParams.pathVelPidCoeffs);
-                    ((CmdPurePursuitDrive) autoCommand).setPath(
-                        0.0, false,
-                        robot.robotInfo.baseParams.profiledMaxDriveVelocity,
-                        robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
-                        robot.robotInfo.baseParams.profiledMaxDriveDeceleration, null, null,
-                        RobotParams.Robot.teamFolderPath + "/" + autoChoices.pathFile, false);
+                    try
+                    {
+                        ((CmdPurePursuitDrive) autoCommand).setPath(
+                            0.0, false,
+                            robot.robotInfo.baseParams.profiledMaxDriveVelocity,
+                            robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
+                            robot.robotInfo.baseParams.profiledMaxDriveDeceleration, null, null,
+                            RobotParams.Robot.teamFolderPath + "/" + autoChoices.pathFile, false);
+                    }
+                    catch (RuntimeException e)
+                    {
+                        // The path file is missing or bad: don't move.
+                        robot.globalTracer.traceErr(
+                            moduleName, "Can't read the path file %s: %s", autoChoices.pathFile, e.getMessage());
+                        autoCommand = null;
+                    }
                 }
                 break;
 
