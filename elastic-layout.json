@@ -75,7 +75,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/FMSInfo/EventName",
+              "topic": "/DriverStation/EventName",
               "period": 0.06,
               "data_type": "string",
               "show_submit_button": false
@@ -89,7 +89,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/FMSInfo/GameSpecificMessage",
+              "topic": "/DriverStation/GameData",
               "period": 0.06,
               "data_type": "string",
               "show_submit_button": false
@@ -103,7 +103,7 @@
             "height": 128.0,
             "type": "Boolean Box",
             "properties": {
-              "topic": "/FMSInfo/IsRedAlliance",
+              "topic": "/DriverStation/IsRedAlliance",
               "period": 0.06,
               "data_type": "boolean",
               "true_color": 4294901760,
@@ -120,7 +120,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/FMSInfo/MatchNumber",
+              "topic": "/DriverStation/MatchNumber",
               "period": 0.06,
               "data_type": "int",
               "show_submit_button": false
@@ -134,7 +134,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/FMSInfo/MatchType",
+              "topic": "/DriverStation/MatchType",
               "period": 0.06,
               "data_type": "int",
               "show_submit_button": false
@@ -162,7 +162,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/FMSInfo/StationNumber",
+              "topic": "/DriverStation/StationNumber",
               "period": 0.06,
               "data_type": "int",
               "show_submit_button": false
@@ -521,7 +521,7 @@
                 "height": 128.0,
                 "type": "ComboBox Chooser",
                 "properties": {
-                  "topic": "/TrcDashboard/Auto/Alliance",
+                  "topic": "/Tunables/Auto/Alliance",
                   "period": 0.06,
                   "sort_options": false
                 }
@@ -621,7 +621,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Shooter/Interpolation",
+              "topic": "/Tunables/Shooter/Interpolation",
               "period": 0.06,
               "sort_options": false
             }
@@ -1819,6 +1819,32 @@
         "layouts": [],
         "containers": [
           {
+            "title": "Type",
+            "x": 512.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "ComboBox Chooser",
+            "properties": {
+              "topic": "/Tunables/Auto/Type",
+              "period": 0.06,
+              "sort_options": false
+            }
+          },
+          {
+            "title": "SweepDistance",
+            "x": 768.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "ComboBox Chooser",
+            "properties": {
+              "topic": "/Tunables/Auto/SweepDistance",
+              "period": 0.06,
+              "sort_options": false
+            }
+          },
+          {
             "title": "Submit choices",
             "x": 256.0,
             "y": 384.0,
@@ -1839,7 +1865,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Auto/Alliance",
+              "topic": "/Tunables/Auto/Alliance",
               "period": 0.06,
               "sort_options": false
             }
@@ -1852,7 +1878,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Auto/StartPos",
+              "topic": "/Tunables/Auto/StartPos",
               "period": 0.06,
               "sort_options": false
             }
@@ -1865,7 +1891,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Auto/Strategy",
+              "topic": "/Tunables/Auto/Strategy",
               "period": 0.06,
               "sort_options": false
             }
@@ -1878,7 +1904,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/TrcDashboard/Test/DrivePower",
+              "topic": "/TrcDashboard/Auto/DrivePower",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": true
@@ -1892,7 +1918,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/TrcDashboard/Test/DriveTime",
+              "topic": "/TrcDashboard/Auto/DriveTime",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": true
@@ -1976,7 +2002,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Auto/ClimbSide",
+              "topic": "/Tunables/Auto/ClimbSide",
               "period": 0.06,
               "sort_options": false
             }
@@ -1989,7 +2015,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Auto/MoveTo",
+              "topic": "/Tunables/Auto/MoveTo",
               "period": 0.06,
               "sort_options": false
             }
@@ -2002,7 +2028,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Auto/PassBack",
+              "topic": "/Tunables/Auto/PassBack",
               "period": 0.06,
               "sort_options": false
             }
@@ -2102,7 +2128,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/TeleOp/DriverProfile",
+              "topic": "/Tunables/TeleOp/DriverProfile",
               "period": 0.06,
               "sort_options": false
             }
@@ -2115,7 +2141,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/TeleOp/OperatorProfile",
+              "topic": "/Tunables/TeleOp/OperatorProfile",
               "period": 0.06,
               "sort_options": false
             }
@@ -2325,7 +2351,7 @@
             "height": 128.0,
             "type": "ComboBox Chooser",
             "properties": {
-              "topic": "/TrcDashboard/Test/Tests",
+              "topic": "/Tunables/Test/Tests",
               "period": 0.06,
               "sort_options": false
             }
