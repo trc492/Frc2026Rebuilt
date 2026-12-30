@@ -2,7 +2,7 @@
 
 Work that helps the robot, fits in your own package, and can be verified without a robot. Do them in any order, but
 finish one before you start the next. Project 1 is the most useful one. Projects 2 and 3 are smaller and good for a
-start.
+start. Project 4 is for somebody who knows the simulation of the motor vendors.
 
 Read `CLAUDE.md` (principles), `INSTRUCTIONS.md` (setup, branch, tests) and `ARCHITECTURE.md` (how the code works)
 first.
@@ -123,6 +123,52 @@ The robot writes two logs for each robot mode: a data log (`.wpilog`) with the r
 the point the robot is aiming at, and a trace log (text) with the start and end of a path. The planned waypoints aren't
 in the data log. Start with real log files from us, and find out what is in them. If something is missing, write down
 what.
+
+## Project 4: check our motor classes with the vendors' simulation
+
+### Why
+In our simulator, `TrcSimMotor` replaces the real motor classes. It is our own model of a motor controller, so it can be
+wrong. And `FrcCANTalonFX` and `FrcCANSparkMax`, which talk to the vendor libraries, never run there: a wrong unit in
+them shows up only on the robot. CTRE and REV simulate their own motor controllers. With that we can check both.
+
+It also tells us how good REV's simulation is. The FTC motor A301 uses REV's library too, so we may need it later.
+
+### What
+A test that does the same moves with the same gains on two motors, and compares them:
+- **Vendor side:** the real class, e.g. `FrcCANTalonFX`, with the vendor's simulated motor controller behind it.
+- **Our side:** `TrcSimMotor` on a `TrcSimMechanism`.
+
+The robot code keeps using `TrcSimMotor`. This project is only a test, in your own package. `trclib`, `frclib` and
+`teamcode` don't change. Use the vendor libraries as they are released, don't modify them.
+
+### Steps
+Each step is its own pull request.
+
+**Step 1: one TalonFX with a flywheel.** Command a motor power first, then a velocity. Compare velocity and voltage over
+time.
+- Both sides need the same mechanism: same motor, gear ratio and inertia, and no friction on both. Otherwise you
+  compare the mechanisms, not the motor controllers.
+- Call the methods of `TrcMotor` on both sides, never the vendor's own methods for the moves. The point is to run our
+  class.
+
+**Step 2: position control** on the same motor: a turret that moves to several positions.
+
+**Step 3: the same for a SPARK MAX.** Its units differ from ours the most: RPM instead of rotations per second, and
+msec for kI and kD. So use a kI and a kD that are not 0 in some of the tests.
+
+**Step 4: the rest.** Voltage compensation on and off, current limits, soft limits, inverted motor, position scale,
+followers, native motion profile.
+
+### How to compare
+- Decide in the design how large a difference is OK, before you see the results, and say why. The two will never be
+  exactly the same.
+- A factor like 60, 1000 or 12 between them is almost surely a wrong unit.
+- **If they differ, find out who is wrong:** our motor class, `TrcSimMotor`, the vendor's simulation, or the test. The
+  vendor's documentation decides, or the real motor. Don't change the test to make it pass. Report it with the
+  shortest example that shows it, as in project 2.
+
+### Not part of it
+CAN wiring, configuration of a real device and its real firmware. The bench test with real motors checks these.
 
 ## When you are stuck
 Ask early. Say what you tried, what happened, and what you expected. "I don't understand why the library does this" is
