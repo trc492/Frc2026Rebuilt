@@ -48,6 +48,7 @@ import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.sensor.TrcEncoder;
+import trclib.simulation.TrcSimulator;
 import trclib.subsystem.TrcDriveSubsystem;
 
 /**
@@ -272,8 +273,10 @@ public class DriveBase extends TrcDriveSubsystem
 
                 for (int i = 0; i < swerveInfo.steerEncoderNames.length; i++)
                 {
-                    if (swerveInfo.steerEncoderMode == SteerEncoderMode.SyncToMotorEncoder)
+                    if (swerveInfo.steerEncoderMode == SteerEncoderMode.SyncToMotorEncoder &&
+                        !TrcSimulator.isHardwareSimulated())
                     {
+                        // Simulated steer motors start in sync, all wheels point forward.
                         // Sync absolute encoders to steer motor internal encoders.
                         syncSteerEncoder((FrcSwerveBase.SwerveInfo) robotInfo, i);
                     }
