@@ -50,6 +50,7 @@ import trclib.robotcore.TrcRobot;
 import trclib.sensor.TrcTriggerThresholdRange;
 import trclib.sensor.TrcTriggerThresholdZones;
 import trclib.sensor.TrcTrigger.TriggerMode;
+import trclib.simulation.TrcSimMotor;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcRollerIntake.TriggerAction;
 import trclib.subsystem.TrcShooter;
@@ -451,7 +452,10 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
             }
             leftShooter = new FrcShooter(SUBSYSTEM_NAME + ".LeftShooter", lShooterParams).getShooter();
             motor = leftShooter.getShootMotor1();
-            ((FrcCANTalonFX) motor).setFOCEnabled(Params.SHOOTER_FOC_ENABLED);
+            if (motor instanceof FrcCANTalonFX)
+            {
+                ((FrcCANTalonFX) motor).setFOCEnabled(Params.SHOOTER_FOC_ENABLED);
+            }
             motor.setPositionSensorScaleAndOffset(Params.SHOOTER_MOTOR_REV_PER_COUNT, 0.0);
             motor.setVelocityPidParameters(
                 new TrcMotor.PidParams()
@@ -534,7 +538,10 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
             }
             rightShooter = new FrcShooter(SUBSYSTEM_NAME + ".RightShooter", rShooterParams).getShooter();
             motor = rightShooter.getShootMotor1();
-            ((FrcCANTalonFX) motor).setFOCEnabled(Params.SHOOTER_FOC_ENABLED);
+            if (motor instanceof FrcCANTalonFX)
+            {
+                ((FrcCANTalonFX) motor).setFOCEnabled(Params.SHOOTER_FOC_ENABLED);
+            }
             motor.setPositionSensorScaleAndOffset(Params.SHOOTER_MOTOR_REV_PER_COUNT, 0.0);
             motor.setVelocityPidParameters(
                 new TrcMotor.PidParams()
@@ -683,7 +690,13 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
      */
     private void scaleTurretEncoder(boolean syncMotorEnc)
     {
-        if (turret != null && Params.TURRET_HAS_ABS_ENC)
+        if (turret != null && Params.TURRET_HAS_ABS_ENC && turret instanceof TrcSimMotor)
+        {
+            // The simulated turret faces forward at the start (see Simulation), where the absolute encoder reads half a
+            // rotation.
+            turret.resetMotorPosition(-Params.TURRET_ABS_ENC_POS_OFFSET/Params.TURRET_ABS_ENC_SCALE);
+        }
+        else if (turret != null && Params.TURRET_HAS_ABS_ENC)
         {
             // Absolute encoder outputs a range between 0.0 and 1.0 rotation.
             // Absolute encoder is Canandmag encoder which has hardware zero calibration switch, so there is no zero
@@ -1108,7 +1121,6 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                         robot.feeder.cancel();
                         enteredShadowZoneFeeder = feederPower;
                     }
-                    
                 }
             }
             else 

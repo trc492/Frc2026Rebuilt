@@ -67,7 +67,7 @@ Do these in order. Each one finds errors that the one before can't find.
 | Compile | `.\gradlew compileJava` | Methods that don't exist, wrong types |
 | Unit tests | `.\gradlew test` | Wrong logic and math, angle wraparound, timeouts, cancel |
 | Simulated mechanism, in a unit test | `.\gradlew test` | PID control, limits and sequences on a moving mechanism |
-| Simulator | `.\gradlew simulateJava` | Mode changes, buttons, dashboard |
+| Simulator | `.\gradlew simulateJava` | Mode changes, buttons, dashboard, driving, paths, whole autos |
 
 Run the commands in the repo folder, in the terminal of the WPILib VS Code. If Gradle says it can't find Java 25, set
 `JAVA_HOME` to the `jdk` folder of the WPILib installation (normally `C:\Users\Public\wpilib\2027\jdk`).
@@ -76,7 +76,10 @@ What works in this repo today:
 - Compile and unit tests: `trclib`, `frclib` and your package.
 - `teamcode` is only compiled if `build.gradle` includes `teamcode/**`, and it needs the PhotonVision library. If your
   clone doesn't have them yet, you can't build the robot program or use `simulateJava`. Ask before changing that.
-- The simulator has no drive base, no camera and no field yet.
+- The simulator has a swerve drive base, a gyro and this robot's mechanisms (`teamcode/Simulation.java`). It has no
+  camera, no game pieces and no walls: the robot drives through everything, and its wheels never slip.
+- `/TrcSimulation/RobotPose` in NetworkTables is where the simulated robot really is. Compare it with the pose that the
+  robot code calculates, e.g. on the field view of AdvantageScope.
 
 ### What to test
 Write the tests together with the code, not at the end. For every feature:
@@ -219,8 +222,8 @@ public class SimTurretTest
 - The example doesn't run the robot's tasks. Tasks on the IO thread (`INPUT_TASK`, `OUTPUT_TASK`) run in a test after
   `TrcPeriodicThread.setRobotInitialized(true)`, in real time, so don't simulate the time in such a test. Tasks on the
   main thread run only if the test calls `TrcTaskMgr.executeTaskType` for them.
-- Path following can't be simulated as a whole, there is no simulated drive base yet. Keep the calculation in its own
-  class and test that: give it a pose and a time, and check the velocities.
+- A whole path can be driven in the simulator, in real time. For a unit test, keep the calculation in its own class and
+  test that: give it a pose and a time, and check the velocities.
 
 ## 6. What a PC can't tell you
 

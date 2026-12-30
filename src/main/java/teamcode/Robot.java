@@ -49,6 +49,8 @@ import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCANBus;
 import trclib.robotcore.TrcField;
+import trclib.simulation.TrcSimSwerveDrive;
+import trclib.simulation.TrcSimulator;
 import trclib.subsystem.TrcRollerIntake;
 import trclib.subsystem.TrcShooter;
 import trclib.subsystem.TrcSubsystem;
@@ -157,6 +159,12 @@ public class Robot extends FrcRobot
         if (RobotParams.Preferences.usePressureSensor)
         {
             pressureSensor = new AnalogInput(RobotParams.HwConfig.AIN_PRESSURE_SENSOR);
+        }
+
+        // Describe what the motors move. Must be done before creating any motor.
+        if (TrcSimulator.isHardwareSimulated())
+        {
+            Simulation.addMechanisms();
         }
 
         // Create and initialize RobotInfo. This must be done early because subsequent components may require it.
@@ -361,6 +369,13 @@ public class Robot extends FrcRobot
         TrcPose2d robotPose = adjustPoseByAlliance(
             FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]);
         robotBase.driveBase.setFieldPosition(robotPose);
+
+        TrcSimSwerveDrive simDriveBase = TrcSimulator.getDriveBase();
+        if (simDriveBase != null)
+        {
+            // In simulation, nobody puts the robot at its start position.
+            simDriveBase.setPose(robotPose);
+        }
     }   //setRobotStartPosition
 
     /**

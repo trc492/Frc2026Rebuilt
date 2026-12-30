@@ -301,9 +301,16 @@ point isn't better.
 ## 10. Simulation
 
 `TrcSimMotor` behaves like a motor with a smart controller, and `TrcSimMechanism` like the flywheel, turret, elevator
-or arm it moves. `INSTRUCTIONS.md` has an example. There is no simulated drive base, camera or field yet, so a path
-can't be driven in simulation. A follower's calculation can be tested without one: give it a pose and a time, and
-check the velocities it calculates.
+or arm it moves. `INSTRUCTIONS.md` has an example of a unit test.
+
+When the robot program runs in the simulator, `FrcMotorActuator`, `FrcSwerveBase` and `FrcRobotBase` create simulated
+motors, steer encoders and a simulated gyro instead of the real ones. The rest of the robot code is the same.
+- `TrcSimSwerveDrive` moves the robot when its wheels turn. `TrcSimulator.getDriveBase().getPose()` is where the robot
+  really is.
+- `teamcode/Simulation.java` describes what the motors of this robot move. A motor that isn't listed spins freely.
+- `TrcSimulator.setHardwareSimulated(false)` at the start of the `Robot` constructor creates the real motor objects
+  instead, for a simulation with the vendor libraries.
+- There is no camera, no game piece and no wall yet, only swerve drive bases, and it runs in real time.
 
 ## 11. What is still changing
 

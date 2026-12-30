@@ -143,7 +143,10 @@ public class Intake extends TrcSubsystem<Intake.ButtonAction, TrcSubsystem.NoAct
         intake = new FrcMotorActuator(intakeParams).getMotor();
         intake.setStatorCurrentLimit(Params.INTAKE_MOTOR_STATOR_LIMIT);
         intake.setCurrentLimit(Params.INTAKE_MOTOR_SUPPLY_LIMIT, 0.0, 0.0);
-        ((FrcCANTalonFX) intake).setFOCEnabled(Params.INTAKE_FOC_ENABLED);
+        if (intake instanceof FrcCANTalonFX)
+        {
+            ((FrcCANTalonFX) intake).setFOCEnabled(Params.INTAKE_FOC_ENABLED);
+        }
 
         if (deployerEncoder != null)
         {
