@@ -135,7 +135,7 @@ It also tells us how good REV's simulation is. The FTC motor A301 uses REV's lib
 
 ### What
 A test that does the same moves with the same gains on two motors, and compares them:
-- **Vendor side:** the real class, e.g. `FrcCANTalonFX`, with the vendor's simulated motor controller behind it.
+- **Vendor side:** the real class, e.g. `FrcCANSparkMax`, with the vendor's simulated motor controller behind it.
 - **Our side:** `TrcSimMotor` on a `TrcSimMechanism`.
 
 The robot code keeps using `TrcSimMotor`. This project is only a test, in your own package. `trclib`, `frclib` and
@@ -144,20 +144,31 @@ The robot code keeps using `TrcSimMotor`. This project is only a test, in your o
 ### Steps
 Each step is its own pull request.
 
-**Step 1: one TalonFX with a flywheel.** Command a motor power first, then a velocity. Compare velocity and voltage over
-time.
+**Step 1: one SPARK MAX with a flywheel.** Command a motor power first, then a velocity. Compare velocity and voltage
+over time.
 - Both sides need the same mechanism: same motor, gear ratio and inertia, and no friction on both. Otherwise you
   compare the mechanisms, not the motor controllers.
 - Call the methods of `TrcMotor` on both sides, never the vendor's own methods for the moves. The point is to run our
   class.
+- Its units differ from ours the most: RPM instead of rotations per second, and msec for kI and kD. So use a kI and a
+  kD that are not 0 in some of the tests.
 
 **Step 2: position control** on the same motor: a turret that moves to several positions.
 
-**Step 3: the same for a SPARK MAX.** Its units differ from ours the most: RPM instead of rotations per second, and
-msec for kI and kD. So use a kI and a kD that are not 0 in some of the tests.
+**Step 3: the same for a TalonFX.**
 
 **Step 4: the rest.** Voltage compensation on and off, current limits, soft limits, inverted motor, position scale,
 followers, native motion profile.
+
+### Simulated time
+The two vendors are different (checked in December 2026, look again when they release a new version):
+- **REV (REVLib 2027 beta 1)** follows WPILib's simulated time. Pause it and step it with `SimHooks`, see
+  `INSTRUCTIONS.md`. In this beta, the simulated motor controller doesn't work in real time.
+- **CTRE (Phoenix 6)** only runs in real time. So run its tests in real time and keep them short. Two runs are never
+  exactly the same, so allow for that when you compare.
+
+Don't try to change the time of a vendor library from outside. To run whole autos faster than real time, use
+`TrcSimMotor`.
 
 ### How to compare
 - Decide in the design how large a difference is OK, before you see the results, and say why. The two will never be
