@@ -188,7 +188,7 @@ What a field center robot must do:
 1. Don't call `setOrigin`, and leave the pose alliance at RED, or write the poses for BLUE in the new frame.
 2. Return 0 degrees for RED and 180 for BLUE from `getDriverForwardHeading`. **This is the opposite of the 2026 robot**,
    so copying that method makes the sticks work backwards.
-3. Write new poses, zones and limits. The numbers in this robot's `RobotParams.Game` and `Shooter` are for the blue wall.
+3. Write new poses, zones and limits. The numbers in `RobotParams.Game` and `Shooter` are for the blue wall.
 4. Set the start pose before driving. An unset pose is (0, 0), which is now the middle of the field, not a corner.
 
 In AdvantageScope, choose the coordinate system of the robot that made the log: "Center/Red (Systemcore)" for a field
@@ -367,10 +367,60 @@ Each step is useful alone and is its own pull request.
   loop, so this must be measured or avoided.
 - **Swerve and mecanum only** in the first version.
 
-## 13. Open questions
+## 13. Decisions
 
-1. `PROJECTS.md`, `ARCHITECTURE.md` and `CLAUDE.md` still say that Choreo is on hold. The repo owner has allowed this
-   experiment. Should the documents be updated?
-2. `INSTRUCTIONS.md` asks for branches named `your-name/mylib`. Is `feature/pathing-lib` fine?
-3. If the PathPlanner rewrite is late, should project 1 become the pathfinder?
-4. Which auto is the first one to move to PathingLib?
+1. **Choreo:** the repo owner has allowed this experiment. `PROJECTS.md`, `ARCHITECTURE.md` and `CLAUDE.md` still say
+   that Choreo is on hold for everything else.
+2. **Branch:** `aaryaman/pathing-lib`, named as `INSTRUCTIONS.md` asks.
+3. **Pathfinding:** wait for the PathPlanner rewrite. Project 1 stays the fallback.
+4. **First auto:** `CmdBordieAuto`, later. It is on the `Offseason` and `Simulation` branches and uses the library from
+   before 2027, so it must be ported first.
+
+## 14. To do
+
+The steps are the ones in section 11. A step is done when its tests pass and it is reviewed.
+
+### Before coding
+- [x] Write the proposal
+- [x] Check that `trclib` supports the field center
+- [x] Answer the open questions, see section 13
+- [ ] Install the WPILib 2027 release, then compile the project without changes
+- [ ] Check the 2027 versions of Choreo, PathPlanner and PhotonVision again, and update section 7
+
+### Step 1: follow a path
+- [ ] Agree on the public methods of `PathingMgr`
+- [ ] `FieldFrame`, with tests for both origins and both alliances
+- [ ] `ChoreoDriver`, with paths made by hand
+- [ ] `DriveOutput`, with one active driver and a limit on velocity changes
+- [ ] `PathingMgr`, with results, timeout, cancel and ownership
+- [ ] The switch in `RobotParams.Preferences`, off by default
+- [ ] Data log values
+- [ ] Drive a path in the simulator
+
+### Step 2: Choreo files
+- [ ] Measure the robot's real speed and acceleration limits, and set them in Choreo
+- [ ] `ChoreoLoader`, with tests for missing, damaged and unknown version files
+- [ ] Pass on Choreo's events
+- [ ] Drive a real Choreo path in the simulator
+
+### Step 3: PathPlanner
+- [ ] Wait for a release of the PathPlanner rewrite
+- [ ] Check which way its +X points
+- [ ] Make the obstacle map from the official field drawings, enlarged for the robot's size
+- [ ] `PathPlannerDriver`, with tests for no map, no route and a blocked target
+- [ ] Measure how long a search takes
+- [ ] Test random maps
+
+### Step 4: interrupt and rejoin
+- [ ] `interruptWith`, `resume` and `ResumePoint`
+- [ ] Targets that move
+- [ ] Test a whole sequence in the simulator: Choreo, detour, rejoin, next path
+
+### Step 5: on the robot
+- [ ] Tune at low speed, then raise it
+- [ ] Compare with Pure Pursuit on the same path, several runs each
+- [ ] Later: port `CmdBordieAuto` to this branch, then move it to PathingLib
+
+### 2027 robot
+- [ ] Use the field center: driver forward heading, pose alliance, new field numbers (section 5)
+- [ ] Load a field center tag map on the vision computer, or convert the poses from several tags
