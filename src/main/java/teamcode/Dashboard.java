@@ -141,45 +141,8 @@ public class Dashboard
     public static final String DBKEY_TEST_DRIVE_POWER               = "Test/DrivePower";
     public static final String DBKEY_TEST_TURN_POWER                = "Test/TurnPower";
     public static final String DBKEY_TEST_DRIVE_TIME                = "Test/DriveTime";
-    public static final String DBKEY_TEST_X_KP                      = "Test/XKp";
-    public static final String DBKEY_TEST_X_KI                      = "Test/XKi";
-    public static final String DBKEY_TEST_X_KD                      = "Test/XKd";
-    public static final String DBKEY_TEST_X_KF                      = "Test/XKf";
-    public static final String DBKEY_TEST_X_IZONE                   = "Test/XIZone";
-    public static final String DBKEY_TEST_Y_KP                      = "Test/YKp";
-    public static final String DBKEY_TEST_Y_KI                      = "Test/YKi";
-    public static final String DBKEY_TEST_Y_KD                      = "Test/YKd";
-    public static final String DBKEY_TEST_Y_KF                      = "Test/YKf";
-    public static final String DBKEY_TEST_Y_IZONE                   = "Test/YIZone";
-    public static final String DBKEY_TEST_TURN_KP                   = "Test/TurnKp";
-    public static final String DBKEY_TEST_TURN_KI                   = "Test/TurnKi";
-    public static final String DBKEY_TEST_TURN_KD                   = "Test/TurnKd";
-    public static final String DBKEY_TEST_TURN_KF                   = "Test/TurnKf";
-    public static final String DBKEY_TEST_TURN_IZONE                = "Test/TurnIZone";
 
     public static final String DBKEY_TEST_SUBSYSTEM_NAME            = "Test/SubsystemName";
-    public static final String DBKEY_TEST_SUBSYSTEM_KP              = "Test/SubsystemKp";
-    public static final String DBKEY_TEST_SUBSYSTEM_KI              = "Test/SubsystemKi";
-    public static final String DBKEY_TEST_SUBSYSTEM_KD              = "Test/SubsystemKd";
-    public static final String DBKEY_TEST_SUBSYSTEM_KF              = "Test/SubsystemKf";
-    public static final String DBKEY_TEST_SUBSYSTEM_IZONE           = "Test/SubsystemIZone";
-    public static final String DBKEY_TEST_SUBSYSTEM_TOLERANCE       = "Test/SubsystemTolerance";
-    public static final String DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID    = "Test/SubsystemSoftwarePid";
-    public static final String DBKEY_TEST_SUBSYSTEM_TARGET_PARAM    = "Test/SubsystemTargetParam";
-    public static final String DBKEY_TEST_SUBSYSTEM_KS              = "Test/SubsystemKs";
-    public static final String DBKEY_TEST_SUBSYSTEM_KV              = "Test/SubsystemKv";
-    public static final String DBKEY_TEST_SUBSYSTEM_KA              = "Test/SubsystemKa";
-
-    public static final String DBKEY_TEST_SUBSYSTEM_INPUT           = "Test/SubsystemInput";
-    public static final String DBKEY_TEST_SUBSYSTEM_TARGET          = "Test/SubsystemTarget";
-
-    public static final String DBKEY_TEST_MAX_VELOCITY              = "Test/MaxVelocity";
-    public static final String DBKEY_TEST_MAX_ACCELERATION          = "Test/MaxAcceleration";
-    public static final String DBKEY_TEST_MAX_DECELERATION          = "Test/MaxDeceleration";
-    public static final String DBKEY_TEST_ROBOT_VEL                 = "Test/RobotVelocity";
-    public static final String DBKEY_TEST_TARGET_VEL                = "Test/TargetVelocity";
-    public static final String DBKEY_TEST_ROBOT_POS                 = "Test/RobotPosition";
-    public static final String DBKEY_TEST_TARGET_POS                = "Test/TargetPosition";
 
     public static final String DBKEY_TEST_LSHOOTER_TARGET_RPM       = "Test/LShooterTargetRPM";
     public static final String DBKEY_TEST_LTILT_TARGET_POS          = "Test/LTiltTarget";

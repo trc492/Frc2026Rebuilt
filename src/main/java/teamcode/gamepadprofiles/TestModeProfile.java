@@ -29,6 +29,7 @@ import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Shooter;
 import trclib.driverio.TrcGamepad;
 import trclib.driverio.TrcGamepad.ButtonType;
+import trclib.subsystem.TrcSubsystem.TuneAction;
 
 /**
  * This class creates the gamepad profiles for Test mode. They are copies of the profile of each driver and operator, so
@@ -39,10 +40,8 @@ public class TestModeProfile
 {
     // For both gamepads.
     public static final String NO_STICKS = ".NoSticks";
-    // For the driver's gamepad.
-    public static final String TUNE_DRIVE_PID = ".TuneDrivePid";
-    // For the operator's gamepad.
     public static final String TUNE_SUBSYSTEM = ".TuneSubsystem";
+    // For the operator's gamepad.
     public static final String TUNE_SHOOT_TABLE = ".TuneShootTable";
 
     /**
@@ -55,7 +54,7 @@ public class TestModeProfile
     {
         if (robot.driverGamepad != null)
         {
-            createDriverProfiles(robot.driverGamepad, test);
+            createDriverProfiles(robot.driverGamepad, robot.robotDriveBase);
         }
 
         if (robot.operatorGamepad != null)
@@ -68,9 +67,9 @@ public class TestModeProfile
      * This method creates the test profiles for every driver.
      *
      * @param gamepad specifies the driver's gamepad.
-     * @param test specifies the test mode object.
+     * @param driveBase specifies the drive base subsystem.
      */
-    private void createDriverProfiles(TrcGamepad gamepad, FrcTest test)
+    private void createDriverProfiles(TrcGamepad gamepad, DriveBase driveBase)
     {
         for (String driverId: gamepad.getProfileIds())
         {
@@ -78,8 +77,9 @@ public class TestModeProfile
             gamepad.createProfile(driverId + NO_STICKS, driverId)
                 .registerAnalogControl(DriveBase.AnalogAction.DriveXYTurn)
                 .registerAnalogControl(DriveBase.AnalogAction.DriveLeftRightWheels);
-            gamepad.createProfile(driverId + TUNE_DRIVE_PID, driverId + NO_STICKS)
-                .registerButtonHandler(ButtonType.Start, test::tuneDrivePid);
+            // While the robot drives by itself for a tune item, any button stops it and does nothing else.
+            gamepad.createProfile(driverId + TUNE_SUBSYSTEM, driverId)
+                .setAnyButtonHandler((button, pressed) -> pressed && driveBase.stopTuneDriving());
         }
     }   //createDriverProfiles
 
@@ -98,10 +98,11 @@ public class TestModeProfile
                 .registerAnalogControl(Shooter.AnalogAction.Tilt)
                 .registerAnalogControl(Climber.AnalogAction.Climb);
             gamepad.createProfile(operatorId + TUNE_SUBSYSTEM, operatorId)
-                .registerButtonHandler(ButtonType.A, test::toggleTuneSubsystem)
-                .registerButtonHandler(ButtonType.DpadUp, () -> test.moveTuneSubsystem(true))
-                .registerButtonHandler(ButtonType.DpadDown, () -> test.moveTuneSubsystem(false))
-                .registerButtonHandler(ButtonType.Start, test::commitTuneParams, test::loadTuneParams);
+                .registerButtonHandler(
+                    ButtonType.Start, () -> test.tuneSubsystem(TuneAction.GoToTarget), test::loadTuneParams)
+                .registerButtonHandler(ButtonType.DpadUp, () -> test.tuneSubsystem(TuneAction.NextTargetUp))
+                .registerButtonHandler(ButtonType.DpadDown, () -> test.tuneSubsystem(TuneAction.NextTargetDown))
+                .registerButtonHandler(ButtonType.Back, () -> test.tuneSubsystem(TuneAction.Stop));
             gamepad.createProfile(operatorId + TUNE_SHOOT_TABLE, operatorId)
                 .registerButtonHandler(ButtonType.A, test::aimShooters)
                 .registerHoldAction(ButtonType.B, Shooter.ButtonAction.SetManualFeed);

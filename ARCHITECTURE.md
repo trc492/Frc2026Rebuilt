@@ -296,7 +296,11 @@ point isn't better.
 - **Trace log:** text, what the code decided and why. Written with a `TrcDbgTrace` tracer, one file per robot mode.
 - **Data log:** numbers over time, for graphs in AdvantageScope. Every subsystem writes its values in `updateDataLog`.
 - **Tuning:** `FrcTest` has a Tune Subsystem test. A subsystem offers tune items, and their parameters are edited on
-  the dashboard.
+  the dashboard. The operator loads them (AltFunc+Start), moves the item (Start, DpadUp, DpadDown) and stops it (Back).
+  `TrcSubsystem` describes the steps. `DriveBase.X`, `.Y` and `.Turn` tune the Pure Pursuit drive: the robot moves!
+  `DriveBase.Characterize` measures the drive velocity gains, `.SteerZero` calibrates the steer zeros and
+  `.SteerManualTunePid` tunes the steering while the robot rolls. `TrcDriveSubsystem` describes them. While the robot
+  drives by itself, any button of the driver stops it.
 
 ## 10. Simulation
 
@@ -315,7 +319,6 @@ motors, steer encoders and a simulated gyro instead of the real ones. The rest o
 ## 11. What is still changing
 
 Don't build on these without asking:
-- The drive base subsystem: tuning and characterization are being moved into `TrcDriveSubsystem`.
 - Vision: a camera manager shared by all robots is planned. PhotonVision has no release for our WPILib version yet
   (December 2026).
 - `trclib` as a whole: rarely used features will be removed, and some algorithms, path following included, will be

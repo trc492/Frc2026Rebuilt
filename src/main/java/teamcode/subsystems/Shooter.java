@@ -35,7 +35,6 @@ import frclib.subsystem.FrcShooter;
 import teamcode.Dashboard;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
-import teamcode.FrcTest;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import trclib.dataprocessor.TrcLookupTable;
@@ -1976,15 +1975,66 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
     }   //setTiltPower
 
     /**
-     * This method is called to move the tune item if the subsystem owns it.
+     * This method is called to move the tune item if the subsystem owns it. The flywheels run at the tune target in RPM
+     * (SUBSYSTEM_NAME for both of them), the transfers and the feeder have no target. The tilts and the turret move to
+     * the tune target or to the next preset.
      *
      * @param action specifies the tune action to perform.
-     * @param subsystemName specifies the name of the tune item.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void tuneSubsystem(TuneAction action, String subsystemName)
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        // FrcTest moves the tune item.
+        boolean start = action == TuneAction.GoToTarget;
+        boolean stop = action == TuneAction.Stop;
+
+        if (tuneItemName.equalsIgnoreCase(SUBSYSTEM_NAME))
+        {
+            if (start) setFlywheelRPM(getTuneTarget(), getTuneTarget());
+            else if (stop) stopFlywheel();
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.LSHOOTER_PRIMARY_MOTOR_NAME) && leftShooter != null)
+        {
+            if (start) leftShooter.setShootMotorRPM(getTuneTarget(), null);
+            else if (stop) leftShooter.stopShootMotors();
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.RSHOOTER_PRIMARY_MOTOR_NAME) && rightShooter != null)
+        {
+            if (start) rightShooter.setShootMotorRPM(getTuneTarget(), null);
+            else if (stop) rightShooter.stopShootMotors();
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.LTRANSFER_MOTOR_NAME) && leftTransfer != null)
+        {
+            if (start) leftTransfer.autoIntake(null);
+            else if (stop) leftTransfer.cancel();
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.RTRANSFER_MOTOR_NAME) && rightTransfer != null)
+        {
+            if (start) rightTransfer.autoIntake(null);
+            else if (stop) rightTransfer.cancel();
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.FEEDER_MOTOR_NAME) && feeder != null)
+        {
+            if (start) feeder.setPower(1.0);
+            else if (stop) feeder.setPower(0.0);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.LTILT_MOTOR_NAME) && leftShooter != null &&
+                 leftShooter.tiltMotor != null)
+        {
+            tunePositionMotor(
+                action, leftShooter.tiltMotor, Params.TILT_MIN_POS, Params.TILT_MAX_POS, Params.TILT_POWER_LIMIT);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.RTILT_MOTOR_NAME) && rightShooter != null &&
+                 rightShooter.tiltMotor != null)
+        {
+            tunePositionMotor(
+                action, rightShooter.tiltMotor, Params.TILT_MIN_POS, Params.TILT_MAX_POS, Params.TILT_POWER_LIMIT);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.TURRET_MOTOR_NAME) && turret != null)
+        {
+            tunePositionMotor(
+                action, turret, Params.TURRET_MIN_POS, Params.TURRET_MAX_POS, Params.TURRET_POWER_LIMIT);
+        }
     }   //tuneSubsystem
 
     /**
@@ -2115,77 +2165,69 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
     }   //updateStatus
 
     /**
-     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the
-     * subsystem owns it.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the subsystem owns
+     * it. The target of a motor with position control is where it is, so it doesn't move before the target is changed.
      *
-     * @param subsystemName specifies the name of the tune item.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        if (subsystemName != null && !subsystemName.isEmpty())
+        if (tuneItemName.equalsIgnoreCase(Params.LSHOOTER_PRIMARY_MOTOR_NAME) && leftShooter != null)
         {
-            if (subsystemName.equalsIgnoreCase(Params.LSHOOTER_PRIMARY_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.LSHOOTER_MOTOR_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.LSHOOTER_MOTOR_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.LSHOOTER_MOTOR_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.LSHOOTER_MOTOR_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.LSHOOTER_MOTOR_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.SHOOTER_PID_TOLERANCE_RPM);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.SHOOTER_SOFTWARE_PID_ENABLED);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KS, Params.LSHOOTER_MOTOR_FF_KS);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KV, Params.LSHOOTER_MOTOR_FF_KV);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KA, Params.LSHOOTER_MOTOR_FF_KA);
-            }
-            else if (subsystemName.equalsIgnoreCase(Params.RSHOOTER_PRIMARY_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.RSHOOTER_MOTOR_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.RSHOOTER_MOTOR_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.RSHOOTER_MOTOR_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.RSHOOTER_MOTOR_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.RSHOOTER_MOTOR_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.SHOOTER_PID_TOLERANCE_RPM);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.SHOOTER_SOFTWARE_PID_ENABLED);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KS, Params.RSHOOTER_MOTOR_FF_KS);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KV, Params.RSHOOTER_MOTOR_FF_KV);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KA, Params.RSHOOTER_MOTOR_FF_KA);
-            }
-            else if (subsystemName.equalsIgnoreCase(Params.LTILT_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.LTILT_MOTOR_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.LTILT_MOTOR_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.LTILT_MOTOR_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.LTILT_MOTOR_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.LTILT_MOTOR_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.TILT_PID_TOLERANCE);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.TILT_SOFTWARE_PID_ENABLED);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-            }
-            else if (subsystemName.equalsIgnoreCase(Params.RTILT_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.RTILT_MOTOR_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.RTILT_MOTOR_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.RTILT_MOTOR_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.RTILT_MOTOR_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.RTILT_MOTOR_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.TILT_PID_TOLERANCE);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.TILT_SOFTWARE_PID_ENABLED);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-            }
-            else if (subsystemName.equalsIgnoreCase(Params.TURRET_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.TURRET_MOTOR_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.TURRET_MOTOR_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.TURRET_MOTOR_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.TURRET_MOTOR_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.TURRET_MOTOR_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.TURRET_PID_TOLERANCE);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.TURRET_SOFTWARE_PID_ENABLED);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-            }
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.LSHOOTER_MOTOR_PID_KP, Params.LSHOOTER_MOTOR_PID_KI, Params.LSHOOTER_MOTOR_PID_KD,
+                        Params.LSHOOTER_MOTOR_PID_KF, Params.LSHOOTER_MOTOR_PID_IZONE)
+                    .setFFCoefficients(
+                        Params.LSHOOTER_MOTOR_FF_KS, Params.LSHOOTER_MOTOR_FF_KV, Params.LSHOOTER_MOTOR_FF_KA)
+                    .setPidControlParams(Params.SHOOTER_PID_TOLERANCE_RPM, Params.SHOOTER_SOFTWARE_PID_ENABLED),
+                0.0, leftShooter::getShootMotor1RPM, leftShooter::getShootMotor1TargetRPM);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.RSHOOTER_PRIMARY_MOTOR_NAME) && rightShooter != null)
+        {
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.RSHOOTER_MOTOR_PID_KP, Params.RSHOOTER_MOTOR_PID_KI, Params.RSHOOTER_MOTOR_PID_KD,
+                        Params.RSHOOTER_MOTOR_PID_KF, Params.RSHOOTER_MOTOR_PID_IZONE)
+                    .setFFCoefficients(
+                        Params.RSHOOTER_MOTOR_FF_KS, Params.RSHOOTER_MOTOR_FF_KV, Params.RSHOOTER_MOTOR_FF_KA)
+                    .setPidControlParams(Params.SHOOTER_PID_TOLERANCE_RPM, Params.SHOOTER_SOFTWARE_PID_ENABLED),
+                0.0, rightShooter::getShootMotor1RPM, rightShooter::getShootMotor1TargetRPM);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.LTILT_MOTOR_NAME) && leftShooter != null &&
+                 leftShooter.tiltMotor != null)
+        {
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.LTILT_MOTOR_PID_KP, Params.LTILT_MOTOR_PID_KI, Params.LTILT_MOTOR_PID_KD,
+                        Params.LTILT_MOTOR_PID_KF, Params.LTILT_MOTOR_PID_IZONE)
+                    .setPidControlParams(Params.TILT_PID_TOLERANCE, Params.TILT_SOFTWARE_PID_ENABLED),
+                leftShooter.tiltMotor.getPosition(), leftShooter.tiltMotor::getPosition, leftShooter.tiltMotor::getPidTarget);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.RTILT_MOTOR_NAME) && rightShooter != null &&
+                 rightShooter.tiltMotor != null)
+        {
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.RTILT_MOTOR_PID_KP, Params.RTILT_MOTOR_PID_KI, Params.RTILT_MOTOR_PID_KD,
+                        Params.RTILT_MOTOR_PID_KF, Params.RTILT_MOTOR_PID_IZONE)
+                    .setPidControlParams(Params.TILT_PID_TOLERANCE, Params.TILT_SOFTWARE_PID_ENABLED),
+                rightShooter.tiltMotor.getPosition(), rightShooter.tiltMotor::getPosition, rightShooter.tiltMotor::getPidTarget);
+        }
+        else if (tuneItemName.equalsIgnoreCase(Params.TURRET_MOTOR_NAME) && turret != null)
+        {
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.TURRET_MOTOR_PID_KP, Params.TURRET_MOTOR_PID_KI, Params.TURRET_MOTOR_PID_KD,
+                        Params.TURRET_MOTOR_PID_KF, Params.TURRET_MOTOR_PID_IZONE)
+                    .setPidControlParams(Params.TURRET_PID_TOLERANCE, Params.TURRET_SOFTWARE_PID_ENABLED),
+                getTurretPosition(), this::getTurretPosition, turret::getPidTarget);
         }
     }   //updateParamsToDashboard
 
@@ -2199,7 +2241,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
     {
         if (subsystemName != null && !subsystemName.isEmpty())
         {
-            TrcMotor.PidParams pidParams = FrcTest.testChoices.getSubsystemPidParameters();
+            TrcMotor.PidParams pidParams = getTuneParams();
             boolean foundMatch = false;
 
             if (subsystemName.equalsIgnoreCase(Params.LSHOOTER_PRIMARY_MOTOR_NAME) && leftShooter != null)

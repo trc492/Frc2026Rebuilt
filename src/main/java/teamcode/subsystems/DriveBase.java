@@ -219,9 +219,12 @@ public class DriveBase extends TrcDriveSubsystem
         configureRobotDrive();
         if (robotBase != null)
         {
+            FrcSwerveBase swerveBase = robotBase instanceof FrcSwerveBase? (FrcSwerveBase) robotBase: null;
+
             setDriveBase(
                 robotBase.driveBase, robotInfo.baseParams, robotBase.purePursuitDrive, robotBase.pidDrive,
-                robotBase.imu, robotBase instanceof FrcSwerveBase? ((FrcSwerveBase) robotBase).steerEncoders: null);
+                robotBase.imu, swerveBase != null? swerveBase.steerEncoders: null,
+                swerveBase != null? swerveBase.steerCalibration: null);
         }
     }   //DriveBase
 
@@ -397,18 +400,6 @@ public class DriveBase extends TrcDriveSubsystem
     }   //resetState
 
     /**
-     * This method is called to move the tune item if the subsystem owns it.
-     *
-     * @param action specifies the tune action to perform.
-     * @param subsystemName specifies the name of the tune item.
-     */
-    @Override
-    public void tuneSubsystem(TuneAction action, String subsystemName)
-    {
-        // FrcTest tunes the drive base PID with its own Dashboard entries.
-    }   //tuneSubsystem
-
-    /**
      * This method is called to publish the NetworkTable entries for the subsystem to the Dashboard at Subsystem
      * construction time.
      */
@@ -417,28 +408,5 @@ public class DriveBase extends TrcDriveSubsystem
     {
         // The subsystem puts its status entries in updateStatus.
     }   //publishToDashboard
-
-    /**
-     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the
-     * subsystem owns it.
-     *
-     * @param subsystemName specifies the name of the tune item.
-     */
-    @Override
-    public void updateParamsToDashboard(String subsystemName)
-    {
-        // FrcTest tunes the drive base PID with its own Dashboard entries.
-    }   //updateParamsToDashboard
-
-    /**
-     * This method is called to apply the Dashboard tune parameters to the tune item if the subsystem owns it.
-     *
-     * @param subsystemName specifies the name of the tune item.
-     */
-    @Override
-    public void updateParamsFromDashboard(String subsystemName)
-    {
-        // FrcTest tunes the drive base PID with its own Dashboard entries.
-    }   //updateParamsFromDashboard
 
 }   //class DriveBase

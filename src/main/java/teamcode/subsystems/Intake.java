@@ -27,7 +27,6 @@ import frclib.motor.FrcMotorActuator;
 import frclib.motor.FrcMotorActuator.MotorType;
 import frclib.sensor.FrcCANCoder;
 import teamcode.Dashboard;
-import teamcode.FrcTest;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.indicators.LEDIndicator;
@@ -272,15 +271,36 @@ public class Intake extends TrcSubsystem<Intake.ButtonAction, TrcSubsystem.NoAct
     }   //subsystemControl
 
     /**
-     * This method is called to move the tune item if the subsystem owns it.
+     * This method is called to move the tune item if the subsystem owns it. It turns the intake on or off, the next
+     * target is a preset position.
      *
      * @param action specifies the tune action to perform.
-     * @param subsystemName specifies the name of the tune item.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void tuneSubsystem(TuneAction action, String subsystemName)
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        // FrcTest moves the tune item.
+        if (tuneItemName.equalsIgnoreCase(Params.INTAKE_MOTOR_NAME))
+        {
+            switch (action)
+            {
+                case GoToTarget:
+                    setIntakeEnabled(true);
+                    break;
+
+                case NextTargetUp:
+                    intake.presetPositionUp(null, Params.DEPLOYER_POWER_LIMIT);
+                    break;
+
+                case NextTargetDown:
+                    intake.presetPositionDown(null, Params.DEPLOYER_POWER_LIMIT);
+                    break;
+
+                case Stop:
+                    setIntakeEnabled(false);
+                    break;
+            }
+        }
     }   //tuneSubsystem
 
     /**
@@ -335,27 +355,23 @@ public class Intake extends TrcSubsystem<Intake.ButtonAction, TrcSubsystem.NoAct
     }   //updateStatus
 
     /**
-     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the subsystem
-     * owns it.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the subsystem owns
+     * it. The target of a motor with position control is where it is, so it doesn't move before the target is changed.
      *
-     * @param subsystemName specifies the name of the tune item.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        if (subsystemName != null && !subsystemName.isEmpty())
+        if (tuneItemName.equalsIgnoreCase(Params.INTAKE_MOTOR_NAME))
         {
-            if (subsystemName.equalsIgnoreCase(Params.INTAKE_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.DEPLOYER_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.DEPLOYER_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.DEPLOYER_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.DEPLOYER_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.DEPLOYER_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.DEPLOYER_PID_TOLERANCE);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.DEPLOYER_SOFTWARE_PID);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-            }
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.DEPLOYER_PID_KP, Params.DEPLOYER_PID_KI, Params.DEPLOYER_PID_KD,
+                        Params.DEPLOYER_PID_KF, Params.DEPLOYER_PID_IZONE)
+                    .setPidControlParams(Params.DEPLOYER_PID_TOLERANCE, Params.DEPLOYER_SOFTWARE_PID),
+                intake.getPosition(), intake::getPosition, intake::getPidTarget);
         }
     }   //updateParamsToDashboard
 
@@ -369,7 +385,7 @@ public class Intake extends TrcSubsystem<Intake.ButtonAction, TrcSubsystem.NoAct
     {
         if (subsystemName != null && !subsystemName.isEmpty())
         {
-            TrcMotor.PidParams pidParams = FrcTest.testChoices.getSubsystemPidParameters();
+            TrcMotor.PidParams pidParams = getTuneParams();
             boolean foundMatch = false;
 
             if (subsystemName.equalsIgnoreCase(Params.INTAKE_MOTOR_NAME))

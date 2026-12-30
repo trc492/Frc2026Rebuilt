@@ -26,23 +26,21 @@ import org.wpilib.command2.CommandScheduler;
 
 import java.util.Locale;
 
-import frclib.drivebase.FrcSwerveBase;
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
 import teamcode.gamepadprofiles.TestModeProfile;
-import teamcode.subsystems.Intake;
-import teamcode.subsystems.Shooter;
 import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdPidDrive;
 import trclib.command.CmdTimedDrive;
 import trclib.controller.TrcPidController;
 import trclib.dataprocessor.TrcUtil;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
-import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot.RunMode;
+import trclib.subsystem.TrcDriveSubsystem;
 import trclib.subsystem.TrcSubsystem;
+import trclib.subsystem.TrcSubsystem.TuneAction;
 import trclib.timer.TrcTimer;
 
 /**
@@ -67,11 +65,9 @@ public class FrcTest extends FrcTeleOp
         Y_TIMED_DRIVE,
         PP_DRIVE,
         PID_DRIVE,
-        TUNE_DRIVE_PID,
         TUNE_SUBSYSTEM,
         TUNE_SHOOT_TABLE,
-        VISION_TEST,
-        SWERVE_CALIBRATION
+        VISION_TEST
     }   //enum Test
 
     /**
@@ -106,11 +102,9 @@ public class FrcTest extends FrcTeleOp
             testMenu.addChoice("Y Timed Drive", Test.Y_TIMED_DRIVE);
             testMenu.addChoice("PurePursuit Drive", Test.PP_DRIVE);
             testMenu.addChoice("PID Drive", Test.PID_DRIVE);
-            testMenu.addChoice("Tune Drive PID", Test.TUNE_DRIVE_PID);
             testMenu.addChoice("Tune Subsystem", Test.TUNE_SUBSYSTEM);
             testMenu.addChoice("Tune Shoot Table", Test.TUNE_SHOOT_TABLE);
-            testMenu.addChoice("Vision Test", Test.VISION_TEST);
-            testMenu.addChoice("Swerve Calibration", Test.SWERVE_CALIBRATION, false, true);
+            testMenu.addChoice("Vision Test", Test.VISION_TEST, false, true);
             //
             // Initialize dashboard with default choice values.
             //
@@ -120,43 +114,25 @@ public class FrcTest extends FrcTeleOp
             dashboard.refreshKey(Dashboard.DBKEY_TEST_DRIVE_POWER, 0.5);
             dashboard.refreshKey(Dashboard.DBKEY_TEST_TURN_POWER, 0.5);
             dashboard.refreshKey(Dashboard.DBKEY_TEST_DRIVE_TIME, 0.0);  // in seconds
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_X_KP, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_X_KI, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_X_KD, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_X_KF, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_X_IZONE, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_Y_KP, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_Y_KI, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_Y_KD, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_Y_KF, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_Y_IZONE, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TURN_KP, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TURN_KI, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TURN_KD, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TURN_KF, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TURN_IZONE, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_MAX_VELOCITY, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_MAX_ACCELERATION, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_MAX_DECELERATION, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_ROBOT_VEL, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TARGET_VEL, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_ROBOT_POS, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_TARGET_POS, 0.0);
 
             dashboard.refreshKey(
                 Dashboard.DBKEY_TEST_SUBSYSTEM_NAME,
                 RobotParams.Preferences.testSubsystemName != null? RobotParams.Preferences.testSubsystemName: "");
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, false);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KS, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KV, 0.0);
-            dashboard.refreshKey(Dashboard.DBKEY_TEST_SUBSYSTEM_KA, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KP, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KI, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KD, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KF, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_IZONE, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_TOLERANCE, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_SOFTWARE_PID, false);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_TARGET, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KS, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KV, 0.0);
+            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KA, 0.0);
+            dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TEST_AREA_LENGTH, 0.0);
+            dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TEST_AREA_WIDTH, 0.0);
+            dashboard.refreshKey(
+                TrcDriveSubsystem.DBKEY_MIN_BATTERY_VOLTAGE, TrcDriveSubsystem.DEF_MIN_BATTERY_VOLTAGE);
         }   //TestChoices
 
         //
@@ -198,90 +174,12 @@ public class FrcTest extends FrcTeleOp
             return dashboard.getNumber(Dashboard.DBKEY_TEST_DRIVE_TIME, 0.0);
         }   //getDriveTime
 
-        public TrcPidController.PidCoefficients getXPidCoefficients()
-        {
-            return new TrcPidController.PidCoefficients(
-                dashboard.getNumber(Dashboard.DBKEY_TEST_X_KP, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_X_KI, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_X_KD, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_X_KF, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_X_IZONE, 0.0));
-        }   //getXPidCoefficients
-
-        public TrcPidController.PidCoefficients getYPidCoefficients()
-        {
-            return new TrcPidController.PidCoefficients(
-                dashboard.getNumber(Dashboard.DBKEY_TEST_Y_KP, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_Y_KI, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_Y_KD, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_Y_KF, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_Y_IZONE, 0.0));
-        }   //getYPidCoefficients
-
-        public TrcPidController.PidCoefficients getTurnPidCoefficients()
-        {
-            return new TrcPidController.PidCoefficients(
-                dashboard.getNumber(Dashboard.DBKEY_TEST_TURN_KP, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_TURN_KI, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_TURN_KD, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_TURN_KF, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_TURN_IZONE, 0.0));
-        }   //getTurnPidCoefficients
-
-        public double getMaxVelocity()
-        {
-            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_VELOCITY, 0.0);
-        }   //getMaxVelocity
-
-        public double getMaxAcceleration()
-        {
-            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_ACCELERATION, 0.0);
-        }   //getMaxAcceleration
-
-        public double getMaxDeceleration()
-        {
-            return dashboard.getNumber(Dashboard.DBKEY_TEST_MAX_DECELERATION, 0.0);
-        }   //getMaxDeceleration
-
         public String getSubsystemName()
         {
             return dashboard.getString(
                 Dashboard.DBKEY_TEST_SUBSYSTEM_NAME,
                 RobotParams.Preferences.testSubsystemName != null? RobotParams.Preferences.testSubsystemName: "");
         }   //getSubsystemName
-
-        public TrcPidController.PidCoefficients getSubsystemPidCoefficients()
-        {
-            return new TrcPidController.PidCoefficients(
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, 0.0));
-        }   //getSubsystemPidCoefficients
-
-        public TrcPidController.FFCoefficients getSubsystemFFCoefficients()
-        {
-            return new TrcPidController.FFCoefficients(
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KS, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KV, 0.0),
-                dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KA, 0.0));
-        }   //getSubsystemFFCoefficients
-
-        public TrcMotor.PidParams getSubsystemPidParameters()
-        {
-            return new TrcMotor.PidParams()
-                        .setPidCoefficients(getSubsystemPidCoefficients())
-                        .setFFCoefficients(getSubsystemFFCoefficients())
-                        .setPidControlParams(
-                            dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, 0.0),
-                            dashboard.getBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, false));
-        }   //getSubsystemPidParameters
-
-        public double getSubsystemTargetParam()
-        {
-            return dashboard.getNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-        }   //getSubsystemTargetParam
 
         @Override
         public String toString()
@@ -295,18 +193,9 @@ public class FrcTest extends FrcTeleOp
                 "drivePower=\"%.1f\" " +
                 "turnPower=\"%.1f\" " +
                 "driveTime=\"%.0f sec\" " +
-                "xPidCoeff=\"%s\" " +
-                "yPidCoeff=\"%s\" " +
-                "turnPidCoeff=\"%s\" " +
-                "maxVelocity=\"%.1f\" " +
-                "maxAcceleration=\"%.1f\" " +
-                "maxDeceleration=\"%.1f\" " +
-                "subsystemName=\"%s\" " +
-                "subsystemPidParams=\"%s\" ",
+                "subsystemName=\"%s\" ",
                 getTest(), getXTarget(), getYTarget(), getTurnTarget(), getDrivePower(), getTurnPower(),
-                getDriveTime(), getXPidCoefficients(), getYPidCoefficients(), getTurnPidCoefficients(),
-                getMaxVelocity(), getMaxAcceleration(), getMaxDeceleration(), getSubsystemName(),
-                getSubsystemPidParameters());
+                getDriveTime(), getSubsystemName());
         }   //toString
 
     }   //class TestChoices
@@ -314,7 +203,6 @@ public class FrcTest extends FrcTeleOp
     //
     // Global objects.
     //
-    private static final double STEER_ZERO_CAL_TIME = 5.0;   // in seconds
     public static final TestChoices testChoices = new TestChoices();
     // The test that was selected when the mode started.
     private Test test = null;
@@ -326,10 +214,6 @@ public class FrcTest extends FrcTeleOp
     private double maxTurnVelocity = 0.0;
     private double prevTime = 0.0;
     private double prevVelocity = 0.0;
-    // Tune Drive PID.
-    private TrcPose2d tuneDriveStartPoint = null;
-    private TrcPose2d tuneDriveEndPoint = null;
-    private boolean tuneDriveAtEndPoint = false;
 
     public FrcTest(Robot robot)
     {
@@ -357,16 +241,12 @@ public class FrcTest extends FrcTeleOp
                 break;
 
             case TUNE_SUBSYSTEM:
+                driverSuffix = TestModeProfile.TUNE_SUBSYSTEM;
                 operatorSuffix = TestModeProfile.TUNE_SUBSYSTEM;
                 break;
 
             case TUNE_SHOOT_TABLE:
                 operatorSuffix = TestModeProfile.TUNE_SHOOT_TABLE;
-                break;
-
-            case TUNE_DRIVE_PID:
-                driverSuffix = TestModeProfile.TUNE_DRIVE_PID;
-                operatorSuffix = TestModeProfile.NO_STICKS;
                 break;
 
             default:
@@ -470,17 +350,6 @@ public class FrcTest extends FrcTeleOp
                 }
                 break;
 
-            case SWERVE_CALIBRATION:
-                if (robot.robotBase != null && robot.robotBase instanceof FrcSwerveBase)
-                {
-                    robot.globalTracer.traceInfo(moduleName, "Start Swerve Calibration.");
-                    robot.profileSelector.setControlsEnabled(false);
-                    // Samples for STEER_ZERO_CAL_TIME, then saves and applies the zeros. Disabling earlier saves the
-                    // samples taken so far (see stopMode).
-                    ((FrcSwerveBase) robot.robotBase).steerCalibration.start(STEER_ZERO_CAL_TIME);
-                }
-                break;
-
             default:
                 break;
         }
@@ -508,18 +377,6 @@ public class FrcTest extends FrcTeleOp
                 }
                 break;
 
-            case SWERVE_CALIBRATION:
-                if (robot.robotBase != null && robot.robotBase instanceof FrcSwerveBase)
-                {
-                    FrcSwerveBase swerveBase = (FrcSwerveBase) robot.robotBase;
-                    if (swerveBase.steerCalibration.isActive())
-                    {
-                        robot.globalTracer.traceInfo(moduleName, "Stop Swerve Calibration.");
-                        swerveBase.steerCalibration.stop();
-                    }
-                }
-                break;
-
             default:
                 break;
         }
@@ -539,25 +396,6 @@ public class FrcTest extends FrcTeleOp
 
         super.stopMode(prevMode, nextMode);
     }   //stopMode
-
-    /**
-     * This method applies the tune parameters on the Dashboard to the tune item.
-     *
-     * @param tuneItemName specifies the name of the tune item.
-     */
-    private void commitTuneParams(String tuneItemName)
-    {
-        TrcSubsystem<?, ?>[] subsystems =
-            {robot.robotDriveBase, robot.shooterSubsystem, robot.intakeSubsystem, robot.climberSubsystem};
-
-        for (TrcSubsystem<?, ?> subsystem: subsystems)
-        {
-            if (subsystem != null)
-            {
-                subsystem.updateParamsFromDashboard(tuneItemName);
-            }
-        }
-    }   //commitTuneParams
 
     //
     // Must override TeleOp so it doesn't fight with us.
@@ -583,40 +421,7 @@ public class FrcTest extends FrcTeleOp
         switch (test)
         {
             case TUNE_SUBSYSTEM:
-                String subsystemName = testChoices.getSubsystemName();
-
-                if (robot.leftShooter != null && robot.leftShooter.tiltMotor != null &&
-                    subsystemName.equalsIgnoreCase(Shooter.Params.LTILT_MOTOR_NAME))
-                {
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_INPUT, robot.leftShooter.tiltMotor.getPosition());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET, robot.leftShooter.tiltMotor.getPidTarget());
-                }
-                else if (robot.rightShooter != null && robot.rightShooter.tiltMotor != null &&
-                         subsystemName.equalsIgnoreCase(Shooter.Params.RTILT_MOTOR_NAME))
-                {
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_INPUT, robot.rightShooter.tiltMotor.getPosition());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET, robot.rightShooter.tiltMotor.getPidTarget());
-                }
-                else if (robot.turret != null &&
-                         subsystemName.equalsIgnoreCase(Shooter.Params.TURRET_MOTOR_NAME))
-                {
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_INPUT, robot.shooterSubsystem.getTurretPosition());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET, robot.turret.getPidTarget());
-                }
-                else if (robot.intake != null &&
-                         subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
-                {
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_INPUT, robot.intake.getPosition());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET, robot.intake.getPidTarget());
-                }
+                TrcSubsystem.updateTuneGraph();
                 break;
 
             case DRIVE_SPEED_TEST:
@@ -674,20 +479,6 @@ public class FrcTest extends FrcTeleOp
                 }
                 break;
 
-            case TUNE_DRIVE_PID:
-                if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
-                {
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_ROBOT_VEL, robot.robotBase.purePursuitDrive.getPathRobotVelocity());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_TARGET_VEL, robot.robotBase.purePursuitDrive.getPathTargetVelocity());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_ROBOT_POS, robot.robotBase.purePursuitDrive.getPathRelativePosition());
-                    robot.dashboard.putNumber(
-                        Dashboard.DBKEY_TEST_TARGET_POS, robot.robotBase.purePursuitDrive.getPathPositionTarget());
-                }
-                break;
-    
             default:
                 break;
         }
@@ -696,6 +487,10 @@ public class FrcTest extends FrcTeleOp
         {
             switch (test)
             {
+                case TUNE_SUBSYSTEM:
+                    lineNum = robot.robotDriveBase.displayTuneStatus(lineNum);
+                    break;
+
                 case X_TIMED_DRIVE:
                 case Y_TIMED_DRIVE:
                     if (robot.robotBase != null)
@@ -720,7 +515,6 @@ public class FrcTest extends FrcTeleOp
 
                 case PP_DRIVE:
                 case PID_DRIVE:
-                case TUNE_DRIVE_PID:
                     if (robot.robotBase != null)
                     {
                         TrcPidController xPidCtrl = null, yPidCtrl = null, turnPidCtrl = null;
@@ -774,14 +568,6 @@ public class FrcTest extends FrcTeleOp
                     lineNum = doVisionTest(lineNum);
                     break;
 
-                case SWERVE_CALIBRATION:
-                    if (robot.robotBase != null && robot.robotBase instanceof FrcSwerveBase)
-                    {
-                        FrcSwerveBase swerveBase = (FrcSwerveBase) robot.robotBase;
-                        swerveBase.steerCalibration.displayProgress(lineNum);
-                    }
-                    break;
-
                 default:
                     break;
             }
@@ -793,215 +579,20 @@ public class FrcTest extends FrcTeleOp
     //
 
     /**
-     * This method starts driving to the target of the Tune Drive PID test with the PID parameters on the dashboard, or
-     * back to where the robot was.
-     */
-    public void tuneDrivePid()
-    {
-        if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
-        {
-            if (!tuneDriveAtEndPoint)
-            {
-                robot.robotBase.driveBase.resetOdometry();
-                tuneDriveStartPoint = robot.robotBase.driveBase.getFieldPosition();
-                tuneDriveEndPoint = tuneDriveStartPoint.addRelativePose(
-                    new TrcPose2d(
-                        testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
-                        testChoices.getTurnTarget()));
-                tuneDriveAtEndPoint = false;
-            }
-            robot.robotBase.purePursuitDrive.setXPositionPidCoefficients(
-                testChoices.getXPidCoefficients());
-            robot.robotBase.purePursuitDrive.setYPositionPidCoefficients(
-                testChoices.getYPidCoefficients());
-            robot.robotBase.purePursuitDrive.setTurnPidCoefficients(
-                testChoices.getTurnPidCoefficients());
-            robot.robotBase.purePursuitDrive.setMoveOutputLimit(testChoices.getDrivePower());
-            robot.robotBase.purePursuitDrive.setRotOutputLimit(testChoices.getTurnPower());
-            robot.robotBase.purePursuitDrive.start(
-                false,
-                testChoices.getMaxVelocity(),
-                testChoices.getMaxAcceleration(),
-                testChoices.getMaxDeceleration(),
-                null,
-                tuneDriveAtEndPoint? tuneDriveStartPoint: tuneDriveEndPoint);
-            tuneDriveAtEndPoint = !tuneDriveAtEndPoint;
-        }
-    }   //tuneDrivePid
-
-    /**
-     * This method turns the subsystem that is being tuned on or off, with the target on the dashboard if it has one.
-     */
-    public void toggleTuneSubsystem()
-    {
-        String subsystemName = testChoices.getSubsystemName();
-        if (robot.shooterSubsystem != null && subsystemName.equalsIgnoreCase(Shooter.SUBSYSTEM_NAME))
-        {
-            // Toggle left and right shooter flywheels ON/OFF with velocity specified in Dashboard.
-            if (robot.shooterSubsystem.getLeftFlywheelTargetRPM() != 0.0)
-            {
-                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
-                robot.shooterSubsystem.stopFlywheel();
-            }
-            else
-            {
-                double flywheelRPM = testChoices.getSubsystemTargetParam();
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
-                robot.shooterSubsystem.setFlywheelRPM(flywheelRPM, flywheelRPM);
-            }
-        }
-        else if (robot.leftShooter != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.LSHOOTER_PRIMARY_MOTOR_NAME))
-        {
-            // Toggle left shooter flywheel ON/OFF with velocity specified in Dashboard.
-            if (robot.leftShooter.getShootMotor1TargetRPM() != 0.0)
-            {
-                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
-                robot.leftShooter.stopShootMotors();
-            }
-            else
-            {
-                double flywheelRPM = testChoices.getSubsystemTargetParam();
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
-                robot.leftShooter.setShootMotorRPM(flywheelRPM, null);
-            }
-        }
-        else if (robot.rightShooter != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.RSHOOTER_PRIMARY_MOTOR_NAME))
-        {
-            // Toggle right shooter flywheel ON/OFF with velocity specified in Dashboard.
-            if (robot.rightShooter.getShootMotor1TargetRPM() != 0.0)
-            {
-                robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Stop!", subsystemName);
-                robot.rightShooter.stopShootMotors();
-            }
-            else
-            {
-                double flywheelRPM = testChoices.getSubsystemTargetParam();
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: RPM=%f", subsystemName, flywheelRPM);
-                robot.rightShooter.setShootMotorRPM(flywheelRPM, null);
-            }
-        }
-        else if (robot.leftTransfer != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.LTRANSFER_MOTOR_NAME))
-        {
-            if (robot.leftTransfer.isActive())
-            {
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: Cancel Auto Left Transfer!", subsystemName);
-                robot.leftTransfer.cancel();
-            }
-            else
-            {
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: Start Auto Left Transfer!", subsystemName);
-                robot.leftTransfer.autoIntake(null);
-            }
-        }
-        else if (robot.rightTransfer != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.RTRANSFER_MOTOR_NAME))
-        {
-            if (robot.rightTransfer.isActive())
-            {
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: Cancel Auto Right Transfer!", subsystemName);
-                robot.rightTransfer.cancel();
-            }
-            else
-            {
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: Start Auto Right Transfer!", subsystemName);
-                robot.rightTransfer.autoIntake(null);
-            }
-        }
-        else if (robot.feeder != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.FEEDER_MOTOR_NAME))
-        {
-            if (robot.feeder.getPower() != 0.0)
-            {
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: Stop Feeder!", subsystemName);
-                robot.feeder.setPower(0.0);
-            }
-            else
-            {
-                robot.globalTracer.traceInfo(
-                    moduleName, ">>>>> Tune %s: Start Feeder!", subsystemName);
-                robot.feeder.setPower(1.0);
-            }
-        }
-        else if (robot.intakeSubsystem != null &&
-                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
-        {
-            boolean intakeOn = robot.intakeSubsystem.isIntakeOn();
-            robot.globalTracer.traceInfo(
-                moduleName, ">>>>> Tune %s: Turn %s Intake!",
-                subsystemName, intakeOn? "Off": "On");
-            robot.intakeSubsystem.setIntakeEnabled(!intakeOn);
-        }
-    }   //toggleTuneSubsystem
-
-    /**
-     * This method moves the subsystem that is being tuned to its next preset position.
+     * This method moves or stops the tune item named on the dashboard. Moving it first applies the tune parameters on
+     * the dashboard.
      *
-     * @param up specifies true to move to the next higher preset position, false to the next lower one.
+     * @param action specifies what to do with it.
      */
-    public void moveTuneSubsystem(boolean up)
+    public void tuneSubsystem(TuneAction action)
     {
-        String subsystemName = testChoices.getSubsystemName();
-        TrcMotor tuneMotor = null;
-        double powerLimit = 0.0;
+        // Stop the item that was moved, not the one on the dashboard: the name may have been changed since.
+        String tuneItemName =
+            action == TuneAction.Stop? TrcSubsystem.getTuneItemName(): testChoices.getSubsystemName();
 
-        if (robot.leftShooter != null && robot.leftShooter.tiltMotor != null &&
-            subsystemName.equalsIgnoreCase(Shooter.Params.LTILT_MOTOR_NAME))
-        {
-            tuneMotor = robot.leftShooter.tiltMotor;
-            powerLimit = Shooter.Params.TILT_POWER_LIMIT;
-        }
-        else if (robot.rightShooter != null && robot.rightShooter.tiltMotor != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.RTILT_MOTOR_NAME))
-        {
-            tuneMotor = robot.rightShooter.tiltMotor;
-            powerLimit = Shooter.Params.TILT_POWER_LIMIT;
-        }
-        else if (robot.turret != null &&
-                 subsystemName.equalsIgnoreCase(Shooter.Params.TURRET_MOTOR_NAME))
-        {
-            tuneMotor = robot.turret;
-            powerLimit = Shooter.Params.TURRET_POWER_LIMIT;
-        }
-        else if (robot.intake != null &&
-                 subsystemName.equalsIgnoreCase(Intake.Params.INTAKE_MOTOR_NAME))
-        {
-            tuneMotor = robot.intake;
-            powerLimit = Intake.Params.DEPLOYER_POWER_LIMIT;
-        }
-
-        if (tuneMotor != null)
-        {
-            robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: Position %s!", subsystemName, up? "up": "down");
-            if (up)
-            {
-                tuneMotor.presetPositionUp(moduleName, powerLimit);
-            }
-            else
-            {
-                tuneMotor.presetPositionDown(moduleName, powerLimit);
-            }
-        }
-    }   //moveTuneSubsystem
-
-    /**
-     * This method applies the tune parameters on the dashboard to the subsystem that is being tuned.
-     */
-    public void commitTuneParams()
-    {
-        robot.globalTracer.traceInfo(moduleName, ">>>>> Commit tune parameters to subsystem in test.");
-        commitTuneParams(testChoices.getSubsystemName());
-    }   //commitTuneParams
+        robot.globalTracer.traceInfo(moduleName, ">>>>> Tune %s: %s", tuneItemName, action);
+        TrcSubsystem.performTuneAction(action, tuneItemName);
+    }   //tuneSubsystem
 
     /**
      * This method shows the parameters of the subsystem that is being tuned on the dashboard.

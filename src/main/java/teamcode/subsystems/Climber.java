@@ -27,7 +27,6 @@ import frclib.motor.FrcMotorActuator;
 import frclib.motor.FrcMotorActuator.MotorType;
 import teamcode.Dashboard;
 import teamcode.FrcAuto;
-import teamcode.FrcTest;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
@@ -257,15 +256,27 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
     }   //subsystemControl
 
     /**
-     * This method is called to move the tune item if the subsystem owns it.
+     * This method is called to move the tune item if the subsystem owns it: to the tune target, or all the way up or
+     * down.
      *
      * @param action specifies the tune action to perform.
-     * @param subsystemName specifies the name of the tune item.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void tuneSubsystem(TuneAction action, String subsystemName)
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        // FrcTest moves the tune item.
+        if (tuneItemName.equalsIgnoreCase(Params.CLIMBER_MOTOR_NAME))
+        {
+            if (action == TuneAction.NextTargetUp || action == TuneAction.NextTargetDown)
+            {
+                dashboard.putNumber(
+                    DBKEY_TUNE_TARGET,
+                    action == TuneAction.NextTargetUp? Params.CLIMBER_EXTEND_POS: Params.CLIMBER_RETRACT_POS);
+                action = TuneAction.GoToTarget;
+            }
+            tunePositionMotor(
+                action, climber, Params.CLIMBER_MIN_POS, Params.CLIMBER_MAX_POS, Params.CLIMBER_POWER_LIMIT);
+        }
     }   //tuneSubsystem
 
     /**
@@ -320,27 +331,23 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
     }   //updateStatus
 
     /**
-     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the subsystem
-     * owns it.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard if the subsystem owns
+     * it. The target of a motor with position control is where it is, so it doesn't move before the target is changed.
      *
-     * @param subsystemName specifies the name of the tune item.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        if (subsystemName != null && !subsystemName.isEmpty())
+        if (tuneItemName.equalsIgnoreCase(Params.CLIMBER_MOTOR_NAME))
         {
-            if (subsystemName.equalsIgnoreCase(Params.CLIMBER_MOTOR_NAME))
-            {
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KP, Params.CLIMBER_MOTOR_PID_KP);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KI, Params.CLIMBER_MOTOR_PID_KI);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KD, Params.CLIMBER_MOTOR_PID_KD);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_KF, Params.CLIMBER_MOTOR_PID_KF);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_IZONE, Params.CLIMBER_MOTOR_PID_IZONE);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TOLERANCE, Params.CLIMBER_PID_TOLERANCE);
-                dashboard.putBoolean(Dashboard.DBKEY_TEST_SUBSYSTEM_SOFTWARE_PID, Params.CLIMBER_SOFTWARE_PID_ENABLED);
-                dashboard.putNumber(Dashboard.DBKEY_TEST_SUBSYSTEM_TARGET_PARAM, 0.0);
-            }
+            putTuneParams(
+                new TrcMotor.PidParams()
+                    .setPidCoefficients(
+                        Params.CLIMBER_MOTOR_PID_KP, Params.CLIMBER_MOTOR_PID_KI, Params.CLIMBER_MOTOR_PID_KD,
+                        Params.CLIMBER_MOTOR_PID_KF, Params.CLIMBER_MOTOR_PID_IZONE)
+                    .setPidControlParams(Params.CLIMBER_PID_TOLERANCE, Params.CLIMBER_SOFTWARE_PID_ENABLED),
+                climber.getPosition(), climber::getPosition, climber::getPidTarget);
         }
     }   //updateParamsToDashboard
 
@@ -354,7 +361,7 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
     {
         if (subsystemName != null && !subsystemName.isEmpty())
         {
-            TrcMotor.PidParams pidParams = FrcTest.testChoices.getSubsystemPidParameters();
+            TrcMotor.PidParams pidParams = getTuneParams();
             boolean foundMatch = false;
 
             if (subsystemName.equalsIgnoreCase(Params.CLIMBER_MOTOR_NAME))
