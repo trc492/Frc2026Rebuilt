@@ -72,10 +72,6 @@ public class RobotParams
         public static final boolean useVision                   = true;
         public static final boolean showVisionStatus            = !inCompetition;
         public static final boolean usePhotonVision             = true;
-        public static final boolean useOpenCvVision             = false;
-        public static final boolean useWebcamAprilTagVision     = false;
-        public static final boolean useWebcamColorBlobVision    = false;
-        public static final boolean useSolvePnp                 = false;
         public static final boolean useStreamCamera             = false;
         public static final boolean visionLocalizationEnabled   = true;
         // Master switches for Subsystems
@@ -90,7 +86,6 @@ public class RobotParams
         public static final boolean showDriveGraph              = false;
         public static final boolean showDrivePower              = false;
         public static final boolean useGyroAssist               = false;
-        public static final boolean useAntiTipping              = false;
         // Other Subsystems
         public static final boolean useLeftShooter              = true;
         public static final boolean useRightShooter             = true;
