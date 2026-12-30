@@ -46,7 +46,7 @@ Answer: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_
 7. **Dashboard:** open the dashboard (Elastic, with the team layout `elastic-layout.json`). Several tests read values there, mainly `DriveBase/RobotPose`, `Shooter/TurretPos` and the `Vision/` entries. Turn on `Preferences/DriveBaseStatus`, `Preferences/VisionStatus` and `Shooter/ShowStatus` so they update. The values update while the robot is enabled.
    - **Submitting the Auto choices:** the robot reads the `Auto/` choices (alliance, strategy, start position and so on) only when `Auto/ChoicesSubmit` is set to **true**. It goes back to false by itself when they are read. Submit after every change **and after every robot code restart**.
    - If you forget after a restart, the robot uses what the dashboard shows when you enable and logs a warning ("Auto choices were not submitted"). Submit anyway, so you know what it will run.
-   - `Auto/ChoicesSubmit` is not in the team layout. Add it to the Autonomous tab before the first session (it is a boolean under `SmartDashboard/Auto`).
+   - It is the "Submit choices" switch on the Autonomous tab. Load the current `elastic-layout.json` before the first session, older ones don't have it.
 8. **Field:** use the practice field with the AprilTags in place. Bring a tape measure, tape to mark a start position, and a measured 48 in line along the field length (X) and one across it (Y). Mark the blue-wall origin corner so you can measure poses from it.
 
 ## Tests
