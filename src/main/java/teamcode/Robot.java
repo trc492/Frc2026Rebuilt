@@ -38,6 +38,7 @@ import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
 import teamcode.gamepadprofiles.ProfileSelector;
 import teamcode.indicators.LEDIndicator;
+import teamcode.indicators.RumbleIndicator;
 import teamcode.subsystems.Climber;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Intake;
@@ -98,6 +99,9 @@ public class Robot extends FrcRobot
     public TaskAutoClimb autoClimbTask;
     // Selects the gamepad profiles, created by FrcTeleOp.
     public ProfileSelector profileSelector;
+    // Null if rumble is off or there is no such gamepad.
+    public RumbleIndicator driverRumble;
+    public RumbleIndicator operatorRumble;
 
     /**
      * Constructor: Creates an instance of the object. It creates and initializes all robot hardware and subsystems.

@@ -29,6 +29,7 @@ import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Shooter;
 import trclib.driverio.TrcGamepad;
 import trclib.driverio.TrcGamepad.ButtonType;
+import trclib.subsystem.TrcSubsystem;
 import trclib.subsystem.TrcSubsystem.TuneAction;
 
 /**
@@ -77,9 +78,12 @@ public class TestModeProfile
             gamepad.createProfile(driverId + NO_STICKS, driverId)
                 .registerAnalogControl(DriveBase.AnalogAction.DriveXYTurn)
                 .registerAnalogControl(DriveBase.AnalogAction.DriveLeftRightWheels);
-            // While the robot drives by itself for a tune item, any button stops it and does nothing else.
+            // While the robot or a mechanism moves by itself for a tune item, any button stops it and does nothing
+            // else.
             gamepad.createProfile(driverId + TUNE_SUBSYSTEM, driverId)
-                .setAnyButtonHandler((button, pressed) -> pressed && driveBase.stopTuneDriving());
+                .setAnyButtonHandler(
+                    (button, pressed) ->
+                        pressed && (driveBase.stopTuneDriving() || TrcSubsystem.stopCharacterization()));
         }
     }   //createDriverProfiles
 
@@ -98,6 +102,7 @@ public class TestModeProfile
                 .registerAnalogControl(Shooter.AnalogAction.Tilt)
                 .registerAnalogControl(Climber.AnalogAction.Climb);
             gamepad.createProfile(operatorId + TUNE_SUBSYSTEM, operatorId)
+                .setAnyButtonHandler((button, pressed) -> pressed && TrcSubsystem.stopCharacterization())
                 .registerButtonHandler(
                     ButtonType.Start, () -> test.tuneSubsystem(TuneAction.GoToTarget), test::loadTuneParams)
                 .registerButtonHandler(ButtonType.DpadUp, () -> test.tuneSubsystem(TuneAction.NextTargetUp))

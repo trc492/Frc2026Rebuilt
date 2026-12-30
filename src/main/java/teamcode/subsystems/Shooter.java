@@ -36,6 +36,7 @@ import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
 import teamcode.Robot;
 import teamcode.RobotParams;
+import trclib.command.CmdMechanismCharacterization;
 import trclib.dataprocessor.TrcLookupTable;
 import trclib.dataprocessor.TrcLookupTable.Interpolation;
 import trclib.motor.TrcMotor;
@@ -676,6 +677,27 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
         turretZeroCalCallbackEvent = new TrcEvent(instanceName + ".turretZeroCalCallback");
         tracer = leftShooter != null? leftShooter.tracer: rightShooter.tracer;
 
+        // Tune items that measure the gains.
+        if (leftShooter != null)
+        {
+            addShooterCharacterization(
+                leftShooter, Params.LSHOOTER_PRIMARY_MOTOR_NAME, Params.LTILT_MOTOR_NAME);
+        }
+
+        if (rightShooter != null)
+        {
+            addShooterCharacterization(
+                rightShooter, Params.RSHOOTER_PRIMARY_MOTOR_NAME, Params.RTILT_MOTOR_NAME);
+        }
+
+        if (turret != null)
+        {
+            addCharacterization(
+                Params.TURRET_MOTOR_NAME, turret,
+                CmdMechanismCharacterization.Params.forPosition(Params.TURRET_MIN_POS, Params.TURRET_MAX_POS)
+                    .setMaxPower(Params.TURRET_POWER_LIMIT));
+        }
+
         synchronized (goalTrackingState)
         {
             if (robot.robotBase != null)
@@ -691,6 +713,26 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
             }
         }
     }   //Shooter
+
+    /**
+     * This method adds the tune items that measure the gains of the flywheel and the tilt of a shooter.
+     *
+     * @param shooter specifies the shooter.
+     * @param shootMotorName specifies the name of the primary flywheel motor.
+     * @param tiltMotorName specifies the name of the tilt motor.
+     */
+    private void addShooterCharacterization(TrcShooter shooter, String shootMotorName, String tiltMotorName)
+    {
+        addCharacterization(
+            shootMotorName, shooter.getShootMotor1(), CmdMechanismCharacterization.Params.forVelocity());
+        if (shooter.getTiltMotor() != null)
+        {
+            addCharacterization(
+                tiltMotorName, shooter.getTiltMotor(),
+                CmdMechanismCharacterization.Params.forPosition(Params.TILT_MIN_POS, Params.TILT_MAX_POS)
+                    .setMaxPower(Params.TILT_POWER_LIMIT));
+        }
+    }   //addShooterCharacterization
 
     /**
      * This method returns the created left shooter.
@@ -2237,17 +2279,20 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                      leftShooter.tiltMotor != null)
             {
                 leftShooter.tiltMotor.setPositionPidParameters(pidParams, null);
+                applyTuneProfile(leftShooter.tiltMotor);
                 foundMatch = true;
             }
             else if (subsystemName.equalsIgnoreCase(Params.RTILT_MOTOR_NAME) && rightShooter != null &&
                      rightShooter.tiltMotor != null)
             {
                 rightShooter.tiltMotor.setPositionPidParameters(pidParams, null);
+                applyTuneProfile(rightShooter.tiltMotor);
                 foundMatch = true;
             }
             else if (subsystemName.equalsIgnoreCase(Params.TURRET_MOTOR_NAME) && turret != null)
             {
                 turret.setPositionPidParameters(pidParams, null);
+                applyTuneProfile(turret);
                 foundMatch = true;
             }
 

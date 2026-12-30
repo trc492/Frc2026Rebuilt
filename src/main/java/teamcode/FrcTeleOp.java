@@ -23,13 +23,13 @@
 package teamcode;
 
 import org.wpilib.driverstation.Alliance;
-import org.wpilib.driverstation.GenericHID.RumbleType;
 import org.wpilib.driverstation.MatchState;
 
 import teamcode.gamepadprofiles.AndrewProfile;
 import teamcode.gamepadprofiles.DefaultProfile;
 import teamcode.gamepadprofiles.ProfileSelector;
 import teamcode.gamepadprofiles.WynstonProfile;
+import teamcode.indicators.RumbleIndicator;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcRobot.RunMode;
 
@@ -49,7 +49,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
     private Alliance myAlliance;
     private int shiftIndex;
     private Alliance shiftAlliance;
-    private boolean rumbling;
+    private boolean rumbled;
 
     /**
      * Constructor: Create an instance of the object.
@@ -70,6 +70,17 @@ public class FrcTeleOp implements TrcRobot.RobotMode
             new AndrewProfile(robot);
             // The dashboard menus list the profiles created above.
             robot.profileSelector = new ProfileSelector(robot);
+            if (RobotParams.Preferences.useRumble)
+            {
+                if (robot.driverGamepad != null)
+                {
+                    robot.driverRumble = new RumbleIndicator("DriverRumble", robot.driverGamepad);
+                }
+                if (robot.operatorGamepad != null)
+                {
+                    robot.operatorRumble = new RumbleIndicator("OperatorRumble", robot.operatorGamepad);
+                }
+            }
         }
     }   //FrcTeleOp
 
@@ -92,7 +103,7 @@ public class FrcTeleOp implements TrcRobot.RobotMode
         myAlliance = FrcAuto.autoChoices.alliance;
         shiftIndex = 0;
         shiftAlliance = null;
-        rumbling = false;
+        rumbled = false;
         //
         // Enabling the gamepads.
         //
@@ -126,6 +137,8 @@ public class FrcTeleOp implements TrcRobot.RobotMode
         // Disabling the gamepads.
         //
         robot.profileSelector.setControlsEnabled(false);
+        if (robot.driverRumble != null) robot.driverRumble.reset();
+        if (robot.operatorRumble != null) robot.operatorRumble.reset();
     }   //stopMode
 
     /**
@@ -164,25 +177,18 @@ public class FrcTeleOp implements TrcRobot.RobotMode
                     robot.dashboard.putBoolean(
                         Dashboard.DBKEY_TELEOP_BLUE_SHIFT, myShift && myAlliance == Alliance.BLUE);
 
-                    if (!rumbling && !myShift && RobotParams.Preferences.useRumble && robot.driverGamepad != null)
+                    if (!rumbled && !myShift &&
+                        elapsedTime > RobotParams.Game.SHIFTS[shiftIndex] - RobotParams.Game.SHIFT_THRESHOLD)
                     {
-                        if (elapsedTime > RobotParams.Game.SHIFTS[shiftIndex] - RobotParams.Game.SHIFT_THRESHOLD)
-                        {
-                            robot.driverGamepad.setRumble(RumbleType.LEFT_RUMBLE, 1.0, 0.5);
-                            robot.driverGamepad.setRumble(RumbleType.RIGHT_RUMBLE, 1.0, 0.5);
-                            if (robot.operatorGamepad != null)
-                            {
-                                robot.operatorGamepad.setRumble(RumbleType.LEFT_RUMBLE, 1.0, 0.5);
-                                robot.operatorGamepad.setRumble(RumbleType.RIGHT_RUMBLE, 1.0, 0.5);
-                            }
-                            rumbling = true;
-                        }
+                        if (robot.driverRumble != null) robot.driverRumble.play(RumbleIndicator.SHIFT_STARTING);
+                        if (robot.operatorRumble != null) robot.operatorRumble.play(RumbleIndicator.SHIFT_STARTING);
+                        rumbled = true;
                     }
                 }
                 else if (elapsedTime >= RobotParams.Game.SHIFTS[shiftIndex])
                 {
                     // Move to the next shift.
-                    rumbling = false;
+                    rumbled = false;
                     shiftIndex++;
                     if (shiftIndex < RobotParams.Game.SHIFTS.length)
                     {

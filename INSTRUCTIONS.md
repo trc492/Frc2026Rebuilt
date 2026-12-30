@@ -213,8 +213,24 @@ public class SimTurretTest
 - The example doesn't run the robot's tasks. Tasks on the IO thread (`INPUT_TASK`, `OUTPUT_TASK`) run in a test after
   `TrcPeriodicThread.setRobotInitialized(true)`, in real time, so don't simulate the time in such a test. Tasks on the
   main thread run only if the test calls `TrcTaskMgr.executeTaskType` for them.
-- A whole path can be driven in the simulator, in real time. For a unit test, keep the calculation in its own class and
-  test that: give it a pose and a time, and check the velocities.
+- A whole path can be driven in the simulator. For a unit test, keep the calculation in its own class and test that:
+  give it a pose and a time, and check the velocities.
+
+### Faster than real time
+When the whole robot program runs in the simulator, its time can be stepped, so an auto takes seconds instead of 20
+seconds. Do it on a thread of your own, never on the main robot thread:
+
+```java
+SimHooks.pauseTiming();
+for (int i = 0; i < 2000; i++)
+{
+    // Runs one robot loop (10 msec) and waits until all threads of trclib are done with it.
+    SimHooks.stepTiming(0.01);
+}
+SimHooks.resumeTiming();
+```
+
+Set the dashboard choices and press Submit before you pause, because the dashboard still runs in real time.
 
 ## 6. What a PC can't tell you
 

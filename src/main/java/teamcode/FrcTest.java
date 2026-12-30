@@ -30,10 +30,10 @@ import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
 import teamcode.gamepadprofiles.TestModeProfile;
 import trclib.command.CmdDriveMotorsTest;
+import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdPidDrive;
 import trclib.command.CmdTimedDrive;
 import trclib.controller.TrcPidController;
-import trclib.dataprocessor.TrcUtil;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcCommand;
@@ -41,7 +41,6 @@ import trclib.robotcore.TrcRobot.RunMode;
 import trclib.subsystem.TrcDriveSubsystem;
 import trclib.subsystem.TrcSubsystem;
 import trclib.subsystem.TrcSubsystem.TuneAction;
-import trclib.timer.TrcTimer;
 
 /**
  * This class implements the code to run in Test Mode.
@@ -116,19 +115,9 @@ public class FrcTest extends FrcTeleOp
             dashboard.refreshKey(Dashboard.DBKEY_TEST_DRIVE_TIME, 0.0);  // in seconds
 
             dashboard.refreshKey(
-                Dashboard.DBKEY_TEST_SUBSYSTEM_NAME,
+                TrcSubsystem.DBKEY_TUNE_ITEM_NAME,
                 RobotParams.Preferences.testSubsystemName != null? RobotParams.Preferences.testSubsystemName: "");
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KP, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KI, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KD, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KF, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_IZONE, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_TOLERANCE, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_SOFTWARE_PID, false);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_TARGET, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KS, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KV, 0.0);
-            dashboard.refreshKey(TrcSubsystem.DBKEY_TUNE_KA, 0.0);
+            TrcSubsystem.publishTuneParams();
             dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TEST_AREA_LENGTH, 0.0);
             dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TEST_AREA_WIDTH, 0.0);
             dashboard.refreshKey(
@@ -177,7 +166,7 @@ public class FrcTest extends FrcTeleOp
         public String getSubsystemName()
         {
             return dashboard.getString(
-                Dashboard.DBKEY_TEST_SUBSYSTEM_NAME,
+                TrcSubsystem.DBKEY_TUNE_ITEM_NAME,
                 RobotParams.Preferences.testSubsystemName != null? RobotParams.Preferences.testSubsystemName: "");
         }   //getSubsystemName
 
@@ -207,13 +196,6 @@ public class FrcTest extends FrcTeleOp
     // The test that was selected when the mode started.
     private Test test = null;
     private TrcCommand testCommand = null;
-    // Drive Speed Test.
-    private double maxDriveVelocity = 0.0;
-    private double maxDriveAcceleration = 0.0;
-    private double maxDriveDeceleration = 0.0;
-    private double maxTurnVelocity = 0.0;
-    private double prevTime = 0.0;
-    private double prevVelocity = 0.0;
 
     public FrcTest(Robot robot)
     {
@@ -287,6 +269,14 @@ public class FrcTest extends FrcTeleOp
         //
         switch (test)
         {
+            case DRIVE_SPEED_TEST:
+                // Drive the robot with the gamepad: it measures the max velocity, acceleration and turn rate.
+                if (robot.robotBase != null)
+                {
+                    testCommand = new CmdDriveSpeedTest(moduleName + ".testCommand", robot.robotBase.driveBase);
+                }
+                break;
+
             case DRIVE_MOTORS_TEST:
                 if (robot.robotBase != null)
                 {
@@ -424,61 +414,6 @@ public class FrcTest extends FrcTeleOp
                 TrcSubsystem.updateTuneGraph();
                 break;
 
-            case DRIVE_SPEED_TEST:
-                if (robot.robotBase != null)
-                {
-                    double currTime = TrcTimer.getCurrentTime();
-                    TrcPose2d velPose = robot.robotBase.driveBase.getRobotVelocity();
-                    double velocity = TrcUtil.magnitude(velPose.x, velPose.y);
-                    double acceleration = 0.0;
-                    double deceleration = 0.0;
-                    double deltaTime = currTime - prevTime;
-
-                    if (prevTime != 0.0)
-                    {
-                        if (velocity > prevVelocity)
-                        {
-                            acceleration = (velocity - prevVelocity)/deltaTime;
-                        }
-                        else
-                        {
-                            deceleration = (prevVelocity - velocity)/deltaTime;
-                        }
-                    }
-
-                    if (velocity > maxDriveVelocity)
-                    {
-                        maxDriveVelocity = velocity;
-                    }
-
-                    if (acceleration > maxDriveAcceleration)
-                    {
-                        maxDriveAcceleration = acceleration;
-                    }
-
-                    if (deceleration > maxDriveDeceleration)
-                    {
-                        maxDriveDeceleration = deceleration;
-                    }
-
-                    if (velPose.angle > maxTurnVelocity)
-                    {
-                        maxTurnVelocity = velPose.angle;
-                    }
-
-                    prevTime = currTime;
-                    prevVelocity = velocity;
-
-                    robot.dashboard.displayPrintf(lineNum++, "Drive Vel: (%.1f/%.1f)", velocity, maxDriveVelocity);
-                    robot.dashboard.displayPrintf(
-                        lineNum++, "Drive Accel: (%.1f/%.1f)", acceleration, maxDriveAcceleration);
-                    robot.dashboard.displayPrintf(
-                        lineNum++, "Drive Decel: (%.1f/%.1f)", deceleration, maxDriveDeceleration);
-                    robot.dashboard.displayPrintf(
-                        lineNum++, "Turn Vel: (%.1f/%.1f)", velPose.angle, maxTurnVelocity);
-                }
-                break;
-
             default:
                 break;
         }
@@ -489,6 +424,14 @@ public class FrcTest extends FrcTeleOp
             {
                 case TUNE_SUBSYSTEM:
                     lineNum = robot.robotDriveBase.displayTuneStatus(lineNum);
+                    lineNum = TrcSubsystem.displayCharacterizationStatus(lineNum);
+                    break;
+
+                case DRIVE_SPEED_TEST:
+                    if (testCommand != null)
+                    {
+                        lineNum = ((CmdDriveSpeedTest) testCommand).displayStatus(lineNum);
+                    }
                     break;
 
                 case X_TIMED_DRIVE:

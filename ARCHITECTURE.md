@@ -318,7 +318,10 @@ motors, steer encoders and a simulated gyro instead of the real ones. The rest o
 - `teamcode/Simulation.java` describes what the motors of this robot move. A motor that isn't listed spins freely.
 - `TrcSimulator.setHardwareSimulated(false)` at the start of the `Robot` constructor creates the real motor objects
   instead, for a simulation with the vendor libraries.
-- There is no camera, no game piece, no wall and no wheel slip yet, and it runs in real time.
+- The threads and timers of `trclib` wait in WPILib's simulated time, so the time can be paused and stepped with
+  `SimHooks`, also faster than real time. `INSTRUCTIONS.md` shows how. A thread that doesn't use `TrcPeriodicThread` or
+  `TrcTimer` still runs in real time.
+- There is no camera, no game piece, no wall and no wheel slip yet.
 
 ## 11. What is still changing
 
