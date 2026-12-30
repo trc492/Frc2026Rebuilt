@@ -85,9 +85,9 @@ public class RobotParams
         public static final String testSubsystemName            = Shooter.Params.TURRET_MOTOR_NAME;
         // Drive Base Subsystem
         public static final boolean useDriveBase                = true;
-        public static final boolean showDriveBaseStatus         = !inCompetition;
         public static final boolean debugDriveBase              = false;
         public static final boolean debugPidDrive               = false;
+        public static final boolean showDriveGraph              = false;
         public static final boolean showDrivePower              = false;
         public static final boolean useGyroAssist               = false;
         public static final boolean useAntiTipping              = false;

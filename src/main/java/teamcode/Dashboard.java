@@ -35,24 +35,10 @@ public class Dashboard
     // Preferences.
     public static final String DBKEY_PREFERENCE_COMMSTATUS_MONITOR  = "Preferences/CommStatusMonitor";
     public static final String DBKEY_PREFERENCE_UPDATE_DASHBOARD    = "Preferences/UpdateDashboard";
-    public static final String DBKEY_PREFERENCE_DRIVEBASE_STATUS    = "Preferences/DriveBaseStatus";
-    public static final String DBKEY_PREFERENCE_DEBUG_DRIVEBASE     = "Preferences/DebugDriveBase";
-    public static final String DBKEY_PREFERENCE_DEBUG_PIDDRIVE      = "Preferences/DebugPidDrive";
     public static final String DBKEY_PREFERENCE_VISION_STATUS       = "Preferences/VisionStatus";
     public static final String DBKEY_PREFERENCE_SUBSYSTEM_STATUS    = "Preferences/SubsystemStatus";
     public static final String DBKEY_PREFERENCE_SUBSYSTEM_ZEROCAL   = "Preferences/SubsystemZeroCal";
     public static final String DBKEY_PREFERENCE_USE_RUMBLE          = "Preferences/UseRumble";
-
-    // Drive Base.
-    public static final String DBKEY_ROBOT_POSE                     = "DriveBase/RobotPose";
-    public static final String DBKEY_GYRO_YAW                       = "DriveBase/GyroYaw";
-    public static final String DBKEY_ROBOT_VEL                      = "DriveBase/RobotVel";
-    public static final String DBKEY_DRIVE_ENC                      = "DriveBase/DriveEnc";
-    public static final String DBKEY_STEER_FRONT                    = "DriveBase/SteerFront";
-    public static final String DBKEY_STEER_BACK                     = "DriveBase/SteerBack";
-    public static final String DBKEY_XPID_INFO                      = "DriveBase/XPidInfo";
-    public static final String DBKEY_YPID_INFO                      = "DriveBase/YPidInfo";
-    public static final String DBKEY_TURNPID_INFO                   = "DriveBase/TurnPidInfo";
 
     // Vision.
     public static final String DBKEY_VISION_RELOCALIZE              = "Vision/Relocalize";
@@ -213,23 +199,23 @@ public class Dashboard
         // Preferences.
         dashboard.refreshKey(DBKEY_PREFERENCE_COMMSTATUS_MONITOR, RobotParams.Preferences.useCommStatusMonitor);
         dashboard.refreshKey(DBKEY_PREFERENCE_UPDATE_DASHBOARD, RobotParams.Preferences.updateDashboard);
-        dashboard.refreshKey(DBKEY_PREFERENCE_DRIVEBASE_STATUS, RobotParams.Preferences.showDriveBaseStatus);
-        dashboard.refreshKey(DBKEY_PREFERENCE_DEBUG_DRIVEBASE, RobotParams.Preferences.debugDriveBase);
-        dashboard.refreshKey(DBKEY_PREFERENCE_DEBUG_PIDDRIVE, RobotParams.Preferences.debugPidDrive);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DEBUG_DRIVEBASE, RobotParams.Preferences.debugDriveBase);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DEBUG_PIDDRIVE, RobotParams.Preferences.debugPidDrive);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_SHOW_DRIVE_GRAPH, RobotParams.Preferences.showDriveGraph);
         dashboard.refreshKey(DBKEY_PREFERENCE_VISION_STATUS, RobotParams.Preferences.showVisionStatus);
         dashboard.refreshKey(DBKEY_PREFERENCE_SUBSYSTEM_STATUS, RobotParams.Preferences.showSubsystemStatus);
         dashboard.refreshKey(DBKEY_PREFERENCE_SUBSYSTEM_ZEROCAL, RobotParams.Preferences.zeroCalSubsystems);
         dashboard.refreshKey(DBKEY_PREFERENCE_USE_RUMBLE, RobotParams.Preferences.useRumble);
         // Drive Base.
-        dashboard.refreshKey(DBKEY_ROBOT_POSE, "");
-        dashboard.refreshKey(DBKEY_GYRO_YAW, 0.0);
-        dashboard.refreshKey(DBKEY_ROBOT_VEL, "");
-        dashboard.refreshKey(DBKEY_DRIVE_ENC, "");
-        dashboard.refreshKey(DBKEY_STEER_FRONT, "");
-        dashboard.refreshKey(DBKEY_STEER_BACK, "");
-        dashboard.refreshKey(DBKEY_XPID_INFO, "");
-        dashboard.refreshKey(DBKEY_YPID_INFO, "");
-        dashboard.refreshKey(DBKEY_TURNPID_INFO, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_ROBOT_POSE, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_GYRO_YAW, 0.0);
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_ROBOT_VEL, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DRIVE_ENC, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_STEER_FRONT, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_STEER_BACK, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_XPID_INFO, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_YPID_INFO, "");
+        dashboard.refreshKey(TrcDriveSubsystem.DBKEY_TURNPID_INFO, "");
         // Vision.
         dashboard.refreshKey(DBKEY_VISION_RELOCALIZE, RobotParams.Preferences.visionLocalizationEnabled);
         dashboard.refreshKey(DBKEY_SHOOTER_DISTANCE_TO_TARGET, 0.0);

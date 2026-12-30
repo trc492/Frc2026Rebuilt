@@ -458,6 +458,8 @@ public class FrcTest extends FrcTeleOp
                 if (robot.robotBase != null && robot.robotBase.pidDrive != null)
                 {
                     robot.robotBase.driveBase.resetOdometry();
+                    // Turn exactly as asked, even if it is more than 180 degrees.
+                    robot.robotBase.pidDrive.setWarpSpaceEnabled(false);
                     testCommand = new CmdPidDrive(
                         moduleName + ".testCommand", robot.robotBase.driveBase, robot.robotBase.pidDrive);
                     ((CmdPidDrive) testCommand).setPath(
@@ -527,6 +529,12 @@ public class FrcTest extends FrcTeleOp
             testCommand.cancel();
             // The next test may not have a command, it must not start this one again.
             testCommand = null;
+        }
+
+        if (robot.robotBase != null && robot.robotBase.pidDrive != null)
+        {
+            // The PID drive test turned it off.
+            robot.robotBase.pidDrive.setWarpSpaceEnabled(true);
         }
 
         super.stopMode(prevMode, nextMode);

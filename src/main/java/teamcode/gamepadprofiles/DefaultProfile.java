@@ -37,8 +37,8 @@ import trclib.driverio.TrcGamepad.ButtonType;
  * the sticks do. The profiles of the people are copies of them and only register the differences.
  *
  * To add a person, follow the steps below:
- * 1. Create a class like AndrewProfile. A driver creates a profile on robot.driverController, an operator on
- *    robot.operatorController. Somebody who does both creates both.
+ * 1. Create a class like AndrewProfile. A driver creates a profile on robot.driverGamepad, an operator on
+ *    robot.operatorGamepad. Somebody who does both creates both.
  * 2. Instantiate it in FrcTeleOp. It is then in the dashboard menu.
  * 3. To select it at the start, set RobotParams.Preferences.driverId or operatorId to its ID.
  */

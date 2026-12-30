@@ -34,7 +34,6 @@ import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
 import frclib.robotcore.FrcRobot;
 import frclib.sensor.FrcEncoder.EncoderType;
-import teamcode.Dashboard;
 import teamcode.FrcAuto;
 import teamcode.Robot;
 import teamcode.RobotParams;
@@ -43,13 +42,10 @@ import teamcode.vision.Vision;
 import trclib.controller.TrcPidController;
 import trclib.drivebase.TrcDriveBase;
 import trclib.drivebase.TrcDriveBase.DriveOrientation;
-import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.drivebase.TrcSwerveDrive;
 import trclib.drivebase.TrcWheelOdometry;
 import trclib.motor.TrcMotor;
-import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDbgTrace;
-import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.sensor.TrcEncoder;
 import trclib.subsystem.TrcDriveSubsystem;
@@ -190,9 +186,6 @@ public class DriveBase extends TrcDriveSubsystem
     private final Robot robot;
     private final FrcRobotBase.RobotInfo robotInfo;
     private final FrcRobotBase robotBase;
-    // Data log entries (see updateDataLog).
-    private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/pose");
-    private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/targetPose");
 
     /**
      * Constructor: Creates an instance of the object.
@@ -226,9 +219,8 @@ public class DriveBase extends TrcDriveSubsystem
         if (robotBase != null)
         {
             setDriveBase(
-                robotBase.driveBase,
-                robotBase.purePursuitDrive != null? robotBase.purePursuitDrive.getTurnPidCtrl(): null,
-                robotInfo.baseParams.turnPidTolerance, robotInfo.baseParams.turnPowerLimit);
+                robotBase.driveBase, robotInfo.baseParams, robotBase.purePursuitDrive, robotBase.pidDrive,
+                robotBase.imu, robotBase instanceof FrcSwerveBase? ((FrcSwerveBase) robotBase).steerEncoders: null);
         }
     }   //DriveBase
 
@@ -332,20 +324,6 @@ public class DriveBase extends TrcDriveSubsystem
         }
     }   //syncSteerEncoder
 
-    /**
-     * This method returns the PID controller state for display.
-     *
-     * @param pidCtrl specifies the PID controller.
-     * @return PID controller state string.
-     */
-    private String getPidStateInfo(TrcPidController pidCtrl)
-    {
-        return String.format(
-            "%s: Input=%.3f, Target=%.3f, Error=%.3f, Output=%.3f",
-            pidCtrl, pidCtrl.getCurrentInput(), pidCtrl.getPositionSetpoint(), pidCtrl.getError(),
-            pidCtrl.getOutput());
-    }   //getPidStateInfo
-
     //
     // Overrides TrcDriveSubsystem methods.
     //
@@ -436,119 +414,6 @@ public class DriveBase extends TrcDriveSubsystem
     {
         // The subsystem puts its status entries in updateStatus.
     }   //publishToDashboard
-
-    /**
-     * This method appends the subsystem state to its data log entries.
-     *
-     * @param slowLoop specifies true if this is a slow loop, false otherwise.
-     */
-    @Override
-    public void updateDataLog(boolean slowLoop)
-    {
-        if (robotBase != null)
-        {
-            poseEntry.append(robotBase.driveBase.getFieldPosition());
-            if (robotBase.purePursuitDrive != null && robotBase.purePursuitDrive.isActive())
-            {
-                TrcPose2d targetPose = robotBase.purePursuitDrive.getTargetFieldPosition();
-
-                if (targetPose != null)
-                {
-                    targetPoseEntry.append(targetPose);
-                }
-            }
-        }
-    }   //updateDataLog
-
-    /**
-     * This method update the dashboard with the subsystem status.
-     *
-     * @param lineNum specifies the starting line number to print the subsystem status.
-     * @param slowLoop specifies true if this is a slow loop, false otherwise.
-     * @return updated line number for the next subsystem to print.
-     */
-    @Override
-    public int updateStatus(int lineNum, boolean slowLoop)
-    {
-        if (robotBase == null)
-        {
-            return lineNum;
-        }
-
-        if (slowLoop)
-        {
-            dashboard.putString(Dashboard.DBKEY_ROBOT_POSE, robotBase.driveBase.getFieldPosition().toString());
-            if (robotBase.imu != null)
-            {
-                dashboard.putNumber(Dashboard.DBKEY_GYRO_YAW, robotBase.getGyroYaw());
-            }
-            dashboard.putString(Dashboard.DBKEY_ROBOT_VEL, robotBase.driveBase.getRobotVelocity().toString());
-            if (dashboard.getBoolean(
-                    Dashboard.DBKEY_PREFERENCE_DEBUG_DRIVEBASE, RobotParams.Preferences.debugDriveBase))
-            {
-                // DriveBase debug info.
-                double lfDriveEnc =
-                    robotBase.driveMotors[MotorIndex.FrontLeft.value].getPosition();
-                double rfDriveEnc =
-                    robotBase.driveMotors[MotorIndex.FrontRight.value].getPosition();
-                double lbDriveEnc =
-                    robotBase.driveMotors.length > 2?
-                        robotBase.driveMotors[MotorIndex.BackLeft.value].getPosition(): 0.0;
-                double rbDriveEnc =
-                    robotBase.driveMotors.length > 2?
-                    robotBase.driveMotors[MotorIndex.BackRight.value].getPosition(): 0.0;
-                dashboard.putString(
-                    Dashboard.DBKEY_DRIVE_ENC,
-                    String.format(
-                        "lf=%.0f, rf=%.0f, lb=%.0f, rb=%.0f, avg=%.0f",
-                        lfDriveEnc, rfDriveEnc, lbDriveEnc, rbDriveEnc,
-                        (lfDriveEnc + rfDriveEnc + lbDriveEnc + rbDriveEnc) / robotBase.driveMotors.length));
-                if (robotBase instanceof FrcSwerveBase)
-                {
-                    FrcSwerveBase swerveBase = (FrcSwerveBase) robotBase;
-                    dashboard.putString(
-                        Dashboard.DBKEY_STEER_FRONT,
-                        String.format(
-                            "angle/motorEnc/absEnc: lf=%.1f/%.3f/%.3f, rf=%.1f/%.3f/%.3f",
-                            swerveBase.swerveModules[MotorIndex.FrontLeft.value].getSteerAngle(),
-                            swerveBase.steerMotors[MotorIndex.FrontLeft.value].getMotorPosition(),
-                            swerveBase.steerEncoders[MotorIndex.FrontLeft.value].getRawPosition(),
-                            swerveBase.swerveModules[MotorIndex.FrontRight.value].getSteerAngle(),
-                            swerveBase.steerMotors[MotorIndex.FrontRight.value].getMotorPosition(),
-                            swerveBase.steerEncoders[MotorIndex.FrontRight.value].getRawPosition()));
-                    dashboard.putString(
-                        Dashboard.DBKEY_STEER_BACK,
-                        String.format(
-                            "angle/motorEnc/absEnc: lb=%.1f/%.3f/%.3f, rb=%.1f/%.3f/%.3f",
-                            swerveBase.swerveModules[MotorIndex.BackLeft.value].getSteerAngle(),
-                            swerveBase.steerMotors[MotorIndex.BackLeft.value].getMotorPosition(),
-                            swerveBase.steerEncoders[MotorIndex.BackLeft.value].getRawPosition(),
-                            swerveBase.swerveModules[MotorIndex.BackRight.value].getSteerAngle(),
-                            swerveBase.steerMotors[MotorIndex.BackRight.value].getMotorPosition(),
-                            swerveBase.steerEncoders[MotorIndex.BackRight.value].getRawPosition()));
-                }
-            }
-
-            if (dashboard.getBoolean(
-                Dashboard.DBKEY_PREFERENCE_DEBUG_PIDDRIVE, RobotParams.Preferences.debugPidDrive))
-            {
-                TrcPidController pidCtrl = robotBase.pidDrive.getXPidCtrl();
-                if (pidCtrl != null)
-                {
-                    dashboard.putString(Dashboard.DBKEY_XPID_INFO, getPidStateInfo(pidCtrl));
-                }
-                pidCtrl = robotBase.pidDrive.getYPidCtrl();
-                if (pidCtrl != null)
-                {
-                    dashboard.putString(Dashboard.DBKEY_YPID_INFO, getPidStateInfo(pidCtrl));
-                }
-                pidCtrl = robotBase.pidDrive.getTurnPidCtrl();
-                dashboard.putString(Dashboard.DBKEY_TURNPID_INFO, getPidStateInfo(pidCtrl));
-            }
-        }
-
-        return lineNum;
-    }   //updateStatus
 
     /**
      * This method is called to copy the current tune parameters of the tune item to the Dashboard if the
