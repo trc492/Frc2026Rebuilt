@@ -9,25 +9,10 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-// The bring-up program runs until teamcode is ported. Change this back to "teamcode.Main" then.
-def ROBOT_MAIN_CLASS = "bringup.Main"
+def ROBOT_MAIN_CLASS = "teamcode.Main"
 
-// SystemCore bring-up: compile only the code already ported to WPILib 2027. teamcode can't be built until all of frclib
-// is ported. The bringup package is a small robot program that checks the framework without any robot hardware.
-// AprilTag.json in vendordeps provides OpenCV, which the trclib vision classes use.
-sourceSets {
-    main {
-        java {
-            include 'bringup/**'
-            include 'trclib/**'
-            include 'frclib/**'
-            // Needs the PhotonVision library for WPILib 2027.
-            exclude 'frclib/vision/FrcPhotonVision.java'
-            // Needs the Playing With Fusion library for WPILib 2027.
-            exclude 'frclib/sensor/FrcCANTimeOfFlight.java'
-        }
-    }
-}
+// Needs the Playing With Fusion library for WPILib 2027. Remove this when it is in vendordeps.
+sourceSets.main.java.exclude 'frclib/sensor/FrcCANTimeOfFlight.java'
 
 // Define my targets (Systemcore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.

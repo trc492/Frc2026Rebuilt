@@ -49,8 +49,6 @@ If existing code and this file disagree, point it out and ask. Don't silently pi
 ### Rules for the contributed library
 - It is its own package next to `trclib` and `frclib`, never inside them. Its classes don't use the prefixes `Trc`,
   `Frc` or `Ftc`, so everybody can see where a class comes from.
-- `build.gradle` has a list of the folders to compile (`sourceSets`). Add the new folder there, or its code isn't
-  compiled.
 - **Dependencies go one way.** It may use `trclib`, `frclib` and WPILib. They never use it. It never uses `teamcode`.
 - **Build on the library, don't copy it.** Extend a library class, or keep one in a field and add to it. A copied
   class doesn't get our bug fixes. Before writing something new, check that `trclib`, `frclib` or WPILib doesn't

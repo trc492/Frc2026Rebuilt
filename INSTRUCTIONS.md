@@ -44,17 +44,8 @@ git submodule update --init
 ## 3. Set up your package
 
 1. Create the folder `src/main/java/mylib`. Every file in it starts with `package mylib;`, or a package below it.
-2. Add it to the list in `build.gradle`, or it isn't compiled:
-
-```
-sourceSets {
-    main {
-        java {
-            include 'mylib/**'
-```
-
-3. Tests go in `src/test/java/mylib`. They need no change in `build.gradle`.
-4. Keep the logic in classes that don't create hardware. Give them what they need in the constructor: a `TrcMotor`, a
+2. Tests go in `src/test/java/mylib`. Neither folder needs a change in `build.gradle`.
+3. Keep the logic in classes that don't create hardware. Give them what they need in the constructor: a `TrcMotor`, a
    number, or a `DoubleSupplier` for a sensor value. Such a class can be tested on a PC, a class that creates a real
    motor can't.
 
@@ -73,9 +64,9 @@ Run the commands in the repo folder, in the terminal of the WPILib VS Code. If G
 `JAVA_HOME` to the `jdk` folder of the WPILib installation (normally `C:\Users\Public\wpilib\2027\jdk`).
 
 What works in this repo today:
-- Compile and unit tests: `trclib`, `frclib` and your package.
-- `teamcode` is only compiled if `build.gradle` includes `teamcode/**`, and it needs the PhotonVision library. If your
-  clone doesn't have them yet, you can't build the robot program or use `simulateJava`. Ask before changing that.
+- Compile and unit tests: `trclib`, `frclib`, `teamcode` and your package.
+- `org/photonvision` has stand-ins for the PhotonVision library, which isn't released for our WPILib version yet. The
+  code compiles with them, but the cameras see nothing.
 - The simulator has a swerve drive base, a gyro and this robot's mechanisms (`teamcode/Simulation.java`). It has no
   camera, no game pieces and no walls: the robot drives through everything, and its wheels never slip.
 - `/TrcSimulation/RobotPose` in NetworkTables is where the simulated robot really is. Compare it with the pose that the
