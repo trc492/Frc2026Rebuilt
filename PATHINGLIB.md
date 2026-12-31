@@ -80,6 +80,7 @@ flowchart TD
 | `RoutePlanner` | Interface of `PathPlannerSearch`, so that another planner can replace it | New |
 | `ResumePoint` | Remembers where a path was left, creates the part to stop and the rest of the path | New |
 | `JoinSearch` | Calculates the way of a moving robot into a path on its own thread | New |
+| `StartPoseCheck` | Tells people before a match how to move the robot to its start pose. Never drives | New |
 
 `PathingMgr` uses `TrajectoryDrive` without changing it. The robot's numbers for PathPlanner are in `DriveBase`.
 
@@ -373,6 +374,11 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 | `pathingMgr/searchTarget` | Where it searches a route to |
 | `pathingMgr.search/duration`, `pathingMgr.joinSearch/duration` | How long the calculations take in seconds |
 
+**Before a match**, `StartPoseCheck` compares a measured pose with the start pose of the auto and returns a text for the
+dashboard, e.g. "Move 3.7 in forward, Move 3.3 in right, Turn 5.0 deg right". The directions are the ones of the robot.
+It knows no game, field or camera. In this robot, `useStartPositionCheck` turns it on, and `FrcDisabled` calls it with
+the pose of the cameras. They need at least two AprilTags in a frame.
+
 `POSE_UNKNOWN` has a gap: TeleOp restores the pose from the end of Autonomous, and that marks the heading as known, even
 if Autonomous never set a pose. So every auto must set its start pose, also one that doesn't drive.
 
@@ -443,6 +449,8 @@ timeout, bad targets, a wrong start, disabling, ownership, a big push, and a pla
 - [ ] Try "Pathfind Drive" in Test mode at low speed, then raise it
 - [ ] Compare with Pure Pursuit on the same path, several runs each
 - [ ] Check that every auto sets its start pose (section 9)
+- [ ] Once PhotonVision works: measure how far off the cameras are at the start positions, and set the tolerances in
+  `FrcDisabled`
 
 ### Code
 - [ ] Use it in an auto, then port `CmdBordieAuto`

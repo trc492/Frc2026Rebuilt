@@ -441,6 +441,21 @@ public class FrcAuto implements TrcRobot.RobotMode
     }   //loadDcmpChoreoPaths
 
     /**
+     * This method returns where the chosen autonomous starts.
+     *
+     * @return field pose of the robot in inches and degrees, null if the autonomous can start anywhere.
+     */
+    public TrcPose2d getStartPose()
+    {
+        return switch (autoChoices.strategy)
+        {
+            case REBUILT_AUTO, DCMP_AUTO, DCMP_CHOREO_AUTO, DISRUPT_AUTO -> robot.getRobotStartPosition(autoChoices);
+            case TRAJECTORY_DRIVE -> trajectoryStartPose;
+            default -> null;
+        };
+    }   //getStartPose
+
+    /**
      * This method checks if an autonomous command is running.
      *
      * @return true if autonomous command is running, false otherwise.

@@ -22,6 +22,7 @@
 
 package teamcode;
 
+import pathinglib.StartPoseCheck;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcRobot.RunMode;
 
@@ -30,11 +31,17 @@ import trclib.robotcore.TrcRobot.RunMode;
  */
 public class FrcDisabled implements TrcRobot.RobotMode
 {
+    // More than the cameras are usually off. Estimated, not measured.
+    private static final double START_POSITION_TOLERANCE = 2.0;     // in inches
+    private static final double START_HEADING_TOLERANCE = 2.0;      // in degrees
+    private static final double WRONG_START_DISTANCE = 36.0;        // in inches
+
     //
     // Global objects.
     //
-    @SuppressWarnings("unused")
     private final Robot robot;
+    // Null if it is off or there is no vision.
+    private final StartPoseCheck startPoseCheck;
 
     /**
      * Constructor: Create an instance of the object.
@@ -47,6 +54,8 @@ public class FrcDisabled implements TrcRobot.RobotMode
         // Create and initialize global objects.
         //
         this.robot = robot;
+        startPoseCheck = RobotParams.Preferences.useStartPositionCheck && robot.visionLocalizer != null?
+            new StartPoseCheck(START_POSITION_TOLERANCE, START_HEADING_TOLERANCE, WRONG_START_DISTANCE): null;
     }   //FrcDisabled
 
     //
@@ -98,6 +107,14 @@ public class FrcDisabled implements TrcRobot.RobotMode
     @Override
     public void periodic(double elapsedTime, boolean slowPeriodicLoop)
     {
+        if (startPoseCheck != null && slowPeriodicLoop)
+        {
+            robot.dashboard.putString(
+                Dashboard.DBKEY_AUTO_START_POSITION_CHECK,
+                FrcAuto.autoChoices.strategy == null? "Submit the auto choices first":
+                    startPoseCheck.check(
+                        robot.visionLocalizer.getStandingRobotPose(), ((FrcAuto) robot.getAutoMode()).getStartPose()));
+        }
     }   //periodic
 
 }   //class FrcDisabled

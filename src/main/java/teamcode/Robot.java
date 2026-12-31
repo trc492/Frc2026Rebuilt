@@ -392,10 +392,20 @@ public class Robot extends FrcRobot
      */
     public void setRobotStartPosition(FrcAuto.AutoChoices autoChoices)
     {
-        int startPosIndex = FrcAuto.autoChoices.startPos.value;
-        setRobotStartPosition(
-            adjustPoseByAlliance(FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]));
+        setRobotStartPosition(getRobotStartPosition(autoChoices));
     }   //setRobotStartPosition
+
+    /**
+     * This method returns the robot's starting position according to the autonomous choices.
+     *
+     * @param autoChoices specifies the autoChoices object to select the robot starting position.
+     * @return field pose of the robot in inches and degrees.
+     */
+    public TrcPose2d getRobotStartPosition(FrcAuto.AutoChoices autoChoices)
+    {
+        return adjustPoseByAlliance(
+            autoChoices.alliance, RobotParams.Game.blueStartPoses[autoChoices.startPos.value]);
+    }   //getRobotStartPosition
 
     /**
      * This method sets the robot's starting position.

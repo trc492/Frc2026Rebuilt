@@ -123,6 +123,7 @@ public class Dashboard
     public static final String DBKEY_AUTO_DRIVE_POWER               = "Auto/DrivePower";            //Number
 
     public static final String DBKEY_AUTO_CHOICES_SUBMIT            = "Auto/ChoicesSubmit";         //Boolean
+    public static final String DBKEY_AUTO_START_POSITION_CHECK      = "Auto/StartPositionCheck";    //String
 
     // TeleOp.
     public static final String DBKEY_TELEOP_DRIVER_PROFILE          = "TeleOp/DriverProfile";       //Choices
@@ -205,6 +206,7 @@ public class Dashboard
         dashboard.refreshKey(DBKEY_CLIMBER_SHOW_STATUS, RobotParams.Preferences.showClimberStatus);
         // Autonomous.
         dashboard.refreshKey(DBKEY_AUTO_CHOICES_SUBMIT, false);
+        dashboard.refreshKey(DBKEY_AUTO_START_POSITION_CHECK, "");
         // TeleOp.
         dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DRIVE_NORMAL_SCALE, TrcDriveSubsystem.DEF_DRIVE_NORMAL_SCALE);
         dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DRIVE_SLOW_SCALE, TrcDriveSubsystem.DEF_DRIVE_SLOW_SCALE);

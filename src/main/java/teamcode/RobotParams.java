@@ -73,6 +73,8 @@ public class RobotParams
         public static final boolean usePhotonVision             = true;
         public static final boolean useStreamCamera             = false;
         public static final boolean visionLocalizationEnabled   = true;
+        // Shows on the dashboard before a match how far the robot is from its start position. Not tested on a robot yet.
+        public static final boolean useStartPositionCheck       = false;
         // Master switches for Subsystems
         public static final boolean useSubsystems               = robotType == RobotType.RebuiltRobot;
         public static final boolean showSubsystemStatus         = true;

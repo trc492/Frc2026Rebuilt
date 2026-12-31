@@ -22,6 +22,7 @@
 
 package teamcode.vision;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import frclib.vision.FrcPhotonVision;
@@ -29,6 +30,8 @@ import teamcode.Dashboard;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.indicators.LEDIndicator;
+import trclib.pathdrive.TrcPose2d;
+import trclib.timer.TrcTimer;
 import trclib.vision.TrcVisionLocalizer;
 
 /**
@@ -39,10 +42,17 @@ import trclib.vision.TrcVisionLocalizer;
  */
 public class VisionLocalizer
 {
+    // Cameras don't see the AprilTags in every frame.
+    private static final double MAX_STANDING_POSE_AGE = 1.0;    // in seconds
+
     private final String moduleName = getClass().getSimpleName();
 
     private final Robot robot;
     private final TrcVisionLocalizer trcVisionLocalizer;
+    private final List<Supplier<TrcVisionLocalizer.VisionPose>> visionPoseSources;
+    // The last pose of any camera, and when its frame was taken.
+    private TrcPose2d latestPose = null;
+    private double latestPoseTime = 0.0;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -52,12 +62,12 @@ public class VisionLocalizer
     public VisionLocalizer(Robot robot)
     {
         this.robot = robot;
+        visionPoseSources = List.of(
+            getVisionPoseSource(robot.vision.leftShooterVision), getVisionPoseSource(robot.vision.rightShooterVision));
         trcVisionLocalizer = new TrcVisionLocalizer(
             moduleName, robot.robotBase.driveBase,
             new TrcVisionLocalizer.Params()
-                .setVisionPoseSource(
-                    getVisionPoseSource(robot.vision.leftShooterVision),
-                    getVisionPoseSource(robot.vision.rightShooterVision))
+                .setVisionPoseSource(visionPoseSources.get(0), visionPoseSources.get(1))
                 .setVisionStatusCallback(this::visionStatusCallback));
     }   //VisionLocalizer
 
@@ -109,11 +119,40 @@ public class VisionLocalizer
     private Supplier<TrcVisionLocalizer.VisionPose> getVisionPoseSource(FrcPhotonVision camera)
     {
         return () ->
-            camera != null && robot.shooterSubsystem != null && robot.shooterSubsystem.isTurretZeroCalibrated() &&
-            robot.dashboard.getBoolean(
-                Dashboard.DBKEY_VISION_RELOCALIZE, RobotParams.Preferences.visionLocalizationEnabled)?
-                camera.getVisionPose(): null;
+        {
+            TrcVisionLocalizer.VisionPose visionPose =
+                camera != null && robot.shooterSubsystem != null && robot.shooterSubsystem.isTurretZeroCalibrated() &&
+                robot.dashboard.getBoolean(
+                    Dashboard.DBKEY_VISION_RELOCALIZE, RobotParams.Preferences.visionLocalizationEnabled)?
+                    camera.getVisionPose(): null;
+
+            if (visionPose != null)
+            {
+                latestPose = visionPose.pose;
+                latestPoseTime = TrcTimer.getCurrentTime() - visionPose.ageSec;
+            }
+
+            return visionPose;
+        };
     }   //getVisionPoseSource
+
+    /**
+     * This method returns where the cameras see a robot that stands still, e.g. before a match. It doesn't change what
+     * the drive base thinks. Call it periodically on the main robot thread.
+     *
+     * @return field pose of the robot in inches and degrees, null if the cameras have not seen enough AprilTags lately.
+     */
+    public TrcPose2d getStandingRobotPose()
+    {
+        if (trcVisionLocalizer.getLocalizationMode() == TrcVisionLocalizer.LocalizationMode.Disabled)
+        {
+            // A frame can only be read once. While the localizer is on, it reads them.
+            for (Supplier<TrcVisionLocalizer.VisionPose> source: visionPoseSources) source.get();
+        }
+
+        return latestPose != null && TrcTimer.getCurrentTime() - latestPoseTime <= MAX_STANDING_POSE_AGE?
+            latestPose: null;
+    }   //getStandingRobotPose
 
     /**
      * This method is called when the cameras start or stop seeing AprilTags.
