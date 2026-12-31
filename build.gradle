@@ -21,6 +21,8 @@ sourceSets {
         runtimeClasspath = output + main.runtimeClasspath
     }
 }
+// Compile them with every build too, so an error there shows up right away.
+check.dependsOn simClasses
 
 // "gradlew run" opens the simulator. With -PsimAuto=fast, search or tune it runs the autonomous without a window and
 // faster than real time (see TrcSimAutoProgram). -PsimRuns=<number of runs>, -PsimAlliance=<Red or Blue> and
