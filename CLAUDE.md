@@ -43,6 +43,7 @@ If existing code and this file disagree, point it out and ask. Don't silently pi
 | --- | --- | --- | --- |
 | `trclib` | `trclib` (submodule) | Everything that isn't hardware specific. Shared by FTC and FRC | Library author only |
 | `frclib` | `frclib` (submodule) | Only hardware abstraction for FRC: motors, sensors, CAN devices | Library author only |
+| `trclibsim` | `src/sim/java/trclibsim` (submodule) | Runs autos in the simulator. Never in the robot program | Library author only |
 | Contributed library | its own folder next to them | New library features | Contributor |
 | `teamcode` | `teamcode` | This season's robot: subsystems, auto, parameters, tuned numbers | Team |
 
@@ -66,7 +67,8 @@ If existing code and this file disagree, point it out and ask. Don't silently pi
 ### How our libraries are divided (follow the same idea)
 - **`frclib` is very thin**, only hardware. Behavior belongs in `trclib`, so FTC and FRC get it automatically.
 - `trclib` may use WPILib, but never vendor libraries, the FTC SDK, `frclib` or `teamcode`.
-- `git status` must never show a change in `trclib` or `frclib`. Don't commit a different submodule version either.
+- `git status` must never show a change in `trclib`, `frclib` or `trclibsim`. Don't commit a different submodule
+  version either.
 
 ## 3. Design principles
 

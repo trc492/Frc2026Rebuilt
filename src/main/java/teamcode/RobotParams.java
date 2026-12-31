@@ -55,7 +55,6 @@ public class RobotParams
         public static final boolean useTraceLog                 = true;
         // Data log: the subsystem data of each mode in a wpilog file next to the trace log, for AdvantageScope.
         public static final boolean useDataLog                  = true;
-        public static final boolean useCommStatusMonitor        = false;
         // Sensors and Indicators
         public static final boolean usePressureSensor           = false;
         // Driver feedback

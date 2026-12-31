@@ -318,6 +318,10 @@ motors, steer encoders and a simulated gyro instead of the real ones. The rest o
 - `TrcSimDriveBase` moves the robot when its wheels turn. It has a subclass for swerve, mecanum and differential drive.
   `TrcSimulator.getDriveBase().getPose()` is where the robot really is.
 - `teamcode/Simulation.java` describes what the motors of this robot move. A motor that isn't listed spins freely.
+- `TrcSimRobotModel` describes the moving parts of a robot model for the 3D view of AdvantageScope: the pivot of each
+  part and the motor that moves it. `TrcRobot` publishes them at `/TrcSimulation/Components`.
+- `trclibsim` runs whole autos faster than real time (`-PsimAuto`, see `INSTRUCTIONS.md`). It is a submodule in
+  `src/sim/java`, so it never gets into the robot program. `src/sim/java/sim/SimMain.java` tells it about this robot.
 - `TrcSimulator.setHardwareSimulated(false)` at the start of the `Robot` constructor creates the real motor objects
   instead, for a simulation with the vendor libraries.
 - The threads and timers of `trclib` wait in WPILib's simulated time, so the time can be paused and stepped with
