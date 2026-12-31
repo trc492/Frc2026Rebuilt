@@ -22,36 +22,21 @@
 
 package sim;
 
-import java.io.OutputStream;
-import java.io.PrintStream;
-
 import org.wpilib.driverstation.Alliance;
-import org.wpilib.framework.RobotBase;
-import org.wpilib.hardware.hal.HAL;
-import org.wpilib.hardware.hal.simulation.SimulatorJNI;
-import org.wpilib.simulation.SimHooks;
-import org.wpilib.system.RobotController;
 
 import frclib.motor.FrcMotorActuator;
+import teamcode.FrcAuto;
 import teamcode.Robot;
-import trclib.simulation.TrcSimulator;
+import trclibsim.TrcSimAutoProgram;
 
 /**
- * This class runs the autonomous of the simulated robot faster than real time, without the simulator window. It is
- * started by "gradlew run" with one of these options (see build.gradle):
- * - -PsimAuto=fast: runs it once and prints where the robot was.
- * - -PsimAuto=search: runs it with different timings, to find out if it depends on perfect timing.
- * - -PsimAuto=tune: tunes the pure pursuit drive (see AutoTuner).
- * A SPARK MAX is a TrcSimMotor here because the simulated firmware of REV takes about 10 times longer than all the
- * rest. -PsimRev=true uses the firmware. The timing variation of search and tune doesn't reach it.
+ * This class is the main program of "gradlew run -PsimAuto=...", which runs the autonomous of this robot faster than
+ * real time. TrcSimAutoProgram describes the options and does the work. In addition:
+ * - -PsimRev=true: a SPARK MAX runs on the simulated firmware of REV, which takes about 10 times longer than all the
+ *   rest. Without it, it is a TrcSimMotor. The timing variation of search and tune doesn't reach the firmware.
  */
 public final class SimMain
 {
-    private static final long NANOS_PER_SECOND = 1_000_000_000L;
-    private static final double MAX_FIRST_CHANGE = 3.0;             // in inches
-
-    // The robot code prints too much for many runs, so they print here and the robot code doesn't.
-    static final PrintStream out = System.out;
     private static volatile Robot robot;
 
     /**
@@ -62,102 +47,48 @@ public final class SimMain
     }   //SimMain
 
     /**
-     * This method runs the autonomous as the options say, then ends the program.
+     * This method creates the robot.
+     *
+     * @return created robot.
      */
-    private static void runAutos()
+    private static Robot createRobot()
     {
-        int exitCode = 1;
-        try
-        {
-            // The robot is complete when WPILib starts its loop.
-            SimHooks.waitForProgramStart();
-            String mode = System.getProperty("simAuto");
-            String alliance = System.getProperty("simAlliance");
-            int numRuns = Integer.getInteger("simRuns", mode.equals("tune")? 160: 10);
-            AutoRunner runner = new AutoRunner(
-                robot, alliance != null? Alliance.valueOf(alliance.toUpperCase()): null);
-            long startTime = System.nanoTime();
-
-            switch (mode)
-            {
-                case "fast" -> out.println("SimAuto: " + runner.run(null, true));
-                case "search" -> search(runner, numRuns);
-                case "tune" ->
-                {
-                    // The first autonomous after a restart goes slightly differently, so it doesn't count.
-                    runner.run(null, false);
-                    new AutoTuner(robot, runner).tune(numRuns);
-                }
-                default -> throw new IllegalArgumentException("simAuto must be fast, search or tune: " + mode);
-            }
-            out.printf("Sim took %.1f s.%n", (System.nanoTime() - startTime)/1e9);
-            exitCode = 0;
-        }
-        catch (Throwable e)
-        {
-            e.printStackTrace();
-        }
-        out.flush();
-        // The threads of the robot code wait in simulated time, which has stopped, so a normal exit would wait forever.
-        Runtime.getRuntime().halt(exitCode);
-    }   //runAutos
+        FrcMotorActuator.setRevFirmwareEnabled(Boolean.getBoolean("simRev"));
+        robot = new Robot();
+        return robot;
+    }   //createRobot
 
     /**
-     * This method compares runs that have different timings with a run that has perfect timing.
+     * This method reads the autonomous choices and returns what the simulation has to know about the robot.
      *
-     * @param runner specifies the object that runs the autonomous.
-     * @param numRuns specifies the number of runs.
+     * @param alliance specifies the alliance, null to use the one of the dashboard.
+     * @return parameters of the simulation.
      */
-    private static void search(AutoRunner runner, int numRuns)
+    private static TrcSimAutoProgram.Params fetchParams(Alliance alliance)
     {
-        // The first autonomous after a restart goes slightly differently from all others, so it doesn't count. If it
-        // goes very differently, the autonomous changed a setting of the robot code that nothing changes back.
-        AutoRunner.Result first = runner.run(null, false), perfect = runner.run(null, true);
-        double change = perfect.getMaxDistance(first), maxOff = 0.0, maxEnd = 0.0;
-
-        out.println("SimSearch run 1: " + perfect);
-        if (change > MAX_FIRST_CHANGE)
+        if (robot.robotBase == null)
         {
-            out.printf(
-                "SimSearch WARNING: the first autonomous after a restart goes %.1f in off this path. The autonomous " +
-                "leaves a setting changed.%n", change);
+            throw new IllegalStateException("The robot has no drive base (see RobotParams.Preferences).");
         }
 
-        for (int run = 2; run <= numRuns; run++)
-        {
-            AutoRunner.Result result = runner.run((long) run, false);
-            double off = perfect.getMaxDistance(result), end = perfect.getEndDistance(result);
-            maxOff = Math.max(maxOff, off);
-            maxEnd = Math.max(maxEnd, end);
-            out.printf(
-                "SimSearch run %d: up to %.1f in off the path of run 1, ends %.1f in from it. %s%n",
-                run, off, end, result);
-        }
-        out.printf(
-            "SimSearch: up to %.1f in off the path of run 1, ends up to %.1f in from it.%n", maxOff, maxEnd);
-    }   //search
+        FrcAuto.autoChoices.fetchChoices();
+        if (alliance != null) FrcAuto.autoChoices.alliance = alliance;
 
+        return new TrcSimAutoProgram.Params()
+            .setAlliance(FrcAuto.autoChoices.alliance)
+            .setDriveBase(robot.robotBase.driveBase)
+            .setPurePursuitDrive(
+                robot.robotBase.purePursuitDrive, robot.robotInfo.baseParams, robot.robotInfo.ppdFollowingDistance);
+    }   //fetchParams
+
+    /**
+     * This method is the main program.
+     *
+     * @param args specifies the command line arguments, not used.
+     */
     public static void main(String... args)
     {
-        if (!"fast".equals(System.getProperty("simAuto")))
-        {
-            // Many runs: the robot code prints and logs nothing.
-            System.setOut(new PrintStream(OutputStream.nullOutputStream()));
-            TrcSimulator.setLogsEnabled(false);
-        }
-        // Every run is the same only if nothing runs before the clock stops, and if the clock starts at a whole second.
-        // It starts at how long the computer is on, and the rounding of the fraction can change when a loop sees that a
-        // waypoint is reached.
-        HAL.initialize();
-        SimHooks.pauseTiming();
-        SimulatorJNI.stepTiming(NANOS_PER_SECOND - RobotController.getMonotonicTime()%NANOS_PER_SECOND);
-        // WPILib exits with 0 if the robot code crashes. runAutos ends the program without running this.
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> Runtime.getRuntime().halt(1)));
-        Thread thread = new Thread(SimMain::runAutos, "SimAutos");
-        thread.setDaemon(true);
-        thread.start();
-        FrcMotorActuator.setRevFirmwareEnabled(Boolean.getBoolean("simRev"));
-        RobotBase.startRobot(() -> robot = new Robot());
+        TrcSimAutoProgram.start(SimMain::createRobot, SimMain::fetchParams);
     }   //main
 
 }   //class SimMain

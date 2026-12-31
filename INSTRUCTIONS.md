@@ -37,8 +37,9 @@ git merge origin/systemcore
 git submodule update --init
 ```
 
-- **Don't create a branch in `trclib` or `frclib`**, and never commit a change of these two folders. `git status` must
-  not list them. If it does, `git submodule update --init --force` puts them back and discards the changes in them.
+- **Don't create a branch in `trclib`, `frclib` or `trclibsim`**, and never commit a change of these three folders.
+  `git status` must not list them. If it does, `git submodule update --init --force` puts them back and discards the
+  changes in them.
 - Your code gets into `systemcore` only with a pull request that has been reviewed (section 7).
 
 ## 3. Set up your package
@@ -73,11 +74,12 @@ What works in this repo today:
   camera, no game pieces and no walls: the robot drives through everything, and its wheels never slip.
 - `.\gradlew run "-PsimAuto=fast"` runs one auto without a window in a few seconds. `search` instead of `fast` runs it
   many times with different timings, to see if it depends on perfect timing. `tune` tunes the Pure Pursuit drive. The
-  code is in `src/sim`. More options are described in `build.gradle`.
+  code is in `src/sim`: `trclibsim` does the work, `SimMain` tells it about this robot. More options are described in
+  `build.gradle`.
 - In the simulator window, a SPARK MAX runs on REV's simulated firmware. The fast runs use `TrcSimMotor` for it, because
   the firmware is about 10 times slower. `-PsimRev=true` turns the firmware on.
 - `src/main/AdvantageScope` has the robot model for AdvantageScope. The simulator publishes the poses of its moving
-  parts at `/Sim/Components`.
+  parts at `/TrcSimulation/Components`.
 - `/TrcSimulation/RobotPose` in NetworkTables is where the simulated robot really is. Compare it with the pose that the
   robot code calculates, e.g. on the field view of AdvantageScope.
 

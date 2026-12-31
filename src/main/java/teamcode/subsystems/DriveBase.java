@@ -76,6 +76,8 @@ public class DriveBase extends TrcDriveSubsystem
      */
     public static class RebuiltRobotInfo extends FrcSwerveBase.SwerveInfo
     {
+        public static final String[] STEER_MOTOR_NAMES          =
+            {"flSteerMotor", "frSteerMotor", "blSteerMotor", "brSteerMotor"};
         private static final double DRIVE_WHEEL_DIAMETER        = 3.885547663;  // inches
         private static final double DRIVE_MOTOR_GEAR_RATIO      = 5.51;
         private static final double STEER_MOTOR_GEAR_RATIO      = 468.0/35.1;
@@ -162,7 +164,7 @@ public class DriveBase extends TrcDriveSubsystem
                     FrcRobot.getTeamFolderPath() + RobotParams.Robot.STEER_ZERO_CAL_FILE_NAME)
                 .setSteerMotorInfo(
                     MotorType.CanTalonFx, RobotParams.HwConfig.CANBUS_CANIVORE, null,
-                    new String[] {"flSteerMotor", "frSteerMotor", "blSteerMotor", "brSteerMotor"},
+                    STEER_MOTOR_NAMES,
                     new int[] {
                         HwConfig.CANID_FLSTEER_MOTOR, HwConfig.CANID_FRSTEER_MOTOR,
                         HwConfig.CANID_BLSTEER_MOTOR, HwConfig.CANID_BRSTEER_MOTOR},

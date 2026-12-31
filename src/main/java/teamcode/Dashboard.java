@@ -33,7 +33,6 @@ import trclib.subsystem.TrcDriveSubsystem;
 public class Dashboard
 {
     // Preferences.
-    public static final String DBKEY_PREFERENCE_COMMSTATUS_MONITOR  = "Preferences/CommStatusMonitor";
     public static final String DBKEY_PREFERENCE_UPDATE_DASHBOARD    = "Preferences/UpdateDashboard";
     public static final String DBKEY_PREFERENCE_VISION_STATUS       = "Preferences/VisionStatus";
     public static final String DBKEY_PREFERENCE_SUBSYSTEM_STATUS    = "Preferences/SubsystemStatus";
@@ -159,7 +158,6 @@ public class Dashboard
     {
         dashboard = FrcDashboard.getInstance();
         // Preferences.
-        dashboard.refreshKey(DBKEY_PREFERENCE_COMMSTATUS_MONITOR, RobotParams.Preferences.useCommStatusMonitor);
         dashboard.refreshKey(DBKEY_PREFERENCE_UPDATE_DASHBOARD, RobotParams.Preferences.updateDashboard);
         dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DEBUG_DRIVEBASE, RobotParams.Preferences.debugDriveBase);
         dashboard.refreshKey(TrcDriveSubsystem.DBKEY_DEBUG_PIDDRIVE, RobotParams.Preferences.debugPidDrive);

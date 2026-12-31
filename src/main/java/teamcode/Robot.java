@@ -169,6 +169,7 @@ public class Robot extends FrcRobot
         if (TrcSimulator.isHardwareSimulated())
         {
             Simulation.addMechanisms();
+            Simulation.addRobotModel(this);
         }
 
         // Create and initialize RobotInfo. This must be done early because subsequent components may require it.
@@ -243,15 +244,6 @@ public class Robot extends FrcRobot
             }
         }
 
-        //
-        // Miscellaneous initializations.
-        //
-        // Enable LostComm detection.
-        if (dashboard.getBoolean(
-                Dashboard.DBKEY_PREFERENCE_COMMSTATUS_MONITOR, RobotParams.Preferences.useCommStatusMonitor))
-        {
-            enableCommLossStop();
-        }
         //
         // Create Robot Modes. This must be the last step.
         //
@@ -351,20 +343,6 @@ public class Robot extends FrcRobot
             CommandScheduler.getInstance().run();
         }
     }   //robotModePeriodic
-
-    /**
-     * This method is called at the end of every loop when the program runs in simulation. It also publishes where the
-     * parts of the simulated robot are.
-     */
-    @Override
-    public void simulationPeriodic()
-    {
-        super.simulationPeriodic();
-        if (TrcSimulator.isHardwareSimulated())
-        {
-            Simulation.publishComponents(this);
-        }
-    }   //simulationPeriodic
 
     /**
      * This method reads the choices made on the dashboard. It is called when they are submitted, so time consuming work
