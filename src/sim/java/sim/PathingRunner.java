@@ -20,7 +20,6 @@
  * SOFTWARE.
  */
 
-
 package sim;
 
 import org.wpilib.math.trajectory.HolonomicTrajectory;
@@ -33,6 +32,7 @@ import java.util.List;
 import pathinglib.ChoreoPath;
 import pathinglib.PathingMgr;
 import pathinglib.ResumePoint;
+import pathinglib.RoutePlanner;
 import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.Robot;
@@ -98,6 +98,7 @@ final class PathingRunner
         checkRejoin(trajectory);
         checkEnds(trajectory);
         checkOwnership(trajectory);
+        checkFailures(trajectory);
         SimMain.out.printf("SimPathing: center of the robot at least %.1f in from a hub%n", minHubDistance);
         check("stays away from the hubs", minHubDistance >= MIN_HUB_DISTANCE);
     }   //run
@@ -261,6 +262,89 @@ final class PathingRunner
             "only the owner can interrupt", resumePoint == null && secondEvent.isCanceled() && pathingMgr.isActive());
         pathingMgr.cancel();
     }   //checkOwnership
+
+    /**
+     * This method checks what happens if something is missing or goes wrong.
+     *
+     * @param trajectory specifies the trajectory.
+     */
+    private void checkFailures(HolonomicTrajectory trajectory)
+    {
+        TrcPose2d start = TrcPose2d.fromPose2d(trajectory.start().pose);
+
+        prepare(start);
+        pathingMgr.pathfindToPose(null, null, event, TIMEOUT);
+        check("no target is rejected", isRejected(PathingMgr.Result.INVALID_TARGET));
+        pathingMgr.resume(null, null, event, TIMEOUT);
+        check("nothing to resume is rejected", isRejected(PathingMgr.Result.NOT_FOLLOWING));
+        pathingMgr.followTrajectory(null, null, null, event, TIMEOUT);
+        check("no trajectory is rejected", isRejected(PathingMgr.Result.NO_ROUTE));
+
+        TrcEvent secondEvent = new TrcEvent("simSecondEvent");
+        pathingMgr.followTrajectory(null, trajectory, null, event, TIMEOUT);
+        step(500, true);
+        ResumePoint resumePoint = pathingMgr.interruptWith(null, null, secondEvent, TIMEOUT);
+        check(
+            "the robot drives on without a target",
+            resumePoint == null && secondEvent.isCanceled() && pathingMgr.isActive() && getSpeed() > 10.0);
+
+        // Somebody pushes the robot away.
+        step(1000, true);
+        TrcPose2d pose = getPose(), odometry = driveBase.getFieldPosition();
+        pose.x += 30.0;
+        odometry.x += 30.0;
+        TrcSimulator.getDriveBase().setPose(pose);
+        driveBase.setFieldPosition(odometry);
+        step(50, true);
+        check("a big push is off path", isRejected(PathingMgr.Result.OFF_PATH));
+        pathingMgr.resume(null, pathingMgr.getResumePoint(), event, TIMEOUT);
+        waitUntilDone("rejoin after a push");
+        check(
+            "finishes the trajectory after a push",
+            pathingMgr.getResult() == PathingMgr.Result.COMPLETED && pathingMgr.getResumePoint() == null &&
+            getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
+
+        // A planner that never answers, and no timeout.
+        PathingMgr deadMgr = new PathingMgr(
+            "simDeadMgr", driveBase, new TrajectoryDrive(
+                "simDeadDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams),
+            new RoutePlanner()
+            {
+                @Override
+                public void startSearch(TrcPose2d startPose, TrcPose2d startVelocity, TrcPose2d targetPose)
+                {
+                }   //startSearch
+
+                @Override
+                public Status getStatus()
+                {
+                    return Status.SEARCHING;
+                }   //getStatus
+
+                @Override
+                public HolonomicTrajectory getRoute()
+                {
+                    return null;
+                }   //getRoute
+            }, new PathingMgr.Params());
+        deadMgr.pathfindToPose(null, BEHIND_HUB, event, 0.0);
+        step(3000, true);
+        check(
+            "a dead planner ends the request",
+            !deadMgr.isActive() && event.isCanceled() && deadMgr.getResult() == PathingMgr.Result.NO_ROUTE &&
+            driveBase.getCurrentOwner() == null);
+
+        // TrajectoryDrive alone, as the autos use it.
+        TrajectoryDrive.Marker marker = new TrajectoryDrive.Marker("marker", 0.1, new TrcEvent("simMarker"));
+        TrajectoryDrive trajectoryDrive = new TrajectoryDrive(
+            "simRefusedDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
+        driveBase.acquireExclusiveAccess("simOther");
+        trajectoryDrive.start(null, trajectory, List.of(marker), event, TIMEOUT);
+        check(
+            "a refused drive cancels its events",
+            !trajectoryDrive.isActive() && event.isCanceled() && marker.event().isCanceled());
+        driveBase.releaseExclusiveAccess("simOther");
+    }   //checkFailures
 
     /**
      * This method stops the robot and puts it at a pose. Its odometry knows about it.

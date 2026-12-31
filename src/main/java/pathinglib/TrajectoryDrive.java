@@ -22,13 +22,13 @@
 
 package pathinglib;
 
-import java.util.List;
-
 import org.wpilib.math.kinematics.ChassisAccelerations;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.math.util.UnitConversions;
+
+import java.util.List;
 
 import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
@@ -196,7 +196,8 @@ public class TrajectoryDrive
      * @param trajectory specifies the trajectory with field poses, in the units of WPILib.
      * @param markers specifies the markers sorted by time, can be null if there are none.
      * @param event specifies the event to signal when the robot is at the end or the timeout has expired, can be null
-     *        if not provided. It is canceled if the drive is canceled or the robot gets too far away.
+     *        if not provided. It is canceled if the drive is canceled, the robot gets too far away, or the owner is
+     *        wrong. The events of the markers are canceled too.
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout. The robot may need longer than the
      *        trajectory to get to the end.
      */
@@ -218,7 +219,28 @@ public class TrajectoryDrive
             timedOutTime = timeout > 0.0? startTime + timeout: Double.POSITIVE_INFINITY;
             driveTaskObj.registerTask(TrcTaskMgr.TaskType.OUTPUT_TASK);
         }
+        else
+        {
+            // Whoever waits for a drive that never starts must not wait forever.
+            tracer.traceWarn(instanceName, "Not started, " + owner + " doesn't own the drive base.");
+            if (markers != null)
+            {
+                for (Marker marker: markers) cancelEvent(marker.event());
+            }
+            if (event != null) cancelEvent(event);
+        }
     }   //start
+
+    /**
+     * This method cancels an event, also if it still has the result of its last use.
+     *
+     * @param event specifies the event.
+     */
+    private static void cancelEvent(TrcEvent event)
+    {
+        event.clear();
+        event.cancel();
+    }   //cancelEvent
 
     /**
      * This method checks if a trajectory is being driven.

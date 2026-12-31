@@ -190,6 +190,11 @@ public class Robot extends FrcRobot
             }
         }
 
+        if (RobotParams.Preferences.usePathingMgr && pathingMgr == null)
+        {
+            globalTracer.traceWarn(moduleName, "There is no PathingMgr, it needs useTrajectoryDrive and a drive base.");
+        }
+
         // Create and initialize sensors and indicators.
         ledIndicator =
             RobotParams.Preferences.useLED && robotInfo.ledInfos != null? new LEDIndicator(robotInfo.ledInfos): null;

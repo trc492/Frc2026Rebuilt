@@ -20,11 +20,12 @@
  * SOFTWARE.
  */
 
-
 package pathinglib;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -238,9 +239,53 @@ public class PathPlannerSearchTest
         HolonomicTrajectory route = findRoute(IN_FRONT_OF_HUB, BEHIND_HUB);
 
         assertGoodRoute(route, IN_FRONT_OF_HUB, BEHIND_HUB);
-        // Half of the 34 inch robot.
-        assertTrue(getHubDistance(route) > 17.0, "distance=" + getHubDistance(route));
+        // Half of the diagonal of the 34 inch robot, so it can turn while it passes.
+        assertTrue(getHubDistance(route) > 24.0, "distance=" + getHubDistance(route));
     }   //goesAroundHub
+
+    /**
+     * This test drives from the blue wall past the corner of the hub. The first routes of PathPlanner cut that corner.
+     *
+     * @throws InterruptedException if the test is stopped.
+     */
+    @Test
+    public void doesNotCutCorner() throws InterruptedException
+    {
+        TrcPose2d start = new TrcPose2d(35.0, 149.0, 0.0), target = new TrcPose2d(395.0, 115.0, 0.0);
+        HolonomicTrajectory route = findRoute(start, target);
+
+        assertGoodRoute(route, start, target);
+        assertTrue(getHubDistance(route) > 24.0, "distance=" + getHubDistance(route));
+    }   //doesNotCutCorner
+
+    /**
+     * This test starts with the robot in front of the divider between the trench and the bump, with the target on the
+     * other side of it. It must drive around the divider, whose sides are 50.7 and 62.3 inches from the wall.
+     *
+     * @throws InterruptedException if the test is stopped.
+     */
+    @Test
+    public void getsAwayFromObstacle() throws InterruptedException
+    {
+        for (TrcPose2d start: new TrcPose2d[] {
+            new TrcPose2d(144.0, 257.0, 0.0), new TrcPose2d(149.0, 281.0, 30.0), new TrcPose2d(221.0, 61.0, 180.0)})
+        {
+            TrcPose2d target = new TrcPose2d(start.x < HUB_X[0]? 291.0: 100.0, HUB_Y, 90.0);
+            HolonomicTrajectory route = findRoute(start, target);
+
+            assertGoodRoute(route, start, target);
+            assertTrue(getHubDistance(route) > 24.0, "distance=" + getHubDistance(route));
+            for (HolonomicSample sample: route.getSamples())
+            {
+                TrcPose2d pose = TrcPose2d.fromPose2d(sample.pose);
+                double wallDistance = Math.min(pose.y, FIELD_WIDTH - pose.y);
+
+                assertFalse(
+                    Math.abs(pose.x - HUB_X[0]) < 23.5 && wallDistance > 40.0 && wallDistance < 73.0,
+                    "goes through the divider at " + pose);
+            }
+        }
+    }   //getsAwayFromObstacle
 
     /**
      * This test searches between random free places, always with the same seed.
@@ -269,7 +314,7 @@ public class PathPlannerSearchTest
             minDistance = Math.min(minDistance, getHubDistance(route));
         }
         System.out.println("Closest to a hub: " + minDistance + " in");
-        assertTrue(minDistance > 17.0, "distance=" + minDistance);
+        assertTrue(minDistance > 24.0, "distance=" + minDistance);
     }   //randomRoutesMissHubs
 
     /**
@@ -387,8 +432,8 @@ public class PathPlannerSearchTest
             through.add(new HolonomicSample(i*0.02, new Pose2d(x, HUB_Y*0.0254, Rotation2d.ZERO), null, null));
             beside.add(new HolonomicSample(i*0.02, new Pose2d(x, 90.0*0.0254, Rotation2d.ZERO), null, null));
         }
-        assertTrue(search.crossesObstacle(through));
-        assertFalse(search.crossesObstacle(beside));
+        assertNotNull(search.findObstacle(through));
+        assertNull(search.findObstacle(beside));
     }   //detectsLineThroughHub
 
     /**

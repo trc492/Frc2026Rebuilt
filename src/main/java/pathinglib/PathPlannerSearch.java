@@ -20,7 +20,6 @@
  * SOFTWARE.
  */
 
-
 package pathinglib;
 
 import com.pathplanner.lib.config.ModuleConfig;
@@ -47,6 +46,7 @@ import org.wpilib.math.trajectory.TrapezoidProfile;
 import org.wpilib.math.trajectory.TrapezoidProfileSample;
 import org.wpilib.math.util.UnitConversions;
 import org.wpilib.system.Filesystem;
+import org.wpilib.util.Pair;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -79,6 +79,10 @@ public class PathPlannerSearch implements RoutePlanner
     private static final double SAMPLE_PERIOD = 0.02;           // in seconds
     private static final double MIN_TIME_STEP = 1.0e-4;         // in seconds
     private static final double POSITION_TOLERANCE = 1.0e-3;    // in meters
+    // How far a route may cut the corner of a blocked area. The map has some room for it.
+    private static final double MAX_CORNER_CUT = 0.1;           // in meters
+    // How many corners are avoided before a search gives up.
+    private static final int MAX_BLOCKED_CORNERS = 3;
     // A robot that is slower in a wrong direction gets back to its route in a few inches.
     private static final double MAX_SIDE_VELOCITY = 1.5;        // in meters per second
 
@@ -131,7 +135,13 @@ public class PathPlannerSearch implements RoutePlanner
         {
             Map<String, Object> map = JsonMapper.builder().build().fromJsonObject(Files.readString(mapFile));
             List<?> rows = (List<?>) map.get("grid");
+            Map<?, ?> fieldSize = (Map<?, ?>) map.get("field_size");
 
+            // PathPlanner ignores the whole map if one of these is missing.
+            if (!(fieldSize.get("x") instanceof Number) || !(fieldSize.get("y") instanceof Number))
+            {
+                throw new IOException(instanceName + ": " + mapFile + " has no field size.");
+            }
             cellSize = ((Number) map.get("nodeSizeMeters")).doubleValue();
             blocked = new boolean[rows.size()][];
             for (int y = 0; y < blocked.length; y++)
@@ -173,7 +183,7 @@ public class PathPlannerSearch implements RoutePlanner
                 }
             }
         }
-        if (first != null) findRoute(new Request(Pose2d.ZERO, first, Translation2d.ZERO, last));
+        if (first != null) tryFindRoute(new Request(Pose2d.ZERO, first, Translation2d.ZERO, last));
     }   //warmUp
 
     /**
@@ -196,7 +206,7 @@ public class PathPlannerSearch implements RoutePlanner
             UnitConversions.inchesToMeters(startVelocity.x), UnitConversions.inchesToMeters(startVelocity.y));
 
         route = null;
-        if (isBlocked(target.getX(), target.getY(), 0))
+        if (isBlocked(target.getX(), target.getY()))
         {
             request = null;
             status = Status.INVALID_TARGET;
@@ -248,23 +258,15 @@ public class PathPlannerSearch implements RoutePlanner
      *
      * @param x specifies the X position in meters in the frame of PathPlanner.
      * @param y specifies the Y position in meters in the frame of PathPlanner.
-     * @param depth specifies how many cells the place must be inside the blocked area, 0 for any blocked cell.
      * @return true if it is blocked, false if it is free. An invalid position (NaN) is blocked.
      */
-    private boolean isBlocked(double x, double y, int depth)
+    private boolean isBlocked(double x, double y)
     {
+        // A NaN would become cell 0.
         if (!Double.isFinite(x) || !Double.isFinite(y)) return true;
 
         int column = (int) Math.floor(x/cellSize), row = (int) Math.floor(y/cellSize);
-        for (int i = row - depth; i <= row + depth; i++)
-        {
-            for (int j = column - depth; j <= column + depth; j++)
-            {
-                if (i >= 0 && i < blocked.length && j >= 0 && j < blocked[i].length && !blocked[i][j]) return false;
-            }
-        }
-
-        return true;
+        return row < 0 || row >= blocked.length || column < 0 || column >= blocked[row].length || blocked[row][column];
     }   //isBlocked
 
     /**
@@ -276,7 +278,7 @@ public class PathPlannerSearch implements RoutePlanner
     private void searchTask(Object context)
     {
         Request currRequest;
-        HolonomicTrajectory newRoute = null;
+        HolonomicTrajectory newRoute;
         Status newStatus = Status.NO_ROUTE;
 
         synchronized (this)
@@ -285,18 +287,10 @@ public class PathPlannerSearch implements RoutePlanner
         }
         if (currRequest == null) return;
 
-        try
+        newRoute = tryFindRoute(currRequest);
+        if (newRoute != null)
         {
-            newRoute = findRoute(currRequest);
-            if (newRoute != null)
-            {
-                newStatus = getSideVelocity(currRequest, newRoute) <= MAX_SIDE_VELOCITY? Status.FOUND: Status.TOO_FAST;
-            }
-        }
-        catch (RuntimeException e)
-        {
-            // An error in PathPlanner must not end this thread.
-            tracer.traceErr(instanceName, "PathPlanner failed: " + e);
+            newStatus = getSideVelocity(currRequest, newRoute) <= MAX_SIDE_VELOCITY? Status.FOUND: Status.TOO_FAST;
         }
 
         synchronized (this)
@@ -310,6 +304,26 @@ public class PathPlannerSearch implements RoutePlanner
             }
         }
     }   //searchTask
+
+    /**
+     * This method finds a route. A problem in PathPlanner must not end the search thread or the robot program.
+     *
+     * @param currRequest specifies what to find.
+     * @return route in our field frame, null if there is none.
+     */
+    private HolonomicTrajectory tryFindRoute(Request currRequest)
+    {
+        try
+        {
+            return findRoute(currRequest);
+        }
+        catch (RuntimeException | LinkageError e)
+        {
+            // PathPlanner isn't made for our version of WPILib, so a class can be missing.
+            tracer.traceErr(instanceName, "PathPlanner failed: " + e);
+            return null;
+        }
+    }   //tryFindRoute
 
     /**
      * This method finds a route. It blocks until it is found.
@@ -327,27 +341,80 @@ public class PathPlannerSearch implements RoutePlanner
         }
         else
         {
-            PathPlannerPath path = searchPath(currRequest);
-            if (path == null) return null;
+            List<Pair<Translation2d, Translation2d>> corners = new ArrayList<>();
+            Translation2d size = new Translation2d(cellSize, cellSize);
 
-            // PathPlanner thinks that a robot can change its direction at once. So give it only the velocity that the
-            // robot has in the direction of the route.
-            Waypoint first = path.getWaypoints().get(0);
-            Translation2d direction = first.nextControl().minus(first.anchor());
-            direction = direction.div(direction.getNorm());
-            Translation2d velocity = direction.times(Math.max(currRequest.startVelocity.dot(direction), 0.0));
-            Rotation2d heading = currRequest.start.getRotation();
-
-            samples = toSamples(
-                path.generateTrajectory(
-                    new ChassisVelocities(velocity.getX(), velocity.getY(), 0.0).toRobotRelative(heading), heading,
-                    robotConfig).getStates());
-            if (samples == null || crossesObstacle(samples)) return null;
+            samples = searchRoute(currRequest);
+            Translation2d corner = samples != null? findObstacle(samples): null;
+            while (corner != null && corners.size() < MAX_BLOCKED_CORNERS)
+            {
+                // Block the place where the route cuts the corner, so that PathPlanner goes around it.
+                corners.add(Pair.of(corner.minus(size), corner.plus(size)));
+                pathfinder.setDynamicObstacles(corners, currRequest.start.getTranslation());
+                samples = searchRoute(currRequest);
+                corner = samples != null? findObstacle(samples): null;
+            }
+            if (!corners.isEmpty()) pathfinder.setDynamicObstacles(List.of(), currRequest.start.getTranslation());
+            if (corner != null) samples = null;
+            if (samples == null && isBlocked(currRequest.start.getX(), currRequest.start.getY()))
+            {
+                // The robot is so close to an obstacle that PathPlanner wants to drive through it.
+                return findRouteFromFreePlace(currRequest);
+            }
+            if (samples == null) return null;
         }
 
         return new HolonomicTrajectory(
             samples.stream().map(sample -> sample.relativeTo(currRequest.fieldOrigin)).toList());
     }   //findRoute
+
+    /**
+     * This method finds a route for a robot that is in a blocked area: straight to the closest free place, stop, and
+     * from there to the target.
+     *
+     * @param currRequest specifies what to find.
+     * @return route in our field frame, null if there is none.
+     */
+    private HolonomicTrajectory findRouteFromFreePlace(Request currRequest)
+    {
+        Pose2d start = currRequest.start, freePlace = null;
+        double minDistance = Double.POSITIVE_INFINITY;
+
+        for (int y = 0; y < blocked.length; y++)
+        {
+            for (int x = 0; x < blocked[y].length; x++)
+            {
+                Pose2d place = new Pose2d((x + 0.5)*cellSize, (y + 0.5)*cellSize, start.getRotation());
+                double distance = place.getTranslation().getDistance(start.getTranslation());
+
+                if (!blocked[y][x] && distance < minDistance)
+                {
+                    minDistance = distance;
+                    freePlace = place;
+                }
+            }
+        }
+        if (freePlace == null) return null;
+
+        // The free place is not blocked, so this doesn't come here again.
+        HolonomicTrajectory rest = findRoute(
+            new Request(currRequest.fieldOrigin, freePlace, Translation2d.ZERO, currRequest.target));
+        if (rest == null) return null;
+
+        List<HolonomicSample> samples = new ArrayList<>();
+        for (HolonomicSample sample: createShortRoute(start, freePlace))
+        {
+            samples.add(sample.relativeTo(currRequest.fieldOrigin));
+        }
+        double startTime = samples.remove(samples.size() - 1).time;
+        for (HolonomicSample sample: rest.getSamples())
+        {
+            samples.add(
+                new HolonomicSample(startTime + sample.time, sample.pose, sample.velocity, sample.acceleration));
+        }
+
+        return new HolonomicTrajectory(samples);
+    }   //findRouteFromFreePlace
 
     /**
      * This method calculates how fast the robot moves in a direction that is not the one of its route.
@@ -366,15 +433,18 @@ public class PathPlannerSearch implements RoutePlanner
     }   //getSideVelocity
 
     /**
-     * This method lets PathPlanner search and waits for the result.
+     * This method lets PathPlanner search and waits for the result. PathPlanner improves its path several times, and
+     * the last one that stays away from the obstacles is used.
      *
      * @param currRequest specifies what to find.
-     * @return path of PathPlanner, null if it has none in time.
+     * @return samples of the route, null if there is none in time. If all of them go through an obstacle, the last one.
      */
-    private PathPlannerPath searchPath(Request currRequest)
+    private List<HolonomicSample> searchRoute(Request currRequest)
     {
         GoalEndState endState = new GoalEndState(0.0, currRequest.target.getRotation());
-        PathPlannerPath path = null;
+        List<HolonomicSample> route = null;
+        boolean found = false;
+        boolean improving = false;
         long endTime = System.nanoTime() + MAX_SEARCH_NANOS;
 
         // PathPlanner ignores a start in the same cell as the last one, and would keep the old start position. So give
@@ -390,8 +460,14 @@ public class PathPlannerSearch implements RoutePlanner
                 // It can still be the result of the search before.
                 if (newPath != null && isPathOf(currRequest, newPath))
                 {
-                    if (path == null) endTime = Math.min(endTime, System.nanoTime() + IMPROVE_NANOS);
-                    path = newPath;
+                    List<HolonomicSample> samples = createSamples(currRequest, newPath);
+
+                    boolean isFree = samples != null && findObstacle(samples) == null;
+
+                    if (isFree || !found) route = samples;
+                    found |= isFree;
+                    if (!improving) endTime = Math.min(endTime, System.nanoTime() + IMPROVE_NANOS);
+                    improving = true;
                 }
             }
 
@@ -407,8 +483,8 @@ public class PathPlannerSearch implements RoutePlanner
             }
         }
 
-        return path;
-    }   //searchPath
+        return route;
+    }   //searchRoute
 
     /**
      * This method checks if a path belongs to a request.
@@ -425,6 +501,29 @@ public class PathPlannerSearch implements RoutePlanner
                waypoints.get(waypoints.size() - 1).anchor().getDistance(currRequest.target.getTranslation()) <
                POSITION_TOLERANCE;
     }   //isPathOf
+
+    /**
+     * This method calculates the timing of a path with PathPlanner.
+     *
+     * @param currRequest specifies the start of the path.
+     * @param path specifies the path of PathPlanner.
+     * @return samples, null if the path can't be driven.
+     */
+    private List<HolonomicSample> createSamples(Request currRequest, PathPlannerPath path)
+    {
+        // PathPlanner thinks that a robot can change its direction at once. So give it only the velocity that the
+        // robot has in the direction of the route.
+        Waypoint first = path.getWaypoints().get(0);
+        Translation2d direction = first.nextControl().minus(first.anchor());
+        direction = direction.div(direction.getNorm());
+        Translation2d velocity = direction.times(Math.max(currRequest.startVelocity.dot(direction), 0.0));
+        Rotation2d heading = currRequest.start.getRotation();
+
+        return toSamples(
+            path.generateTrajectory(
+                new ChassisVelocities(velocity.getX(), velocity.getY(), 0.0).toRobotRelative(heading), heading,
+                robotConfig).getStates());
+    }   //createSamples
 
     /**
      * This method converts the states of PathPlanner, which have no accelerations.
@@ -477,27 +576,35 @@ public class PathPlannerSearch implements RoutePlanner
 
     /**
      * This method checks a route with the map. If there is no way to the target, PathPlanner returns a straight line
-     * through the obstacles. It also rounds the corners of a good route a bit, which may touch a blocked cell.
+     * through the obstacles. It also rounds the corners of a good route, sometimes too much.
      *
      * @param samples specifies the route in the frame of PathPlanner.
-     * @return true if it goes through an obstacle, false otherwise.
+     * @return first place that is in an obstacle in the frame of PathPlanner, null if there is none.
      */
-    boolean crossesObstacle(List<HolonomicSample> samples)
+    Translation2d findObstacle(List<HolonomicSample> samples)
     {
         boolean wasFree = false;
 
         for (HolonomicSample sample: samples)
         {
-            Translation2d position = sample.pose.getTranslation();
-            boolean isInside = isBlocked(position.getX(), position.getY(), 1);
+            double x = sample.pose.getX(), y = sample.pose.getY();
+            boolean isInside = true;
 
+            // It is too far inside if no free place is near.
+            for (int i = -1; i <= 1 && isInside; i++)
+            {
+                for (int j = -1; j <= 1 && isInside; j++)
+                {
+                    isInside = isBlocked(x + i*MAX_CORNER_CUT, y + j*MAX_CORNER_CUT);
+                }
+            }
             // A robot that touches an obstacle starts in a blocked cell and may drive out of it.
-            if (isInside && wasFree) return true;
+            if (isInside && wasFree) return sample.pose.getTranslation();
             if (!isInside) wasFree = true;
         }
 
-        return false;
-    }   //crossesObstacle
+        return null;
+    }   //findObstacle
 
     /**
      * This method creates a straight route from standing still, for a short distance or a turn in place.

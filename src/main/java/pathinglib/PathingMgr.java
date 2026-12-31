@@ -20,7 +20,6 @@
  * SOFTWARE.
  */
 
-
 package pathinglib;
 
 import org.wpilib.math.trajectory.HolonomicSample;
@@ -56,7 +55,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         COMPLETED,
         TIMED_OUT,
         CANCELED,
-        // There is no way to the target, or no planner.
+        // There is no way to the target, no trajectory, or no planner that answers.
         NO_ROUTE,
         // The target is in an obstacle or outside of the field.
         INVALID_TARGET,
@@ -159,6 +158,9 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
 
     }   //class Params
 
+    // A planner that works needs much less.
+    private static final double MAX_SEARCH_TIME = 2.0;      // in seconds
+
     private final String instanceName;
     private final TrcDriveBase driveBase;
     private final TrajectoryDrive trajectoryDrive;
@@ -184,6 +186,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // The trajectory to come back to, null if none.
     private ResumePoint resumePoint = null;
     private double rejoinTime = 0.0;
+    // Where the last planned trajectory was left, null if it was finished.
+    private ResumePoint leftPoint = null;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -200,6 +204,12 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         Params params)
     {
         super(instanceName);
+        if (!(params.stopAcceleration > 0.0 && params.rejoinAcceleration > 0.0 && params.rejoinLookaheadTime > 0.0))
+        {
+            throw new IllegalArgumentException(
+                instanceName + ": the accelerations and the lookahead time must be positive.");
+        }
+
         this.instanceName = instanceName;
         this.driveBase = driveBase;
         this.trajectoryDrive = trajectoryDrive;
@@ -224,7 +234,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         String owner, HolonomicTrajectory trajectory, List<TrajectoryDrive.Marker> markers, TrcEvent event,
         double timeout)
     {
-        boolean started = startRequest(owner, State.DRIVE_TRAJECTORY, event, timeout);
+        boolean started =
+            startRequest(owner, State.DRIVE_TRAJECTORY, trajectory != null? null: Result.NO_ROUTE, event, timeout);
 
         if (started) drive(trajectory, markers != null? markers: List.of());
         return started;
@@ -234,14 +245,16 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
      * This method finds a way to a pose, drives there and stops. It returns right away.
      *
      * @param owner specifies the owner of the drive base, null to let this object own it during the drive.
-     * @param targetPose specifies the target field pose in inches and degrees.
+     * @param targetPose specifies the target field pose in inches and degrees. Null is rejected, e.g. if vision sees
+     *        nothing.
      * @param event specifies the event to signal when done, can be null if not provided.
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
      * @return true if it was started, false if it was rejected.
      */
     public boolean pathfindToPose(String owner, TrcPose2d targetPose, TrcEvent event, double timeout)
     {
-        boolean started = startRequest(owner, State.SEARCH, event, timeout);
+        boolean started =
+            startRequest(owner, State.SEARCH, targetPose != null? null: Result.INVALID_TARGET, event, timeout);
 
         if (started)
         {
@@ -262,7 +275,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
      * @param event specifies the event to signal when done, can be null if not provided.
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
      * @return where the trajectory was left, for the resume method. Null if it was rejected: no planned trajectory is
-     *         being driven, or the owner is wrong. Then the robot continues what it is doing.
+     *         being driven, the target is null, or the owner is wrong. Then the robot continues what it is doing.
      */
     public ResumePoint interruptWith(String owner, TrcPose2d targetPose, TrcEvent event, double timeout)
     {
@@ -272,13 +285,18 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         {
             reject(event, Result.NOT_FOLLOWING);
         }
+        else if (targetPose == null)
+        {
+            reject(event, Result.INVALID_TARGET);
+        }
         else if (!Objects.equals(owner != null? owner: instanceName, driveOwner))
         {
             reject(event, Result.NOT_OWNER);
         }
         else
         {
-            newResumePoint = new ResumePoint(trajectory, markers, TrcTimer.getCurrentTime() - driveStartTime);
+            newResumePoint = getCurrentPoint();
+            leftPoint = newResumePoint;
             replacing = true;
             stopAutoTask(false);
             startAutoTask(driveOwner, State.SEARCH, event);
@@ -291,19 +309,31 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     }   //interruptWith
 
     /**
+     * This method returns where the last planned trajectory was left, e.g. because the robot was pushed away and the
+     * result is OFF_PATH. Give it to the resume method to finish the trajectory.
+     *
+     * @return where the trajectory was left, null if it was finished or there was none.
+     */
+    public ResumePoint getResumePoint()
+    {
+        return leftPoint;
+    }   //getResumePoint
+
+    /**
      * This method drives back to an interrupted trajectory and finishes it. The robot comes back a bit after the
      * closest place that it has not passed yet, and stops there for a moment. The markers before that place are
      * skipped and their events stay canceled. A callback of a marker is gone after it was called, so set it again.
      *
      * @param owner specifies the owner of the drive base, null to let this object own it during the drive.
-     * @param resumePoint specifies what interruptWith returned.
+     * @param resumePoint specifies what interruptWith or getResumePoint returned. Null is rejected.
      * @param event specifies the event to signal when done, can be null if not provided.
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout. The rest takes longer than planned.
      * @return true if it was started, false if it was rejected.
      */
     public boolean resume(String owner, ResumePoint resumePoint, TrcEvent event, double timeout)
     {
-        boolean started = startRequest(owner, State.SEARCH, event, timeout);
+        boolean started =
+            startRequest(owner, State.SEARCH, resumePoint != null? null: Result.NOT_FOLLOWING, event, timeout);
 
         if (started)
         {
@@ -319,14 +349,14 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
      * This method changes the target of pathfindToPose or interruptWith while the robot is driving there. It can be
      * called in every loop: it only searches again if the target has moved enough (see Params.setTargetUpdate).
      *
-     * @param newTargetPose specifies the new target field pose in inches and degrees.
+     * @param newTargetPose specifies the new target field pose in inches and degrees, null if it isn't known now.
      * @return true if it searches a new route, false if the robot keeps the one it has.
      */
     public boolean updateTarget(TrcPose2d newTargetPose)
     {
         double currTime = TrcTimer.getCurrentTime();
         boolean update =
-            isActive() && sm.getState() == State.DRIVE_ROUTE && resumePoint == null &&
+            newTargetPose != null && isActive() && sm.getState() == State.DRIVE_ROUTE && resumePoint == null &&
             newTargetPose.distanceTo(targetPose) >= params.minTargetChange &&
             currTime - searchStartTime >= params.minSearchInterval &&
             trajectory.duration() - (currTime - driveStartTime) >= params.minTimeLeft;
@@ -365,17 +395,22 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
      *
      * @param owner specifies the owner of the drive base, null to let this object own it.
      * @param state specifies the first state.
+     * @param problem specifies what is wrong with the request, null if nothing.
      * @param event specifies the event to signal when done, can be null if not provided.
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
      * @return true if it was started, false if it was rejected.
      */
-    private boolean startRequest(String owner, State state, TrcEvent event, double timeout)
+    private boolean startRequest(String owner, State state, Result problem, TrcEvent event, double timeout)
     {
         boolean started = false;
 
         if (isActive())
         {
             reject(event, Result.BUSY);
+        }
+        else if (problem != null)
+        {
+            reject(event, problem);
         }
         else if (!driveBase.isFieldHeadingKnown())
         {
@@ -390,6 +425,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
             {
                 result = null;
                 resumePoint = null;
+                leftPoint = null;
                 updatingTarget = false;
                 setTimeout(timeout);
             }
@@ -437,10 +473,29 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private void finish(Result reason)
     {
         tracer.traceInfo(instanceName, "Done: " + reason + ", robotPose=" + driveBase.getFieldPosition());
-        // Set it before the event, because somebody may be waiting for the event to read it.
+        // Set both before the event, because somebody may be waiting for the event to read them.
         result = reason;
+        if (resumePoint != null)
+        {
+            // It has not come back yet. If it wanted to come back at the end, it is finished.
+            if (reason != Result.COMPLETED) leftPoint = resumePoint;
+        }
+        else if (sm.getState() == State.DRIVE_TRAJECTORY && reason != Result.COMPLETED)
+        {
+            leftPoint = getCurrentPoint();
+        }
         stopAutoTask(reason == Result.COMPLETED || reason == Result.TIMED_OUT);
     }   //finish
+
+    /**
+     * This method returns where the robot is on the trajectory that it is driving.
+     *
+     * @return point that the resume method can come back to.
+     */
+    private ResumePoint getCurrentPoint()
+    {
+        return new ResumePoint(trajectory, markers, TrcTimer.getCurrentTime() - driveStartTime);
+    }   //getCurrentPoint
 
     /**
      * This method starts driving a trajectory. It replaces the one that is being driven.
@@ -453,8 +508,6 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         trajectory = newTrajectory;
         markers = newMarkers;
         driveStartTime = TrcTimer.getCurrentTime();
-        // It doesn't clear the event if it refuses to start.
-        driveEvent.clear();
         // No timeout, because the one of the request includes the search.
         trajectoryDrive.start(driveOwner, trajectory, markers, driveEvent, 0.0);
     }   //drive
@@ -513,10 +566,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
             updatingTarget = false;
             if (trajectoryDrive.isActive())
             {
-                double currTime = TrcTimer.getCurrentTime() - driveStartTime;
-
                 sm.setState(State.STOP);
-                drive(new ResumePoint(trajectory, markers, currTime).createStop(params.stopAcceleration), List.of());
+                drive(getCurrentPoint().createStop(params.stopAcceleration), List.of());
             }
             else
             {
@@ -524,7 +575,9 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 startSearch(targetPose);
             }
         }
-        else if (status != RoutePlanner.Status.SEARCHING)
+        else if (
+            status != RoutePlanner.Status.SEARCHING ||
+            TrcTimer.getCurrentTime() - searchStartTime >= MAX_SEARCH_TIME)
         {
             if (updatingTarget)
             {
@@ -532,7 +585,9 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 updatingTarget = false;
                 sm.setState(State.DRIVE_ROUTE);
             }
-            else if (resumePoint != null && rejoinTime < resumePoint.trajectory().duration())
+            else if (
+                status != RoutePlanner.Status.SEARCHING && resumePoint != null &&
+                rejoinTime < resumePoint.trajectory().duration())
             {
                 // Something is in the way at this place of the trajectory, so try a later one.
                 rejoinTime = Math.min(

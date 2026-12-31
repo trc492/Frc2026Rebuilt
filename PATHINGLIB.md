@@ -107,6 +107,8 @@ pathingMgr.updateTarget(newTargetPose);
 // Leave the planned path for a target, then come back to it.
 ResumePoint resumePoint = pathingMgr.interruptWith(owner, fuelPose, event, timeout);
 pathingMgr.resume(owner, resumePoint, event, timeout);
+// The robot was pushed away (OFF_PATH): finish the trajectory anyway.
+pathingMgr.resume(owner, pathingMgr.getResumePoint(), event, timeout);
 // At any time.
 pathingMgr.cancel();
 ```
@@ -270,6 +272,8 @@ behavior, found by reading and testing it:
 | --- | --- |
 | Without a valid `navgrid.json` it plans as if the field were empty | Read it at boot. No pathfinding if it is bad |
 | If there is no way, it returns a straight line through the obstacle | Check every route with the map |
+| A robot close to an obstacle can get a route through it | Drive to the closest free place first |
+| About 1 of 100 routes cuts a corner by more than 4 inches | Block that corner and search again, up to 3 times |
 | A target in an obstacle becomes the closest free place | Reject it with `INVALID_TARGET` |
 | It thinks that a robot can change its direction at once | Stop first if the robot is too fast (section 8) |
 | It can return the result of the search before | Check that the route starts and ends at the right places |
@@ -278,10 +282,11 @@ behavior, found by reading and testing it:
 | A too low current limit gives routes that take no time | Exception at setup |
 | Its first search is slow | Do one at boot |
 
-**The map** is `deploy/pathplanner/navgrid.json`, PathPlanner's own default map of the 2026 field, not changed. Edit it
-with the PathPlanner app. Its obstacles leave room for a robot of about our size: in the unit tests, the center of the
-robot stays at least 26 inches from a hub, and half the diagonal of the robot with bumpers is 24.04 inches. The map was
-only compared with the positions of the hub AprilTags, not with the field drawings.
+**The map** is `deploy/pathplanner/navgrid.json`, PathPlanner's own default map of the 2026 field with one change:
+9 cells next to the red hub are blocked, because the default map leaves less room there than at the blue hub. Edit it
+with the PathPlanner app. Its obstacles leave room for our robot: in 2800 random routes, the center of the robot stayed
+at least 25 inches from a hub, and half the diagonal of the robot with bumpers is 24.04 inches. The map was only
+compared with the positions of the hub AprilTags, not with the field drawings.
 
 **When the rewrite is released**, it replaces the timing: its follower decides the speed while the robot drives. Then
 only `PathPlannerSearch` has to change, or a new class next to it.
@@ -332,8 +337,11 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 | Target is NaN, in an obstacle or outside the field | `INVALID_TARGET`, the robot stops |
 | No start pose or vision pose yet (`isFieldHeadingKnown` is false) | `POSE_UNKNOWN`, the robot doesn't move |
 | Planner finds nothing in 0.5 s | `NO_ROUTE`, the robot is stopped |
+| Planner never answers | `NO_ROUTE` after 2 s |
+| No target, trajectory or resume point (null) | Rejected. A trajectory that is being driven continues |
+| Somebody else owns the drive base | `NOT_OWNER`. `TrajectoryDrive` alone cancels the event and the markers |
 | Planner throws an exception | Logged, `NO_ROUTE`. The planner thread keeps running |
-| Robot is pushed off a path | It is corrected. Too far: `OFF_PATH`, the robot is stopped |
+| Robot is pushed off a path | It is corrected. Too far: `OFF_PATH`, the robot stopped. `getResumePoint` tells where |
 | Vision makes the position jump | Same as being pushed |
 | Vision corrects the position during a path | The auto chooses the localization mode, as it does today |
 | Robot is blocked | `TIMED_OUT`, the robot is stopped |
@@ -352,13 +360,13 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | --- | --- |
 | Compiled | Yes, with WPILib 2027.1-1.0-beta |
 | Unit tests | `PathPlannerSearchTest`, `ResumePointTest`, `ChoreoPathTest`, `TrajectoryDriveTest` pass |
-| Simulator, `.\gradlew run "-PsimAuto=pathing"` | 26 checks pass (`PathingRunner`) |
+| Simulator, `.\gradlew run "-PsimAuto=pathing"` | 34 checks pass (`PathingRunner`) |
 | Simulator, `.\gradlew run "-PsimAuto=trajectory"` | Checks of Noah's classes pass, with the switches on too |
 | Test mode choice "Pathfind Drive" | Compiled only |
 | Robot | **Not tested** |
 
 `PathingRunner` drives around the hub, follows a moving target, leaves a Choreo path and finishes it, and checks cancel,
-timeout, bad targets, a wrong start, disabling and ownership.
+timeout, bad targets, a wrong start, disabling, ownership, a big push, and a planner that never answers.
 
 - The simulator has no walls, game pieces, cameras or wheel slip. It can't show that a robot avoids a real obstacle.
 - **It can't show if Choreo or Pure Pursuit is faster either.** Without wheel slip, Pure Pursuit gets through turns that
@@ -385,6 +393,8 @@ timeout, bad targets, a wrong start, disabling and ownership.
 - **The obstacle map must be right.** Check PathPlanner's default map with the official field drawings.
 - **Memory use.** A search and a new route create many objects. They don't happen in every loop, but a long garbage
   collection can still delay the robot. Measure it on the robot controller.
+- **Tight places in the DCMP Choreo paths.** In the simulator, the bumper gets as close as 0.3 inches to the wall and
+  1.5 inches to the divider of the trench. Pure Pursuit gets as close to the wall.
 - **Swerve and mecanum only** in the first version.
 
 ## 13. Decisions

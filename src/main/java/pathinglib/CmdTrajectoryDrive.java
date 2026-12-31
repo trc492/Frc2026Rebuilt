@@ -22,9 +22,9 @@
 
 package pathinglib;
 
-import java.util.List;
-
 import org.wpilib.math.trajectory.HolonomicTrajectory;
+
+import java.util.List;
 
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;

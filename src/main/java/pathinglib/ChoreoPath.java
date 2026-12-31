@@ -20,7 +20,6 @@
  * SOFTWARE.
  */
 
-
 package pathinglib;
 
 import choreo.Choreo;

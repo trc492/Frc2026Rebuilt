@@ -255,6 +255,12 @@ final class PathOptimizer
         return cost;
     }   //check
 
+    /**
+     * This method returns how bad an auto is.
+     *
+     * @param score specifies what the auto did.
+     * @return cost, lower is better.
+     */
     private double getCost(Score score)
     {
         return (score.finished? 0.0: 100.0) + score.time + SWEEP_WEIGHT*(1.0 - getKeptPart(score)) +
@@ -274,6 +280,11 @@ final class PathOptimizer
         return (double) kept.cardinality()/presentSwept.cardinality();
     }   //getKeptPart
 
+    /**
+     * This method moves the waypoints of the auto.
+     *
+     * @param offsets specifies how far each waypoint is moved.
+     */
     private void apply(double[] offsets)
     {
         for (int i = 0; i < waypoints.length; i++)

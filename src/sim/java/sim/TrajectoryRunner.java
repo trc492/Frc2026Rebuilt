@@ -22,10 +22,6 @@
 
 package sim;
 
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.List;
-
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
@@ -35,6 +31,10 @@ import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
 
 import pathinglib.ChoreoPath;
 import pathinglib.TrajectoryDrive;
