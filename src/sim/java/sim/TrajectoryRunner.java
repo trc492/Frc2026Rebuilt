@@ -35,9 +35,8 @@ import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
-import org.wpilib.system.Filesystem;
 
-import pathinglib.ChoreoPathLoader;
+import pathinglib.ChoreoPath;
 import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.Robot;
@@ -91,8 +90,10 @@ final class TrajectoryRunner
      */
     void run(String file) throws IOException
     {
-        HolonomicTrajectory blue = ChoreoPathLoader.loadTrajectory(Path.of(file));
-        HolonomicTrajectory red = ChoreoPathLoader.flipAlliance(blue, RobotParams.Game.mirroredField);
+        // An absolute path replaces the deploy folder.
+        String absoluteFile = Path.of(file).toAbsolutePath().toString();
+        HolonomicTrajectory blue = loadPath(absoluteFile, Alliance.BLUE);
+        HolonomicTrajectory red = loadPath(absoluteFile, Alliance.RED);
         TrcPose2d redStart = robot.adjustPoseByAlliance(Alliance.RED, TrcPose2d.fromPose2d(blue.start().pose));
 
         check("red start matches the robot code",
@@ -117,7 +118,7 @@ final class TrajectoryRunner
 
         checkEnds(scaleSpeed(blue, SPEEDS[0]));
         stress(scaleSpeed(blue, STRESS_SPEED));
-        measureFieldCenter(file);
+        measureFieldCenter(absoluteFile);
         if (robot.trajectoryDrive != null)
         {
             for (Alliance alliance: Alliance.values()) checkAuto(alliance);
@@ -227,7 +228,7 @@ final class TrajectoryRunner
         try
         {
             Result result = drive(
-                "origin at field center", scaleSpeed(ChoreoPathLoader.loadTrajectory(Path.of(file)), STRESS_SPEED),
+                "origin at field center", scaleSpeed(ChoreoPath.load(file).trajectory(), STRESS_SPEED),
                 0.0, 0.0, 0.0);
             check("origin doesn't matter", result.isGood());
         }
@@ -246,14 +247,10 @@ final class TrajectoryRunner
      */
     private void checkAuto(Alliance alliance) throws IOException
     {
-        HolonomicTrajectory trajectory = ChoreoPathLoader.loadTrajectory(Path.of(AUTO_FILE));
-        if (alliance == Alliance.RED)
-        {
-            trajectory = ChoreoPathLoader.flipAlliance(trajectory, RobotParams.Game.mirroredField);
-        }
-        TrcPose2d end = TrcPose2d.fromPose2d(trajectory.end().pose);
         // An absolute path replaces the deploy folder.
         String file = Path.of(AUTO_FILE).toAbsolutePath().toString();
+        HolonomicTrajectory trajectory = loadPath(file, alliance);
+        TrcPose2d end = TrcPose2d.fromPose2d(trajectory.end().pose);
 
         chooseAuto(alliance, FrcAuto.AutoStrategy.TRAJECTORY_DRIVE, file);
         step(3000, true);
@@ -283,12 +280,7 @@ final class TrajectoryRunner
         check(alliance + " auto waits for the start delay", !tooEarly && robot.trajectoryDrive.isActive());
         FrcAuto.autoChoices.startDelay = 0.0;
 
-        HolonomicTrajectory hub = ChoreoPathLoader.loadTrajectory(
-            Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve("DcmpOutpostHub.traj"));
-        if (alliance == Alliance.RED)
-        {
-            hub = ChoreoPathLoader.flipAlliance(hub, RobotParams.Game.mirroredField);
-        }
+        HolonomicTrajectory hub = loadPath("DcmpOutpostHub", alliance);
         chooseAuto(alliance, FrcAuto.AutoStrategy.DCMP_CHOREO_AUTO, file);
         step(16000, true);
         distance = TrcSimulator.getDriveBase().getPose().distanceTo(TrcPose2d.fromPose2d(hub.end().pose));
@@ -306,6 +298,21 @@ final class TrajectoryRunner
         check(alliance + " auto with a missing file doesn't move", !robot.trajectoryDrive.isActive() && isStopped());
         chooseAuto(alliance, FrcAuto.AutoStrategy.DO_NOTHING, file);
     }   //checkAuto
+
+    /**
+     * This method loads a Choreo path for an alliance.
+     *
+     * @param name specifies the name of the path in Choreo, or the path of a .traj file.
+     * @param alliance specifies the alliance.
+     * @return trajectory for the alliance.
+     * @throws IOException if the file can't be loaded.
+     */
+    private static HolonomicTrajectory loadPath(String name, Alliance alliance) throws IOException
+    {
+        ChoreoPath path = ChoreoPath.load(name);
+
+        return (alliance == Alliance.RED? path.flipAlliance(RobotParams.Game.mirroredField): path).trajectory();
+    }   //loadPath
 
     /**
      * This method disables the robot and submits the choices of the next autonomous.

@@ -26,9 +26,11 @@ package pathinglib;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Fields;
+import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 
@@ -50,6 +52,15 @@ public class ResumePointTest
     private ResumePoint resumePoint;
 
     /**
+     * This method starts the WPILib simulation, because ChoreoLib crashes without it.
+     */
+    @BeforeAll
+    public static void setUpAll()
+    {
+        HAL.initialize();
+    }   //setUpAll
+
+    /**
      * This method loads the trajectory and interrupts it after 0.4 s.
      *
      * @throws IOException if the file can't be loaded.
@@ -58,7 +69,8 @@ public class ResumePointTest
     public void setUp() throws IOException
     {
         TrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
-        trajectory = ChoreoPathLoader.loadTrajectory(Path.of("src/test/resources/pathinglib/turning_test.traj"));
+        trajectory = ChoreoPath.load(
+                Path.of("src/test/resources/pathinglib/turning_test.traj").toAbsolutePath().toString()).trajectory();
         resumePoint = new ResumePoint(
             trajectory,
             List.of(

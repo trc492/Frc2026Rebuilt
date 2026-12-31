@@ -25,8 +25,10 @@ package pathinglib;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Fields;
+import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisAccelerations;
@@ -49,6 +51,15 @@ public class TrajectoryDriveTest
 {
     private static final TrajectoryDrive.Params PARAMS = new TrajectoryDrive.Params().setGains(4.0, 5.0);
     private static final double TOLERANCE = 1.0e-6;
+
+    /**
+     * This method starts the WPILib simulation, because ChoreoLib crashes without it.
+     */
+    @BeforeAll
+    public static void setUpAll()
+    {
+        HAL.initialize();
+    }   //setUpAll
 
     /**
      * This method creates where the robot should be: at (100 in, 50 in), driving 40 in/s in X and -20 in/s in Y and
@@ -95,7 +106,8 @@ public class TrajectoryDriveTest
     {
         TrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
         HolonomicTrajectory trajectory =
-            ChoreoPathLoader.loadTrajectory(Path.of("src/test/resources/pathinglib/turning_test.traj"));
+            ChoreoPath.load(
+                Path.of("src/test/resources/pathinglib/turning_test.traj").toAbsolutePath().toString()).trajectory();
         TrajectoryDrive.Setpoint setpoint = new TrajectoryDrive.Setpoint();
 
         for (int i = 0; i < 300; i++)
@@ -171,7 +183,8 @@ public class TrajectoryDriveTest
     {
         TrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
         HolonomicTrajectory trajectory =
-            ChoreoPathLoader.loadTrajectory(Path.of("src/test/resources/pathinglib/swerve_test.traj"));
+            ChoreoPath.load(
+                Path.of("src/test/resources/pathinglib/swerve_test.traj").toAbsolutePath().toString()).trajectory();
         TrajectoryDrive.Setpoint setpoint = new TrajectoryDrive.Setpoint();
         ChassisVelocities velocity = new ChassisVelocities();
 

@@ -25,17 +25,14 @@ package teamcode;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.math.trajectory.HolonomicTrajectory;
-import org.wpilib.system.Filesystem;
 
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
 
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcRobot;
-import pathinglib.ChoreoPathLoader;
+import pathinglib.ChoreoPath;
 import pathinglib.CmdTrajectoryDrive;
 import teamcode.autocommands.CmdRebuiltAuto;
 import teamcode.autocommands.CmdDcmpAuto;
@@ -364,13 +361,12 @@ public class FrcAuto implements TrcRobot.RobotMode
         {
             try
             {
-                Path file = getChoreoFile(autoChoices.pathFile);
-                HolonomicTrajectory trajectory = loadTrajectory(file);
+                ChoreoPath path = loadChoreoPath(autoChoices.pathFile);
 
                 trajectoryAuto.setTrajectory(
-                    trajectory, ChoreoPathLoader.loadMarkers(file), autoChoices.startDelay,
-                    trajectory.duration() + TRAJECTORY_EXTRA_TIME);
-                trajectoryStartPose = TrcPose2d.fromPose2d(trajectory.start().pose);
+                    path.trajectory(), path.markers(), autoChoices.startDelay,
+                    path.trajectory().duration() + TRAJECTORY_EXTRA_TIME);
+                trajectoryStartPose = path.getStartPose();
             }
             catch (IOException | InvalidPathException e)
             {
@@ -379,7 +375,7 @@ public class FrcAuto implements TrcRobot.RobotMode
         }
         else if (robot.trajectoryDrive != null && autoChoices.strategy == AutoStrategy.DCMP_CHOREO_AUTO)
         {
-            loadDcmpTrajectories();
+            loadDcmpChoreoPaths();
         }
         else if (pathAuto != null && autoChoices.strategy == AutoStrategy.PP_DRIVE)
         {
@@ -404,38 +400,26 @@ public class FrcAuto implements TrcRobot.RobotMode
     }   //loadPath
 
     /**
-     * This method returns where a Choreo file is.
+     * This method reads a Choreo path and converts it to the chosen alliance.
      *
-     * @param fileName specifies the name of the file.
-     * @return file in the choreo folder of the deploy directory.
-     */
-    private static Path getChoreoFile(String fileName)
-    {
-        return Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve(fileName);
-    }   //getChoreoFile
-
-    /**
-     * This method reads a Choreo trajectory and converts it to the chosen alliance.
-     *
-     * @param file specifies the .traj file.
-     * @return trajectory for the chosen alliance.
+     * @param name specifies the name of the path in Choreo.
+     * @return path for the chosen alliance.
      * @throws IOException if the file can't be used.
      */
-    private static HolonomicTrajectory loadTrajectory(Path file) throws IOException
+    private static ChoreoPath loadChoreoPath(String name) throws IOException
     {
-        HolonomicTrajectory trajectory = ChoreoPathLoader.loadTrajectory(file);
+        ChoreoPath path = ChoreoPath.load(name);
 
-        return autoChoices.alliance == Alliance.RED?
-            ChoreoPathLoader.flipAlliance(trajectory, RobotParams.Game.mirroredField): trajectory;
-    }   //loadTrajectory
+        return autoChoices.alliance == Alliance.RED? path.flipAlliance(RobotParams.Game.mirroredField): path;
+    }   //loadChoreoPath
 
     /**
      * This method gives the DCMP auto its Choreo trajectories. They only exist for the trench at the outpost. Without
      * them, the DCMP auto drives its own path.
      */
-    private void loadDcmpTrajectories()
+    private void loadDcmpChoreoPaths()
     {
-        dcmpAuto.clearTrajectories();
+        dcmpAuto.clearChoreoPaths();
         if (autoChoices.startPos != AutoStartPos.START_POS_OUTPOST || autoChoices.autoType != Type.TRENCH)
         {
             robot.globalTracer.traceWarn(
@@ -446,19 +430,15 @@ public class FrcAuto implements TrcRobot.RobotMode
         {
             try
             {
-                Path neutralFile = getChoreoFile("DcmpOutpostNeutral.traj");
-                Path hubFile = getChoreoFile("DcmpOutpostHub.traj");
-
-                dcmpAuto.setTrajectories(
-                    loadTrajectory(neutralFile), ChoreoPathLoader.loadMarkers(neutralFile),
-                    loadTrajectory(hubFile), ChoreoPathLoader.loadMarkers(hubFile), TRAJECTORY_EXTRA_TIME);
+                dcmpAuto.setChoreoPaths(
+                    loadChoreoPath("DcmpOutpostNeutral"), loadChoreoPath("DcmpOutpostHub"), TRAJECTORY_EXTRA_TIME);
             }
             catch (IOException e)
             {
                 robot.globalTracer.traceErr(moduleName, "Can't read a Choreo file, using pure pursuit: %s", e);
             }
         }
-    }   //loadDcmpTrajectories
+    }   //loadDcmpChoreoPaths
 
     /**
      * This method checks if an autonomous command is running.
@@ -505,7 +485,7 @@ public class FrcAuto implements TrcRobot.RobotMode
             case DCMP_AUTO:
                 if (robot.robotBase != null)
                 {
-                    dcmpAuto.clearTrajectories();
+                    dcmpAuto.clearChoreoPaths();
                     autoCommand = dcmpAuto;
                 }
                 break;

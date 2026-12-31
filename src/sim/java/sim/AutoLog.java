@@ -34,7 +34,6 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.networktables.StructArraySubscriber;
-import org.wpilib.system.Filesystem;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -43,7 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import pathinglib.ChoreoPathLoader;
+import pathinglib.ChoreoPath;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStrategy;
 import teamcode.Robot;
@@ -60,7 +59,7 @@ import trclib.simulation.TrcSimulator;
  */
 final class AutoLog
 {
-    private static final String[] TRAJECTORIES = {"DcmpOutpostNeutral.traj", "DcmpOutpostHub.traj"};
+    private static final String[] TRAJECTORIES = {"DcmpOutpostNeutral", "DcmpOutpostHub"};
     private static final int LOG_PERIOD = 10;       // in msec
     private static final int DRIVEN_PERIOD = 50;    // in msec
     // The auto puts the robot at its start position just after it is enabled.
@@ -140,12 +139,12 @@ final class AutoLog
         HolonomicTrajectory[] trajectories = new HolonomicTrajectory[TRAJECTORIES.length];
         for (int i = 0; i < trajectories.length; i++)
         {
-            trajectories[i] = ChoreoPathLoader.loadTrajectory(
-                Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve(TRAJECTORIES[i]));
+            ChoreoPath path = ChoreoPath.load(TRAJECTORIES[i]);
             if (FrcAuto.autoChoices.alliance == Alliance.RED)
             {
-                trajectories[i] = ChoreoPathLoader.flipAlliance(trajectories[i], RobotParams.Game.mirroredField);
+                path = path.flipAlliance(RobotParams.Game.mirroredField);
             }
+            trajectories[i] = path.trajectory();
         }
 
         StructLogEntry<Pose3d> pose = StructLogEntry.create(log, name + "/Robot", Pose3d.struct);

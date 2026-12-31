@@ -26,12 +26,11 @@ package sim;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
-import org.wpilib.system.Filesystem;
 
 import java.io.IOException;
 import java.util.List;
 
-import pathinglib.ChoreoPathLoader;
+import pathinglib.ChoreoPath;
 import pathinglib.PathingMgr;
 import pathinglib.ResumePoint;
 import pathinglib.TrajectoryDrive;
@@ -93,8 +92,7 @@ final class PathingRunner
         pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
         check("unknown pose is rejected", isRejected(PathingMgr.Result.POSE_UNKNOWN));
 
-        HolonomicTrajectory trajectory = ChoreoPathLoader.loadTrajectory(
-            Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve("DcmpOutpostNeutral.traj"));
+        HolonomicTrajectory trajectory = ChoreoPath.load("DcmpOutpostNeutral").trajectory();
 
         checkRoutes();
         checkRejoin(trajectory);

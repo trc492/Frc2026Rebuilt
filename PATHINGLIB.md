@@ -61,7 +61,7 @@ Two features of today's autos need an equivalent, because the autos depend on th
 ```mermaid
 flowchart TD
     SM["Auto or TeleOp state machine"] -->|request, event, timeout| MGR["PathingMgr"]
-    FILE["Choreo .traj file"] --> LOAD["ChoreoPathLoader"]
+    FILE["Choreo .traj file"] --> LOAD["ChoreoPath<br/>read by ChoreoLib"]
     LOAD -->|planned path| SM
     MGR -->|target pose| PP["PathPlannerSearch<br/>finds a way"]
     PP -->|route| MGR
@@ -72,7 +72,7 @@ flowchart TD
 
 | Class | Job | Author |
 | --- | --- | --- |
-| `ChoreoPathLoader` | Reads Choreo files, converts the field frame and the alliance | Noah |
+| `ChoreoPath` | A Choreo path with its markers. Converts the field frame and the alliance | Noah, now with ChoreoLib |
 | `TrajectoryDrive` | Follows a timed path. The only class that drives | Noah |
 | `CmdTrajectoryDrive` | Command that drives one path | Noah |
 | `PathingMgr` | The public API: requests, ownership, timeout, result. Extends `TrcAutoTask` | New |
@@ -80,7 +80,7 @@ flowchart TD
 | `RoutePlanner` | Interface of `PathPlannerSearch`, so that another planner can replace it | New |
 | `ResumePoint` | Remembers where a path was left, creates the part to stop and the rest of the path | New |
 
-`PathingMgr` uses the classes of Noah without changing them. The robot's numbers for PathPlanner are in `DriveBase`.
+`PathingMgr` uses `TrajectoryDrive` without changing it. The robot's numbers for PathPlanner are in `DriveBase`.
 
 ### Threads
 
@@ -151,7 +151,7 @@ Two field frames must work, because the planners, the robots and vision don't al
 | Blue robot facing the red wall | 0 degrees | 180 degrees |
 | Set by | `setOrigin(BLUE_ALLIANCE_WALL_RIGHT_SIDE)` in `Robot` | WPILib and `trclib` default |
 
-**The rule: outside of the two planner classes, everything is in the robot's frame.** `ChoreoPathLoader` and
+**The rule: outside of the two planner classes, everything is in the robot's frame.** `ChoreoPath` and
 `PathPlannerSearch` read that frame from `TrcField.getField().getOrigin()` and convert on the way in and out.
 
 | Source | Origin | 2026 robot | 2027 robots |
@@ -162,7 +162,7 @@ Two field frames must work, because the planners, the robots and vision don't al
 
 - The rewrite's code doesn't say which way its +X points. WPILib's direction is likely, but this must be checked before
   it is used. If it is wrong, the robot drives to the opposite side of the field.
-- If Choreo moves to the field center too, only `ChoreoPathLoader` changes.
+- If Choreo moves to the field center too, only `ChoreoPath` changes.
 
 From field center to blue wall, with field length L and width W. The WPILib documentation has the same conversion, and
 it works in both directions:
@@ -218,7 +218,7 @@ A target pose given to PathingLib must be in the robot's frame. A pose in the wr
 the field, so PathingLib can't detect that mistake.
 
 ### Alliance
-Choreo paths are written for one alliance and converted once with `ChoreoPathLoader.flipAlliance`, when the alliance is
+Choreo paths are written for one alliance and converted once with `ChoreoPath.flipAlliance`, when the alliance is
 known. Targets are converted with `adjustPoseByAlliance`, like all our poses. The flipping of PathPlanner isn't used.
 
 [wpilib-coordinates]: https://docs.wpilib.org/en/stable/docs/software/basic-programming/coordinate-system.html
@@ -243,11 +243,24 @@ throws an exception.
 ## 7. The planners
 
 ### Choreo
-`ChoreoPathLoader` reads the `.traj` file directly into WPILib's `HolonomicTrajectory`. This is what `ARCHITECTURE.md`
-suggests, and it needs no Choreo library on the robot. A file with an unknown version number is an error.
+ChoreoLib reads the `.traj` file, and `ChoreoPath` converts it into WPILib's `HolonomicTrajectory`. Only `ChoreoPath`
+uses ChoreoLib.
 
-Useful things in the file that we don't read yet: **splits**, which cut a path in parts so that the robot can stop in
-between, and the forces of the wheels.
+| ChoreoLib feature | Used | Why |
+| --- | --- | --- |
+| Reading and checking files, markers | Yes | Choreo's developers keep it up to date with their format |
+| Splits | Yes, `ChoreoPath.loadSplits` | Stop in the middle, e.g. to shoot. No path of ours has a split yet |
+| List of paths | Yes, in the error message | Shows what can be loaded |
+| Flipping for the other alliance | No | Ours works in both field frames |
+| Forces of the wheels | No | `holonomicDrive` has no input for them |
+| Auto routines, triggers, chooser | No | They need WPILib commands |
+
+ChoreoLib reads a missing number as 0, which would send the robot to the corner of the field. So `ChoreoPath` rejects a
+path whose position jumps.
+
+**Headings in Choreo.** Choreo ignores the heading of a waypoint if only the heading is fixed. To make the robot face
+somewhere, fix the heading **and** the position. If two fixed headings are about 180 degrees apart, it can turn either
+way, so fix one in between. `ChoreoPathTest` checks this for every path in `deploy/choreo`.
 
 ### PathPlanner
 We use alpha 4.1. Its search and its timing are used without its commands. What `PathPlannerSearch` does about its
@@ -278,11 +291,11 @@ only `PathPlannerSearch` has to change, or a new class next to it.
 | | Version | With our WPILib 2027.1-1.0-beta |
 | --- | --- | --- |
 | PathPlanner | alpha 4.1, for WPILib alpha 7 | Works. One method that we don't use needs a removed class |
-| Choreo files | Version 3, written by Choreo 2026 and 2027 alpha 3 | Works |
+| ChoreoLib | 2027 alpha 3, for WPILib alpha 7 | Works |
 
 `vendordeps/PathplannerLib-2027.0.0-alpha-4.1.json` is PathPlanner's file with two changes: the WPILib version, because
-PathPlanner has no build for the beta, and `json-simple`, which it needs and WPILib doesn't contain anymore. Replace it
-when PathPlanner releases a build for our WPILib version.
+PathPlanner has no build for the beta, and `json-simple`, which it needs and WPILib doesn't contain anymore. The one of
+ChoreoLib only has the WPILib version changed. Replace both when there are builds for our WPILib version.
 
 ## 8. Interrupting and rejoining
 
@@ -314,7 +327,7 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 
 | Problem | What happens |
 | --- | --- |
-| Path file missing or damaged | `ChoreoPathLoader` throws an exception that the caller must handle |
+| Path file missing or damaged | `ChoreoPath` throws an exception that the caller must handle |
 | Map missing or damaged | Reported at boot. Only planned paths can be driven |
 | Target is NaN, in an obstacle or outside the field | `INVALID_TARGET`, the robot stops |
 | No start pose or vision pose yet (`isFieldHeadingKnown` is false) | `POSE_UNKNOWN`, the robot doesn't move |
@@ -338,7 +351,7 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | Level | Result |
 | --- | --- |
 | Compiled | Yes, with WPILib 2027.1-1.0-beta |
-| Unit tests | `PathPlannerSearchTest`, `ResumePointTest`, `ChoreoPathLoaderTest`, `TrajectoryDriveTest` pass |
+| Unit tests | `PathPlannerSearchTest`, `ResumePointTest`, `ChoreoPathTest`, `TrajectoryDriveTest` pass |
 | Simulator, `.\gradlew run "-PsimAuto=pathing"` | 26 checks pass (`PathingRunner`) |
 | Simulator, `.\gradlew run "-PsimAuto=trajectory"` | Checks of Noah's classes pass, with the switches on too |
 | Test mode choice "Pathfind Drive" | Compiled only |
@@ -356,7 +369,7 @@ timeout, bad targets, a wrong start, disabling and ownership.
 | Step | Contents | State |
 | --- | --- | --- |
 | 1 | Follower for timed paths | Done, by Noah |
-| 2 | Loader for Choreo files | Done, by Noah |
+| 2 | Loader for Choreo files | Done, by Noah, then changed to ChoreoLib |
 | 3 | `PathPlannerSearch` and the map | Done with alpha 4.1 |
 | 4 | `PathingMgr`: interrupt, rejoin, moving targets | Done |
 | 5 | On the robot | Open |
@@ -397,14 +410,14 @@ timeout, bad targets, a wrong start, disabling and ownership.
 - [ ] Check that every auto sets its start pose (section 9)
 
 ### Code
-- [ ] Read Choreo's splits
+- [ ] `DcmpOutpostHub`: the robot turns left at the far end, Pure Pursuit turns right. Fix waypoint 5 at 0 degrees
 - [ ] Data log values for state, result, route and rejoin point
 - [ ] Use it in an auto, then port `CmdBordieAuto`
 
 ### When new versions are released
 - [ ] WPILib 2027: compile and run all tests again
 - [ ] PathPlanner: replace the vendordep, look at the rewrite, check which way its +X points
-- [ ] Choreo: check the version of its files
+- [ ] Choreo: replace the vendordep
 
 ### 2027 robot
 - [ ] Use the field center: driver forward heading, pose alliance, new field numbers (section 5)

@@ -22,11 +22,11 @@
 
 package teamcode.autocommands;
 
-import org.wpilib.math.trajectory.HolonomicTrajectory;
 
 import java.util.Arrays;
 import java.util.List;
 
+import pathinglib.ChoreoPath;
 import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
@@ -83,12 +83,10 @@ public class CmdDcmpAuto extends TrcCommand
     private TrcPose2d[] depotBumpSweep = RobotParams.Game.blueDoubleSweepDepotBumpPath;
     private TrcPose2d[] outpostBumpSweep = RobotParams.Game.blueDoubleSweepOutpostBumpPath;
 
-    // The Choreo trajectories that replace the two paths, null to drive the paths.
-    private HolonomicTrajectory neutralZoneTrajectory = null;
-    private HolonomicTrajectory hubTrajectory = null;
-    private List<TrajectoryDrive.Marker> neutralZoneMarkers = null;
-    private List<TrajectoryDrive.Marker> hubMarkers = null;
-    private double trajectoryExtraTime = 0.0;
+    // The Choreo paths that replace the two pure pursuit paths, null to drive those.
+    private ChoreoPath neutralZoneChoreoPath = null;
+    private ChoreoPath hubChoreoPath = null;
+    private double choreoExtraTime = 0.0;
 
     boolean atDepot = false;
     boolean isTrench = false;
@@ -134,42 +132,37 @@ public class CmdDcmpAuto extends TrcCommand
     }   //CmdDcmpAuto
 
     /**
-     * This method makes the auto drive Choreo trajectories instead of its pure pursuit paths. They must have a marker
-     * at every waypoint.
+     * This method makes the auto drive Choreo paths instead of its pure pursuit paths. They must have a marker at
+     * every waypoint.
      *
-     * @param neutralZoneTrajectory specifies the trajectory of the pickup in the neutral zone.
-     * @param neutralZoneMarkers specifies its markers.
-     * @param hubTrajectory specifies the trajectory of the pickup at the hub.
-     * @param hubMarkers specifies its markers.
+     * @param neutralZoneChoreoPath specifies the path of the pickup in the neutral zone.
+     * @param hubChoreoPath specifies the path of the pickup at the hub.
      * @param extraTime specifies how much longer than planned a drive may take in seconds.
      */
-    public void setTrajectories(
-        HolonomicTrajectory neutralZoneTrajectory, List<TrajectoryDrive.Marker> neutralZoneMarkers,
-        HolonomicTrajectory hubTrajectory, List<TrajectoryDrive.Marker> hubMarkers, double extraTime)
+    public void setChoreoPaths(ChoreoPath neutralZoneChoreoPath, ChoreoPath hubChoreoPath, double extraTime)
     {
-        this.neutralZoneTrajectory = neutralZoneTrajectory;
-        this.neutralZoneMarkers = neutralZoneMarkers;
-        this.hubTrajectory = hubTrajectory;
-        this.hubMarkers = hubMarkers;
-        trajectoryExtraTime = extraTime;
-    }   //setTrajectories
+        this.neutralZoneChoreoPath = neutralZoneChoreoPath;
+        this.hubChoreoPath = hubChoreoPath;
+        choreoExtraTime = extraTime;
+    }   //setChoreoPaths
 
     /**
      * This method makes the auto drive its pure pursuit paths.
      */
-    public void clearTrajectories()
+    public void clearChoreoPaths()
     {
-        setTrajectories(null, null, null, null, 0.0);
-    }   //clearTrajectories
+        setChoreoPaths(null, null, 0.0);
+    }   //clearChoreoPaths
 
     /**
-     * This method starts a trajectory. Its markers do the same as the waypoints of the pure pursuit paths.
+     * This method starts a Choreo path. Its markers do the same as the waypoints of the pure pursuit paths.
      *
-     * @param trajectory specifies the trajectory.
-     * @param markers specifies its markers, one at every waypoint.
+     * @param path specifies the path with a marker at every waypoint.
      */
-    private void startTrajectory(HolonomicTrajectory trajectory, List<TrajectoryDrive.Marker> markers)
+    private void startChoreoPath(ChoreoPath path)
     {
+        List<TrajectoryDrive.Marker> markers = path.markers();
+
         for (int i = 0; i < markers.size(); i++)
         {
             int index = i;
@@ -187,8 +180,9 @@ public class CmdDcmpAuto extends TrcCommand
                     }
                 }, null);
         }
-        robot.trajectoryDrive.start(null, trajectory, markers, event, trajectory.duration() + trajectoryExtraTime);
-    }   //startTrajectory
+        robot.trajectoryDrive.start(
+            null, path.trajectory(), markers, event, path.trajectory().duration() + choreoExtraTime);
+    }   //startChoreoPath
 
     //
     // Implements the TrcCommand abstract methods.
@@ -374,13 +368,13 @@ double[] timestamps = new double[8];
                     break;
                 
                 case NEUTRAL_ZONE_PICKUP:
-                    if (neutralZoneTrajectory != null)
+                    if (neutralZoneChoreoPath != null)
                     {
                         if (robot.intakeSubsystem != null)
                         {
                             robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
                         }
-                        startTrajectory(neutralZoneTrajectory, neutralZoneMarkers);
+                        startChoreoPath(neutralZoneChoreoPath);
                         sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
                         break;
                     }
@@ -638,9 +632,9 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                         robot.autoShootTask.cancel();
                     }
 
-                    if (hubTrajectory != null)
+                    if (hubChoreoPath != null)
                     {
-                        startTrajectory(hubTrajectory, hubMarkers);
+                        startChoreoPath(hubChoreoPath);
                         sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
                         break;
                     }
