@@ -28,6 +28,7 @@ import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.subsystems.Climber;
 import trclib.pathdrive.TrcPose2d;
+import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcAutoTask;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcOwnershipMgr;
@@ -209,20 +210,26 @@ public class TaskAutoClimb extends TrcAutoTask<TaskAutoClimb.State>
                 // Approach from 12 inches to the side (depot side: left in the blue field frame).
                 intermediatePose.y += taskParams.climbSide == ClimbSide.DEPOT? 12.0: -12.0;
                 event.clear();
-                robot.robotBase.purePursuitDrive.getTurnPidCtrl().setNoOscillation(true);
-                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.35);
                 robot.robotBase.purePursuitDrive.start(
-                    owner, event, 0.0, false, null,
-                    robot.adjustPathByAlliance(taskParams.alliance, intermediatePose, climbSidePose));
+                    new TrcPurePursuitDrive.PathParams()
+                        .setOwner(owner)
+                        .setCompletionEvent(event)
+                        .setOutputLimits(0.35, null)
+                        .setNoOscillation(true)
+                        .setPath(
+                            false, robot.adjustPathByAlliance(taskParams.alliance, intermediatePose, climbSidePose)));
 
                 sm.waitForEvents(State.ALIGN_CLIMBER, true, climberEvent, event);
                 break;
 
             case ALIGN_CLIMBER:
-                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.15);
                 robot.robotBase.purePursuitDrive.start(
-                    owner, event, 0.0, true, null,
-                    new TrcPose2d(-21.0, 0.0, 0.0)); // TODO: Tune this
+                    new TrcPurePursuitDrive.PathParams()
+                        .setOwner(owner)
+                        .setCompletionEvent(event)
+                        .setOutputLimits(0.15, null)
+                        .setNoOscillation(true)
+                        .setPath(true, new TrcPose2d(-21.0, 0.0, 0.0)));    //TODO: Tune this
                 sm.waitForEvents(State.CLIMB, 1.5, event);
                 break;
             

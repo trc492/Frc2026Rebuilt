@@ -148,10 +148,6 @@ public class CmdDcmpAuto extends TrcCommand
         {
             robot.shooterSubsystem.disableGoalTracking();
         }
-        if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
-        {
-            robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
-        }
         sm.stop();
     }   //stopCommand
 
@@ -182,7 +178,6 @@ double[] timestamps = new double[8];
                 case START:
                     // Set robot location according to auto choices.
                     robot.setRobotStartPosition(autoChoices);
-                    robot.robotBase.purePursuitDrive.getTurnPidCtrl().setNoOscillation(true);
 
                     if (robot.shooterSubsystem != null)
                     {
@@ -231,25 +226,29 @@ double[] timestamps = new double[8];
                     depotEndPose.x -= 35.0;
                     TrcPose2d[] depotPickupPath = new TrcPose2d[] {depotPickupPose, depotEndPose};
 
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.5);
                     robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
-                            if (wpCtxt.index == 1)
-                            {
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
-                               // robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
-                            } 
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, depotPickupPath));
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(0.5, null)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, depotPickupPath))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
+                                {
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
+                                    if (wpCtxt.index == 1)
+                                    {
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.8, null);
+                                       // robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
+                                    } 
+                                }));
                     robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
                     sm.waitForEvents(State.SHOOT_DEPOT, event);
                     break;
@@ -278,10 +277,12 @@ double[] timestamps = new double[8];
                         robot.intakeSubsystem.setIntakeEnabled(false);
                     }
 
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, true, null,
-                        new TrcPose2d(-25.0, 0.0, 0.0));
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(0.8, null)
+                            .setNoOscillation(true)
+                            .setPath(true, new TrcPose2d(-25.0, 0.0, 0.0)));
                     sm.waitForEvents(State.AUTO_CLIMB, event);
                     break;
                 
@@ -426,63 +427,66 @@ timestamps[1] = TrcTimer.getModeElapsedTime();
                     }
 timestamps[2] = TrcTimer.getModeElapsedTime();
 
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(1.0, null)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, neutralZonePath))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
+                                {
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
                             
-                            // Main auto
-                            if (wpCtxt.index == 1)
-                            {
-                                robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
-                            }
-                            if (wpCtxt.index == 2)
-                            {
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.7);
-                            }
-                            if (wpCtxt.index == 3)
-                            {
-                                //robot.intakeSubsystem.setIntakeEnabled(false);
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
-                            }
-                            if (wpCtxt.index == 4)
-                            {
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
-                                robot.robotBase.purePursuitDrive.setRotOutputLimit(1.0);
-                            }
-                            if (wpCtxt.index == 7)
-                            {
-                                robot.robotBase.purePursuitDrive.cancel();
-                            }
+                                    // Main auto
+                                    if (wpCtxt.index == 1)
+                                    {
+                                        robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
+                                    }
+                                    if (wpCtxt.index == 2)
+                                    {
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.7, null);
+                                    }
+                                    if (wpCtxt.index == 3)
+                                    {
+                                        //robot.intakeSubsystem.setIntakeEnabled(false);
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.8, null);
+                                    }
+                                    if (wpCtxt.index == 4)
+                                    {
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(1.0, 1.0);
+                                    }
+                                    if (wpCtxt.index == 7)
+                                    {
+                                        robot.robotBase.purePursuitDrive.cancel();
+                                    }
 
-                            // Disrupt auto
-                            // if (wpCtxt.index == 1)
-                            // {
-                            //     robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
-                            // }
-                            // if (wpCtxt.index == 3)
-                            // {
-                            //     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.7);
-                            //     robot.robotBase.purePursuitDrive.setRotOutputLimit(1.0);
-                            // }
-                            // if (wpCtxt.index == 5)
-                            // {
-                            //     robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
-                            //     // robot.robotBase.purePursuitDrive.setRotOutputLimit(1.0);
-                            // }
-                            // if (wpCtxt.index == 7)
-                            // {
-                            //     robot.robotBase.purePursuitDrive.cancel();
-                            // }
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, neutralZonePath));
+                                    // Disrupt auto
+                                    // if (wpCtxt.index == 1)
+                                    // {
+                                    //     robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
+                                    // }
+                                    // if (wpCtxt.index == 3)
+                                    // {
+                                    //     robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.7);
+                                    //     robot.robotBase.purePursuitDrive.setRotOutputLimit(1.0);
+                                    // }
+                                    // if (wpCtxt.index == 5)
+                                    // {
+                                    //     robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
+                                    //     // robot.robotBase.purePursuitDrive.setRotOutputLimit(1.0);
+                                    // }
+                                    // if (wpCtxt.index == 7)
+                                    // {
+                                    //     robot.robotBase.purePursuitDrive.cancel();
+                                    // }
+                                }));
 timestamps[3] = TrcTimer.getModeElapsedTime();
                     // robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
 timestamps[4] = TrcTimer.getModeElapsedTime();
@@ -567,42 +571,45 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                             new TrcPose2d[] {outpostTrenchSweep[5], outpostTrenchSweep[6], outpostTrenchSweep[7], outpostTrenchSweep[8], outpostTrenchSweep[9], outpostTrenchSweep[10], outpostTrenchSweep[11], outpostTrenchSweep[12], hubOutpostExtraPose}:
                             new TrcPose2d[] {outpostBumpSweep[5], outpostBumpSweep[6], outpostBumpSweep[7], outpostBumpSweep[8], outpostBumpSweep[9], outpostBumpSweep[10], outpostBumpSweep[11], outpostBumpSweep[12], hubOutpostExtraPose};
                     }
-                    robot.robotBase.purePursuitDrive.setRotOutputLimit(0.85);
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
-                            if (wpCtxt.index == 1)
-                            {
-                                if (robot.shooterSubsystem != null)
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(0.8, 0.85)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, hubPath))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
                                 {
-                                    robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
-                                }
-                            }
-                            if (!isTrench)
-                            {
-                                if (wpCtxt.index == 5)
-                                {
-                                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
-                                }
-                            }
-                            if (wpCtxt.index == 7)
-                            {
-                                //robot.intakeSubsystem.setIntakeEnabled(false);
-                            }
-                            if (wpCtxt.index == 8)
-                            {
-                                robot.robotBase.purePursuitDrive.cancel();
-                            }
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, hubPath));
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
+                                    if (wpCtxt.index == 1)
+                                    {
+                                        if (robot.shooterSubsystem != null)
+                                        {
+                                            robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
+                                        }
+                                    }
+                                    if (!isTrench)
+                                    {
+                                        if (wpCtxt.index == 5)
+                                        {
+                                            robot.robotBase.purePursuitDrive.setCurrentOutputLimits(1.0, null);
+                                        }
+                                    }
+                                    if (wpCtxt.index == 7)
+                                    {
+                                        //robot.intakeSubsystem.setIntakeEnabled(false);
+                                    }
+                                    if (wpCtxt.index == 8)
+                                    {
+                                        robot.robotBase.purePursuitDrive.cancel();
+                                    }
+                                }));
                     sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
                     break;
 

@@ -26,6 +26,7 @@ import frclib.vision.FrcPhotonVision;
 import teamcode.Robot;
 import teamcode.indicators.LEDIndicator;
 import trclib.pathdrive.TrcPose2d;
+import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcAutoTask;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcOwnershipMgr;
@@ -225,7 +226,11 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
                 boolean driving = fuelPose != null && robot.robotBase != null;
                 if (driving)
                 {
-                    robot.robotBase.purePursuitDrive.start(owner, driveEvent, 0.0, true, null, fuelPose);
+                    robot.robotBase.purePursuitDrive.start(
+                        new TrcPurePursuitDrive.PathParams()
+                            .setOwner(owner)
+                            .setCompletionEvent(driveEvent)
+                            .setPath(true, fuelPose));
                     tracer.traceInfo(moduleName, "***** Drive to fuel at at " + fuelPose);
                 }
                 sm.waitForEvents(State.DONE, false, pickupEvent, driving? driveEvent: null);

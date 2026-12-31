@@ -38,6 +38,7 @@ import trclib.command.CmdPidDrive;
 import trclib.command.CmdPurePursuitDrive;
 import trclib.command.CmdTimedDrive;
 import trclib.pathdrive.TrcPose2d;
+import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcRobot.RunMode;
@@ -300,6 +301,9 @@ public class FrcAuto implements TrcRobot.RobotMode
     private final TrcCommand rebuiltAuto;
     private final TrcCommand dcmpAuto;
     private final TrcCommand disruptAuto;
+    // Drives the path file of the dashboard, null if there is no drive base.
+    private final CmdPurePursuitDrive pathAuto;
+    private boolean pathLoaded = false;
     private TrcCommand autoCommand;
 
     /**
@@ -316,7 +320,42 @@ public class FrcAuto implements TrcRobot.RobotMode
         rebuiltAuto = new CmdRebuiltAuto(robot, autoChoices);
         dcmpAuto = new CmdDcmpAuto(robot, autoChoices);
         disruptAuto = new CmdDisruptAuto(robot, autoChoices);
+        pathAuto = robot.robotBase != null?
+            new CmdPurePursuitDrive(
+                moduleName + ".pathAuto", robot.robotBase.driveBase,
+                robot.robotInfo.baseParams.xDrivePidCoeffs, robot.robotInfo.baseParams.yDrivePidCoeffs,
+                robot.robotInfo.baseParams.turnPidCoeffs, robot.robotInfo.baseParams.pathVelPidCoeffs): null;
     }   //FrcAuto
+
+    /**
+     * This method reads the path file if the Pure Pursuit Drive strategy is chosen. It is called when the dashboard
+     * choices are submitted, because reading a file takes too long for the start of Autonomous. A file that can't be
+     * read is reported, and the robot will not move.
+     */
+    public void loadPath()
+    {
+        pathLoaded = false;
+        if (pathAuto != null && autoChoices.strategy == AutoStrategy.PP_DRIVE)
+        {
+            String path = FrcRobot.getTeamFolderPath() + "/" + autoChoices.pathFile;
+
+            try
+            {
+                pathAuto.setPath(
+                    new TrcPurePursuitDrive.PathParams()
+                        .setMotionProfile(
+                            robot.robotInfo.baseParams.profiledMaxDriveVelocity,
+                            robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
+                            robot.robotInfo.baseParams.profiledMaxDriveDeceleration)
+                        .setPath(false, path, false));
+                pathLoaded = true;
+            }
+            catch (RuntimeException e)
+            {
+                robot.globalTracer.traceErr(moduleName, "Can't read the path file %s: %s", path, e.getMessage());
+            }
+        }
+    }   //loadPath
 
     /**
      * This method checks if an autonomous command is running.
@@ -375,18 +414,13 @@ public class FrcAuto implements TrcRobot.RobotMode
                 break;
 
             case PP_DRIVE:
-                if (robot.robotBase != null)
+                if (pathLoaded)
                 {
-                    autoCommand = new CmdPurePursuitDrive(
-                        moduleName + ".autoCommand", robot.robotBase.driveBase,
-                        robot.robotInfo.baseParams.xDrivePidCoeffs, robot.robotInfo.baseParams.yDrivePidCoeffs,
-                        robot.robotInfo.baseParams.turnPidCoeffs, robot.robotInfo.baseParams.pathVelPidCoeffs);
-                    ((CmdPurePursuitDrive) autoCommand).setPath(
-                        0.0, false,
-                        robot.robotInfo.baseParams.profiledMaxDriveVelocity,
-                        robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
-                        robot.robotInfo.baseParams.profiledMaxDriveDeceleration, null, null,
-                        FrcRobot.getTeamFolderPath() + "/" + autoChoices.pathFile, false);
+                    autoCommand = pathAuto;
+                }
+                else
+                {
+                    robot.globalTracer.traceErr(moduleName, "There is no path to drive, see the error above.");
                 }
                 break;
 
