@@ -383,6 +383,8 @@ timeout, bad targets, a wrong start, disabling and ownership.
    released. Project 1 stays the fallback.
 4. **First auto:** `CmdBordieAuto`, later. It is on the `Offseason` and `Simulation` branches and uses the library from
    before 2027, so it must be ported first.
+5. **Bumps:** routes may cross them, so the map leaves them free. The simulator treats them as flat floor, so try it at
+   low speed on the robot first.
 
 ## 14. To do
 

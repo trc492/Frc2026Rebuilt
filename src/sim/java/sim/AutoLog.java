@@ -54,9 +54,9 @@ import trclib.simulation.TrcSimulator;
 
 /**
  * This class runs the DCMP auto with its pure pursuit paths, with its Choreo trajectories, and with the optimized paths
- * if there are any (see PathOptimizer). It writes all into one WPILib data log with the same time, so AdvantageScope can
- * show them next to each other in 3D. All poses are measured from the right corner of the blue alliance wall in meters,
- * as AdvantageScope expects.
+ * if there are any (see PathOptimizer). It writes all into one WPILib data log with the same time, so AdvantageScope
+ * can show them next to each other in 3D. All poses are measured from the right corner of the blue alliance wall in
+ * meters, as AdvantageScope expects.
  */
 final class AutoLog
 {

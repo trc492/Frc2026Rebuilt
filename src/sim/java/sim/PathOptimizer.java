@@ -47,9 +47,10 @@ import trclib.pathdrive.TrcPose2d;
 import trclib.simulation.TrcSimulator;
 
 /**
- * This class moves the waypoints of the DCMP auto with CMA-ES, like AutoTuner does with the settings of the pure pursuit
- * drive: it drives the whole auto in simulation with a group of slightly different paths, moves the spread toward the
- * better ones, and repeats. Because the real drive code follows the paths, the result includes how it cuts corners.
+ * This class moves the waypoints of the DCMP auto with CMA-ES, like AutoTuner does with the settings of the pure
+ * pursuit drive: it drives the whole auto in simulation with a group of slightly different paths, moves the spread
+ * toward the better ones, and repeats. Because the real drive code follows the paths, the result includes how it cuts
+ * corners.
  * <p>
  * It doesn't know where fuel is. A path is good if it is fast, still sweeps the floor of the neutral zone that the
  * present auto sweeps, and keeps the bumpers away from the walls. The first and last pose of both paths stay. Only the
