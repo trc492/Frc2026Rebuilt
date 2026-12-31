@@ -69,6 +69,9 @@ public class Robot extends FrcRobot
 {
     // Global objects.
     public static final String moduleName = Robot.class.getSimpleName();
+    // If the robot is pushed off its path. More tries could leave no time to shoot in autonomous.
+    private static final int MAX_REJOINS = 2;
+    private static final double REJOIN_EXTRA_TIME = 3.0;    // in seconds
     // Inputs.
     public TrcGamepad driverGamepad;
     public TrcGamepad operatorGamepad;
@@ -188,6 +191,7 @@ public class Robot extends FrcRobot
             if (RobotParams.Preferences.usePathfinding)
             {
                 pathingMgr = DriveBase.createPathingMgr("pathingMgr", robotBase.driveBase, trajectoryDrive);
+                pathingMgr.setAutoRejoin(MAX_REJOINS, REJOIN_EXTRA_TIME, this::relocalizeAfterPush);
             }
         }
 
@@ -373,6 +377,15 @@ public class Robot extends FrcRobot
         if (trajectoryDrive != null) trajectoryDrive.cancel(null);
         super.cancelDriveBase();
     }   //cancelDriveBase
+
+    /**
+     * This method lets the cameras correct the position after the robot was pushed off its path. The wheels may have
+     * slipped, so odometry may not know how far it was pushed.
+     */
+    private void relocalizeAfterPush()
+    {
+        if (visionLocalizer != null) visionLocalizer.setWaypointMode(0);
+    }   //relocalizeAfterPush
 
     /**
      * This method reads the choices made on the dashboard. It is called when they are submitted, so time consuming work

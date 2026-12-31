@@ -167,6 +167,9 @@ public class TrajectoryDrive
     private TrcEvent completionEvent = null;
     private double startTime = 0.0;
     private double timedOutTime = 0.0;
+    private boolean keepMarkers = false;
+    // When the robot got too far away in the last drive, in seconds since its start. Negative if it didn't.
+    private double offPathTime = -1.0;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -210,8 +213,26 @@ public class TrajectoryDrive
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout. The robot may need longer than the
      *        trajectory to get to the end.
      */
-    public synchronized void start(
+    public void start(
         String owner, HolonomicTrajectory trajectory, List<Marker> markers, TrcEvent event, double timeout)
+    {
+        start(owner, trajectory, markers, event, timeout, false);
+    }   //start
+
+    /**
+     * This method starts driving a trajectory for a caller that drives back to it if the robot gets too far away.
+     *
+     * @param owner specifies the owner ID to check if the caller has ownership of the drive base, can be null.
+     * @param trajectory specifies the trajectory with field poses, in the units of WPILib.
+     * @param markers specifies the markers sorted by time, can be null if there are none.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     * @param keepMarkers specifies true to leave the events of the markers that are left alone if the robot gets too
+     *        far away. Then the caller must signal or cancel them.
+     */
+    synchronized void start(
+        String owner, HolonomicTrajectory trajectory, List<Marker> markers, TrcEvent event, double timeout,
+        boolean keepMarkers)
     {
         if (driveBase.validateOwnership(owner))
         {
@@ -224,6 +245,8 @@ public class TrajectoryDrive
             setpoint.reset();
             completionEvent = event;
             if (event != null) event.clear();
+            this.keepMarkers = keepMarkers;
+            offPathTime = -1.0;
             startTime = TrcTimer.getCurrentTime();
             timedOutTime = timeout > 0.0? startTime + timeout: Double.POSITIVE_INFINITY;
             driveTaskObj.registerTask(TrcTaskMgr.TaskType.OUTPUT_TASK);
@@ -239,6 +262,17 @@ public class TrajectoryDrive
             if (event != null) cancelEvent(event);
         }
     }   //start
+
+    /**
+     * This method returns when the robot got too far away in the last drive. It tells that apart from a drive that
+     * somebody canceled.
+     *
+     * @return time since the start of the trajectory in seconds, negative if the drive didn't end like that.
+     */
+    synchronized double getOffPathTime()
+    {
+        return offPathTime;
+    }   //getOffPathTime
 
     /**
      * This method cancels an event, also if it still has the result of its last use.
@@ -347,6 +381,8 @@ public class TrajectoryDrive
                     instanceName,
                     "Canceled, too far off the trajectory: elapsed=" + elapsedTime + ", posError=" + positionError +
                     ", headingError=" + headingError + ", robotPose=" + robotPose);
+                offPathTime = elapsedTime;
+                if (keepMarkers) nextMarker = markers.size();
                 stop(false);
             }
             else

@@ -27,7 +27,6 @@ import java.util.Arrays;
 import java.util.List;
 
 import pathinglib.ChoreoPath;
-import pathinglib.PathingMgr;
 import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
@@ -156,7 +155,7 @@ public class CmdDcmpAuto extends TrcCommand
     }   //clearChoreoPaths
 
     /**
-     * This method starts a Choreo path.
+     * This method starts a Choreo path. If the robot is pushed off it, PathingMgr drives back by itself.
      *
      * @param path specifies the path with a marker at every waypoint.
      */
@@ -174,32 +173,6 @@ public class CmdDcmpAuto extends TrcCommand
             robot.trajectoryDrive.start(null, path.trajectory(), path.markers(), event, timeout);
         }
     }   //startChoreoPath
-
-    /**
-     * This method drives back to a Choreo path and finishes it, if the robot was pushed off it.
-     *
-     * @param path specifies the path that just ended, null if it was a pure pursuit path.
-     * @return true if the robot is driving back, false if there is nothing to finish or no PathingMgr.
-     */
-    private boolean resumeChoreoPath(ChoreoPath path)
-    {
-        boolean resumed = false;
-
-        if (path != null && robot.pathingMgr != null && robot.pathingMgr.getResult() == PathingMgr.Result.OFF_PATH)
-        {
-            // The push has cleared the callbacks of the markers that are left.
-            setMarkerCallbacks(path);
-            if (robot.visionLocalizer != null)
-            {
-                // The wheels may have slipped, so odometry may not know how far the robot was pushed.
-                robot.visionLocalizer.setWaypointMode(0);
-            }
-            resumed = robot.pathingMgr.resume(
-                null, robot.pathingMgr.getResumePoint(), event, path.trajectory().duration() + choreoExtraTime);
-        }
-
-        return resumed;
-    }   //resumeChoreoPath
 
     /**
      * This method makes the markers of a Choreo path do the same as the waypoints of the pure pursuit paths.
@@ -659,12 +632,6 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //     break;
                 
                 case SHOOT_NEUTRAL_FUEL:
-                    if (resumeChoreoPath(neutralZoneChoreoPath))
-                    {
-                        sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
-                        break;
-                    }
-
                     if (robot.intakeSubsystem != null)
                     {
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
@@ -780,12 +747,6 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //     break;
                 
                 case SHOOT_HUB_FUEL:
-                    if (resumeChoreoPath(hubChoreoPath))
-                    {
-                        sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
-                        break;
-                    }
-
                     if (robot.intakeSubsystem != null)
                     {
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);

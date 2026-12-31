@@ -30,6 +30,7 @@ import org.wpilib.simulation.SimHooks;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import pathinglib.ChoreoPath;
 import pathinglib.PathingMgr;
@@ -103,6 +104,7 @@ final class PathingRunner
         checkEnds(trajectory);
         checkOwnership(trajectory);
         checkFailures(trajectory);
+        checkAutoRejoin(trajectory);
         PathingMain.out.printf("SimPathing: center of the robot at least %.1f in from a hub%n", minHubDistance);
         check("stays away from the hubs", minHubDistance >= MIN_HUB_DISTANCE);
     }   //run
@@ -426,6 +428,100 @@ final class PathingRunner
             !trajectoryDrive.isActive() && event.isCanceled() && marker.event().isCanceled());
         driveBase.releaseExclusiveAccess("simOther");
     }   //checkFailures
+
+    /**
+     * This method checks that the robot goes back by itself after it was pushed, and when it must not.
+     *
+     * @param trajectory specifies the trajectory.
+     */
+    private void checkAutoRejoin(HolonomicTrajectory trajectory)
+    {
+        AtomicInteger earlyCount = new AtomicInteger(), lateCount = new AtomicInteger(), pushCount = new AtomicInteger();
+        TrajectoryDrive.Marker early = new TrajectoryDrive.Marker("early", 0.2, new TrcEvent("simEarly"));
+        TrajectoryDrive.Marker late =
+            new TrajectoryDrive.Marker("late", trajectory.duration() - 0.1, new TrcEvent("simLate"));
+        List<TrajectoryDrive.Marker> markers = List.of(early, late);
+        TrcPose2d start = TrcPose2d.fromPose2d(trajectory.start().pose);
+
+        pathingMgr.setAutoRejoin(2, 3.0, pushCount::incrementAndGet);
+        // The timeout is shorter than the drive with two pushes, so it only gets there with the extra time.
+        prepare(start);
+        early.event().clear();
+        late.event().clear();
+        pathingMgr.followTrajectory(null, trajectory, markers, event, trajectory.duration() + 0.5);
+        step(1500, true);
+        push(-40.0);
+        step(1500, true);
+        push(40.0);
+        while (pathingMgr.isActive() && !event.isCanceled())
+        {
+            if (early.event().isSignaled())
+            {
+                earlyCount.incrementAndGet();
+                early.event().clear();
+            }
+            if (late.event().isCanceled()) lateCount.incrementAndGet();
+            step(5, true);
+        }
+        check(
+            "goes back by itself after two pushes",
+            pathingMgr.getResult() == PathingMgr.Result.COMPLETED && event.isSignaled() && pushCount.get() == 2 &&
+            getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
+        check(
+            "markers survive a push and come once",
+            earlyCount.get() == 1 && lateCount.get() == 0 && late.event().isSignaled());
+
+        prepare(start);
+        pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);
+        for (int i = 0; i < 3; i++)
+        {
+            step(1000, true);
+            push(i%2 == 0? -40.0: 40.0);
+        }
+        step(50, true);
+        check(
+            "gives up after the last try and cancels the markers",
+            isRejected(PathingMgr.Result.OFF_PATH) && late.event().isCanceled() && isStopped());
+
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
+        step(1200, true);
+        push(-40.0);
+        waitUntilDone("push on a route");
+        check("finds a new route after a push", isAt(BEHIND_HUB));
+
+        prepare(new TrcPose2d(start.x + 60.0, start.y + 60.0, start.angle));
+        pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);
+        step(300, true);
+        check("doesn't go to a trajectory from a wrong start", isRejected(PathingMgr.Result.OFF_PATH) && isStopped());
+
+        prepare(start);
+        pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);
+        step(1000, true);
+        push(-40.0);
+        step(15, true);
+        pathingMgr.cancel();
+        check(
+            "cancel while going back stops",
+            isRejected(PathingMgr.Result.CANCELED) && late.event().isCanceled() &&
+            pathingMgr.getResumePoint() != null && isStopped());
+        pathingMgr.setAutoRejoin(0, 0.0, null);
+    }   //checkAutoRejoin
+
+    /**
+     * This method pushes the robot along the field. Its odometry knows about it.
+     *
+     * @param distance specifies the distance in X direction in inches.
+     */
+    private void push(double distance)
+    {
+        TrcPose2d pose = getPose(), odometry = driveBase.getFieldPosition();
+
+        pose.x += distance;
+        odometry.x += distance;
+        TrcSimulator.getDriveBase().setPose(pose);
+        driveBase.setFieldPosition(odometry);
+    }   //push
 
     /**
      * This method stops the robot and puts it at a pose. Its odometry knows about it.

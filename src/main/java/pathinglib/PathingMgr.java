@@ -207,6 +207,9 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private static final double MAX_SEARCH_TIME = 2.0;      // in seconds
     // After this the robot is no longer where the way back starts.
     private static final double MAX_JOIN_SEARCH_TIME = 0.1; // in seconds
+    // A robot that is too far away sooner than this was never on its trajectory, e.g. because it was put at the wrong
+    // place. Then driving to the trajectory would surprise everybody.
+    private static final double MIN_FOLLOW_TIME = 0.25;     // in seconds
     // How often a robot on a route looks for a way back into its trajectory.
     private static final double EARLY_JOIN_INTERVAL = 0.1;  // in seconds
     // Slower than this counts as standing still.
@@ -221,6 +224,11 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // Null if there is no planner, because then nothing knows the obstacles.
     private final JoinSearch joinSearch;
     private final TrcEvent driveEvent;
+    // Going back without the caller (see setAutoRejoin).
+    private int maxRejoins = 0;
+    private double rejoinExtraTime = 0.0;
+    private Runnable offPathCallback = null;
+    private int rejoinCount = 0;
     // Data log entries.
     private final TrcDataLog.StringEntry stateEntry;
     private final TrcDataLog.StringEntry resultEntry;
@@ -296,6 +304,24 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 params.rejoinLookaheadTime, routePlanner):
             null;
     }   //PathingMgr
+
+    /**
+     * This method lets the robot go back by itself if it is pushed too far away: into its planned trajectory with all
+     * the markers that are left, or to its target on a new route. Without it, a push ends the request with OFF_PATH,
+     * and the caller can use the resume method. It needs a planner. It doesn't go back if the robot was too far away
+     * from the start, or if somebody canceled the drive.
+     *
+     * @param maxRejoins specifies how often it goes back in one request before the result is OFF_PATH, 0 for never.
+     * @param extraTime specifies how much time each of them adds to the timeout of the request in seconds.
+     * @param offPathCallback specifies the method to call before it goes back, e.g. to let the cameras correct the
+     *        position because the wheels may have slipped. Can be null.
+     */
+    public void setAutoRejoin(int maxRejoins, double extraTime, Runnable offPathCallback)
+    {
+        this.maxRejoins = maxRejoins;
+        this.rejoinExtraTime = extraTime;
+        this.offPathCallback = offPathCallback;
+    }   //setAutoRejoin
 
     /**
      * This method drives a planned trajectory and returns right away. The robot must be at its start.
@@ -374,6 +400,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         {
             newResumePoint = getCurrentPoint();
             leftPoint = newResumePoint;
+            rejoinCount = 0;
             replacing = true;
             stopAutoTask(false);
             startAutoTask(driveOwner, State.SEARCH, event);
@@ -513,6 +540,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 resumePoint = null;
                 leftPoint = null;
                 updatingTarget = false;
+                rejoinCount = 0;
                 setTimeout(timeout);
             }
             else
@@ -574,8 +602,27 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         {
             leftPoint = getCurrentPoint();
         }
+        // Whoever waits for a marker that never comes must not wait forever.
+        cancelMarkers(markers, List.of());
+        if (resumePoint != null) cancelMarkers(resumePoint.markers(), List.of());
         stopAutoTask(reason == Result.COMPLETED || reason == Result.TIMED_OUT);
     }   //finish
+
+    /**
+     * This method cancels the events of markers that will not come anymore. It doesn't change the ones that were
+     * signaled.
+     *
+     * @param oldMarkers specifies the markers.
+     * @param keptMarkers specifies the markers that will still come. They have the same events, but other times.
+     */
+    private static void cancelMarkers(
+        List<TrajectoryDrive.Marker> oldMarkers, List<TrajectoryDrive.Marker> keptMarkers)
+    {
+        for (TrajectoryDrive.Marker marker: oldMarkers)
+        {
+            if (keptMarkers.stream().noneMatch(kept -> kept.event() == marker.event())) marker.event().cancel();
+        }
+    }   //cancelMarkers
 
     /**
      * This method returns where the robot is on the trajectory that it is driving.
@@ -599,7 +646,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         markers = newMarkers;
         driveStartTime = TrcTimer.getCurrentTime();
         // No timeout, because the one of the request includes the search.
-        trajectoryDrive.start(driveOwner, trajectory, markers, driveEvent, 0.0);
+        trajectoryDrive.start(driveOwner, trajectory, markers, driveEvent, 0.0, maxRejoins > 0);
     }   //drive
 
     /**
@@ -692,6 +739,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
      */
     private void driveJoined(ResumePoint joined)
     {
+        cancelMarkers(resumePoint.markers(), joined.markers());
         resumePoint = null;
         sm.setState(State.DRIVE_TRAJECTORY);
         drive(joined.trajectory(), joined.markers());
@@ -845,6 +893,44 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     }   //checkSearch
 
     /**
+     * This method lets the robot go back by itself after it was pushed too far away (see setAutoRejoin).
+     *
+     * @return true if it goes back, false if it must not.
+     */
+    private boolean startAutoRejoin()
+    {
+        double offPathTime = trajectoryDrive.getOffPathTime();
+        boolean following = sm.getState() == State.DRIVE_TRAJECTORY;
+        TrcPose2d robotPose = driveBase.getFieldPosition();
+        boolean goBack =
+            rejoinCount < maxRejoins && joinSearch != null && offPathTime >= 0.0 &&
+            (!following || rejoinCount > 0 || offPathTime >= MIN_FOLLOW_TIME) &&
+            Double.isFinite(robotPose.x) && Double.isFinite(robotPose.y) && Double.isFinite(robotPose.angle);
+
+        if (goBack)
+        {
+            rejoinCount++;
+            timedOutTime += rejoinExtraTime;
+            tracer.traceWarn(
+                instanceName, "Pushed away, going back " + rejoinCount + "/" + maxRejoins + ": robotPose=" + robotPose);
+            if (offPathCallback != null) offPathCallback.run();
+            if (following) resumePoint = new ResumePoint(trajectory, markers, offPathTime);
+            if (resumePoint != null)
+            {
+                sm.setState(State.JOIN_TRAJECTORY);
+                startJoin(resumePoint, params.maxMissedDistance);
+            }
+            else
+            {
+                sm.setState(State.SEARCH);
+                startSearch(targetPose);
+            }
+        }
+
+        return goBack;
+    }   //startAutoRejoin
+
+    /**
      * This method checks if the robot is done driving.
      */
     private void checkDrive()
@@ -856,7 +942,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         }
         else if (driveEvent.isCanceled())
         {
-            finish(Result.OFF_PATH);
+            if (!startAutoRejoin()) finish(Result.OFF_PATH);
         }
         else if (driveEvent.isSignaled())
         {
@@ -875,6 +961,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                     instanceName,
                     "Back on the trajectory: interrupted=" + resumePoint.time() + ", rejoined=" + rejoinTime +
                     ", markersLeft=" + restMarkers.size());
+                cancelMarkers(resumePoint.markers(), restMarkers);
                 resumePoint = null;
                 sm.setState(State.DRIVE_TRAJECTORY);
                 drive(rest, restMarkers);

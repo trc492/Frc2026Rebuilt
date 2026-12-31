@@ -110,7 +110,9 @@ pathingMgr.updateTarget(newTargetPose);
 // Leave the planned path for a target, then come back to it.
 ResumePoint resumePoint = pathingMgr.interruptWith(owner, fuelPose, event, timeout);
 pathingMgr.resume(owner, resumePoint, event, timeout);
-// The robot was pushed away (OFF_PATH): finish the trajectory anyway.
+// Once at boot: go back without the caller if the robot is pushed away, up to 2 times, with 3 s more each time.
+pathingMgr.setAutoRejoin(2, 3.0, this::relocalizeAfterPush);
+// Without setAutoRejoin, or after its last try, the result is OFF_PATH. Finish the trajectory anyway.
 pathingMgr.resume(owner, pathingMgr.getResumePoint(), event, timeout);
 // At any time.
 pathingMgr.cancel();
@@ -336,8 +338,17 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
 Limits:
 - **A route can skip a part of the path**, because the closest point can be much later in it.
 - The robot brakes while PathPlanner searches, about 0.05 s, if it isn't driving a path.
-- Markers that were skipped stay canceled. Robot code decides if they matter.
-- A rejoined path takes longer than planned. The caller's timeout must allow for it.
+- The events of skipped markers are canceled. Robot code decides if they matter.
+- A rejoined path takes longer than planned. The timeout given to `resume` must allow for it.
+
+**Going back without the caller:** `setAutoRejoin` turns it on. This robot uses it (`Robot`), so an auto needs no code
+for a push. On a planned path the robot does the same as with `resume`, and the markers that are left still come. On a
+route it searches a new one to the same target. It doesn't go back:
+- after the last try,
+- if it was too far away in the first 0.25 s, because then it was never on the path, e.g. at a wrong start position,
+- if somebody canceled the drive, or if its position is invalid.
+
+`TrajectoryDrive` alone never goes back.
 
 **A target that moves:** `updateTarget` searches again, but only if the target moved more than 6 inches, not more often
 than every 0.25 s, and not in the last 0.5 s. The robot drives the old route until the new one is ready.
@@ -355,7 +366,7 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 | No target, trajectory or resume point (null) | Rejected. A trajectory that is being driven continues |
 | Somebody else owns the drive base | `NOT_OWNER`. `TrajectoryDrive` alone cancels the event and the markers |
 | Planner throws an exception | Logged, `NO_ROUTE`. The planner thread keeps running |
-| Robot is pushed off a path | It is corrected. Too far: `OFF_PATH`, the robot stopped. `getResumePoint` tells where. The DCMP Choreo auto calls `resume` |
+| Robot is pushed off a path | It is corrected. Too far: it goes back by itself (section 8), or stops with `OFF_PATH` |
 | Vision makes the position jump | Same as being pushed |
 | Vision corrects the position during a path | The auto chooses the localization mode, as it does today |
 | Robot is blocked | `TIMED_OUT`, the robot is stopped |
