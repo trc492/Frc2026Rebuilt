@@ -57,19 +57,24 @@ public record ResumePoint(HolonomicTrajectory trajectory, List<TrajectoryDrive.M
     private static final double MAX_JOIN_DISTANCE = 1.5;    // in inches
     private static final double MAX_JOIN_TURN = 5.0;        // in degrees
     private static final double MAX_JOIN_VELOCITY = 15.0;   // in inches per second
+    private static final double MAX_JOIN_TURN_RATE = 45.0;  // in degrees per second
     private static final double APPROACH_KP = 8.0;          // per second
     // A place of the trajectory is missed if the robot doesn't get this close to it, about half of its size.
     private static final double MAX_MISS_DISTANCE = 12.0;   // in inches
     private static final double MAX_MISS_TURN = 45.0;       // in degrees
 
     /**
-     * This class contains what the robot can do when it comes back without stopping.
+     * This class contains what the robot can do when it comes back without stopping. The same wheels move and turn the
+     * robot, so it can't do both as fast as one of them alone.
      *
-     * @param acceleration specifies the highest acceleration in inches per second squared.
+     * @param wheelVelocity specifies the highest velocity of a wheel in inches per second.
+     * @param acceleration specifies the highest acceleration of a wheel in inches per second squared.
+     * @param turnRadius specifies the distance from the center of the robot to a wheel in inches.
      * @param turnVelocity specifies the highest turn rate in degrees per second.
      * @param turnAcceleration specifies the highest turn acceleration in degrees per second squared.
      */
-    record JoinLimits(double acceleration, double turnVelocity, double turnAcceleration)
+    record JoinLimits(
+        double wheelVelocity, double acceleration, double turnRadius, double turnVelocity, double turnAcceleration)
     {
     }   //record JoinLimits
 
@@ -190,26 +195,33 @@ public record ResumePoint(HolonomicTrajectory trajectory, List<TrajectoryDrive.M
             double plannedYVel = UnitConversions.metersToInches(target.velocity.vy);
             double xVel = speed*plannedXVel + approach*dx;
             double yVel = speed*plannedYVel + approach*dy;
-            double turnRate =
+            double turnRate = Math.clamp(
                 speed*Math.toDegrees(target.velocity.omega) +
-                Math.copySign(getApproachSpeed(Math.abs(turn), limits.turnAcceleration), turn);
+                Math.copySign(getApproachSpeed(Math.abs(turn), limits.turnAcceleration), turn),
+                -limits.turnVelocity, limits.turnVelocity);
             double scale = Math.min(maxVelocity/Math.max(Math.hypot(xVel, yVel), maxVelocity), 1.0);
-            double xAccel = (xVel*scale - velocity.x)/SAMPLE_PERIOD;
-            double yAccel = (yVel*scale - velocity.y)/SAMPLE_PERIOD;
-            double accelScale = limits.acceleration/Math.max(Math.hypot(xAccel, yAccel), limits.acceleration);
+            // A wheel gets the velocity of the robot and the one of the turn. Reduce both if it is too much.
+            double wheelScale = getWheelScale(
+                scale*Math.hypot(xVel, yVel), turnRate, limits.turnRadius, limits.wheelVelocity);
+            double xAccel = (xVel*scale*wheelScale - velocity.x)/SAMPLE_PERIOD;
+            double yAccel = (yVel*scale*wheelScale - velocity.y)/SAMPLE_PERIOD;
             double turnAccel = Math.clamp(
-                (Math.clamp(turnRate, -limits.turnVelocity, limits.turnVelocity) - velocity.angle)/SAMPLE_PERIOD,
-                -limits.turnAcceleration, limits.turnAcceleration);
+                (turnRate*wheelScale - velocity.angle)/SAMPLE_PERIOD, -limits.turnAcceleration,
+                limits.turnAcceleration);
+            double accelScale = getWheelScale(
+                Math.hypot(xAccel, yAccel), turnAccel, limits.turnRadius, limits.acceleration);
 
             // At the end of the trajectory there is nothing left to drive, so the velocity doesn't matter.
             joined =
                 distance <= MAX_JOIN_DISTANCE && Math.abs(turn) <= MAX_JOIN_TURN &&
                 (targetTime >= trajectory.duration() ||
-                 Math.hypot(plannedXVel - velocity.x, plannedYVel - velocity.y) <= MAX_JOIN_VELOCITY);
+                 Math.hypot(plannedXVel - velocity.x, plannedYVel - velocity.y) <= MAX_JOIN_VELOCITY &&
+                 Math.abs(Math.toDegrees(target.velocity.omega) - velocity.angle) <= MAX_JOIN_TURN_RATE);
             if (!joined)
             {
                 xAccel *= accelScale;
                 yAccel *= accelScale;
+                turnAccel *= accelScale;
                 samples.add(
                     new HolonomicSample(
                         joinTime, pose.toPose2d(), toChassisVelocities(velocity),
@@ -304,6 +316,20 @@ public record ResumePoint(HolonomicTrajectory trajectory, List<TrajectoryDrive.M
         // Close to the target the speed falls evenly with the distance, or it would never settle.
         return Math.min(APPROACH_KP*distance, Math.sqrt(acceleration*distance));
     }   //getApproachSpeed
+
+    /**
+     * This method calculates how much of a movement the wheels can do. It works for velocities and accelerations.
+     *
+     * @param movement specifies how fast the robot moves in inches per second (squared).
+     * @param turn specifies how fast it turns in degrees per second (squared).
+     * @param turnRadius specifies the distance from the center of the robot to a wheel in inches.
+     * @param limit specifies what a wheel can do in inches per second (squared).
+     * @return fraction of both that is possible, 1.0 for all of it.
+     */
+    private static double getWheelScale(double movement, double turn, double turnRadius, double limit)
+    {
+        return limit/Math.max(movement + Math.toRadians(Math.abs(turn))*turnRadius, limit);
+    }   //getWheelScale
 
     /**
      * This method converts a velocity to the units of WPILib.

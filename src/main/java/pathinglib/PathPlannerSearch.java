@@ -56,9 +56,11 @@ import java.util.List;
 import java.util.Map;
 
 import trclib.pathdrive.TrcPose2d;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcField;
 import trclib.robotcore.TrcPeriodicThread;
+import trclib.timer.TrcTimer;
 
 /**
  * This class finds a way around the obstacles of the field with PathPlanner. It is the only class that uses
@@ -98,6 +100,7 @@ public class PathPlannerSearch implements RoutePlanner
     private final boolean[][] blocked;
     private final double cellSize;
     private final LocalADStar pathfinder;
+    private final TrcDataLog.DoubleEntry durationEntry;
     // Guarded by the lock of this object.
     private Request request = null;
     private Status status = Status.NO_ROUTE;
@@ -118,6 +121,7 @@ public class PathPlannerSearch implements RoutePlanner
         this.instanceName = instanceName;
         this.robotConfig = robotConfig;
         this.constraints = constraints;
+        durationEntry = new TrcDataLog.DoubleEntry(instanceName + "/duration", "s");
 
         // PathPlanner takes the motor current at the max drive velocity for friction. If the current limit leaves
         // nothing for acceleration, its routes would take no time at all.
@@ -314,7 +318,9 @@ public class PathPlannerSearch implements RoutePlanner
         }
         if (currRequest == null) return;
 
+        double startTime = TrcTimer.getCurrentTime();
         newRoute = tryFindRoute(currRequest);
+        durationEntry.append(TrcTimer.getCurrentTime() - startTime);
         if (newRoute != null) newStatus = Status.FOUND;
 
         synchronized (this)

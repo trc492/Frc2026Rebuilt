@@ -107,6 +107,10 @@ public class DriveBase extends TrcDriveSubsystem
         private static final double MAX_ROUTE_ACCELERATION      = 130.0;        // inches per second squared
         private static final double MAX_ROUTE_TURN_VELOCITY     = 270.0;        // degrees per second
         private static final double MAX_ROUTE_TURN_ACCELERATION = 540.0;        // degrees per second squared
+        // For the way of a moving robot back into its path. Tuned in simulation only.
+        private static final double JOIN_ACCELERATION           = 300.0;        // inches per second squared
+        private static final double JOIN_TURN_VELOCITY          = 270.0;        // degrees per second
+        private static final double JOIN_TURN_ACCELERATION      = 1000.0;       // degrees per second squared
         //0.368615
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.18, 0.0, 0.0, 0.0, 0.0);
@@ -321,7 +325,12 @@ public class DriveBase extends TrcDriveSubsystem
             TrcDbgTrace.globalTraceErr(instanceName, "Finding a way is turned off: " + e.getMessage());
         }
 
-        return new PathingMgr(instanceName, driveBase, trajectoryDrive, routePlanner, new PathingMgr.Params());
+        return new PathingMgr(
+            instanceName, driveBase, trajectoryDrive, routePlanner,
+            new PathingMgr.Params().setJoinLimits(
+                RebuiltRobotInfo.JOIN_ACCELERATION,
+                Math.hypot(RebuiltRobotInfo.WHEEL_BASE_WIDTH, RebuiltRobotInfo.WHEEL_BASE_LENGTH)/2.0,
+                RebuiltRobotInfo.JOIN_TURN_VELOCITY, RebuiltRobotInfo.JOIN_TURN_ACCELERATION));
     }   //createPathingMgr
 
     /**

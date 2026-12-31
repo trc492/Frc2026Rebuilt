@@ -103,7 +103,7 @@ public class FrcTest extends FrcTeleOp
             testMenu.addChoice("Y Timed Drive", Test.Y_TIMED_DRIVE);
             testMenu.addChoice("PurePursuit Drive", Test.PP_DRIVE);
             testMenu.addChoice("PID Drive", Test.PID_DRIVE);
-            if (RobotParams.Preferences.usePathingMgr)
+            if (RobotParams.Preferences.usePathfinding)
             {
                 testMenu.addChoice("Pathfind Drive", Test.PATHFIND_DRIVE);
             }

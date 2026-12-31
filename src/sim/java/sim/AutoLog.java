@@ -93,7 +93,7 @@ final class AutoLog
     {
         if (robot.trajectoryDrive == null)
         {
-            throw new IllegalStateException("Turn on RobotParams.Preferences.useTrajectoryDrive first.");
+            throw new IllegalStateException("Turn on RobotParams.Preferences.useChoreoPaths first.");
         }
 
         try (DataLogWriter log = new DataLogWriter(fileName))

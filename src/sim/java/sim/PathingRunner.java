@@ -336,6 +336,22 @@ final class PathingRunner
                 getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
         }
 
+        // The hub is in the way, so the robot needs a route. It must not stop where the route ends.
+        ResumePoint behindHub = new ResumePoint(trajectory, List.of(), trajectory.duration()/2.0);
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.resume(null, behindHub, event, TIMEOUT);
+        int startTime = time;
+        double minSpeed = Double.POSITIVE_INFINITY;
+        while (pathingMgr.isActive() && time - startTime < 2500)
+        {
+            double speed = getSpeed();
+            if (time - startTime > 700) minSpeed = Math.min(minSpeed, speed);
+        }
+        waitUntilDone("rejoin around the hub, slowest " + Math.round(minSpeed) + " in/s");
+        check(
+            "rejoins around the hub without stopping",
+            pathingMgr.getResult() == PathingMgr.Result.COMPLETED && minSpeed > 10.0);
+
         // Cancel while the way back is being calculated.
         ResumePoint point = new ResumePoint(trajectory, List.of(), trajectory.duration()/2.0);
         prepare(IN_FRONT_OF_HUB);

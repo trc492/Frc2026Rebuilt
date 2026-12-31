@@ -37,6 +37,7 @@ import org.wpilib.math.trajectory.HolonomicTrajectory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Random;
 
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcEvent;
@@ -132,7 +133,7 @@ public class ResumePointTest
         TrcPose2d velocity = new TrcPose2d(-50.0, 80.0, -90.0);
         pose.x += 30.0;
         pose.angle += 350.0;
-        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(300.0, 270.0, 1000.0);
+        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(175.0, 300.0, 15.0, 270.0, 1000.0);
         ResumePoint joined = resumePoint.join(pose, velocity, limits, 0.5, 0.0, way -> true);
         List<HolonomicSample> samples = joined.trajectory().getSamples();
         HolonomicSample first = samples.get(0), last = samples.get(samples.size() - 1);
@@ -165,6 +166,71 @@ public class ResumePointTest
     }   //joinsWhileMoving
 
     /**
+     * This test checks many ways back from far away: the wheels can move and turn the robot at the same time as fast as
+     * planned, and the turn rate doesn't jump where the robot is back.
+     *
+     * @throws IOException if the file can't be loaded.
+     */
+    @Test
+    public void wheelsCanDriveWayBack() throws IOException
+    {
+        HolonomicTrajectory path = ChoreoPath.load(
+            Path.of("src/main/deploy/choreo/DcmpOutpostHub.traj").toAbsolutePath().toString()).trajectory();
+        ResumePoint point = new ResumePoint(path, List.of(), 0.4);
+        double wheelVelocity = 175.0, acceleration = 300.0, turnRadius = 15.0;
+        ResumePoint.JoinLimits limits =
+            new ResumePoint.JoinLimits(wheelVelocity, acceleration, turnRadius, 270.0, 1000.0);
+        Random random = new Random(1);
+        int found = 0;
+
+        for (int i = 0; i < 200; i++)
+        {
+            TrcPose2d pose = TrcPose2d.fromPose2d(path.sampleAt(0.4).pose);
+            pose.x += random.nextDouble()*400.0 - 200.0;
+            pose.y += random.nextDouble()*200.0 - 100.0;
+            pose.angle += random.nextDouble()*360.0;
+            ResumePoint joined = point.join(
+                pose, new TrcPose2d(), limits, 0.5, 0.0,
+                way ->
+                {
+                    for (HolonomicSample sample: way)
+                    {
+                        double turnVelocity = Math.abs(sample.velocity.omega)*turnRadius;
+                        double turnAcceleration = Math.abs(sample.acceleration.alpha)*turnRadius;
+
+                        // It can be a bit too fast for a moment while the robot changes its direction.
+                        assertTrue(
+                            Math.hypot(sample.velocity.vx, sample.velocity.vy)/0.0254 + turnVelocity <=
+                            wheelVelocity + 10.0, "too fast at " + sample.time);
+                        assertTrue(
+                            Math.hypot(sample.acceleration.ax, sample.acceleration.ay)/0.0254 + turnAcceleration <=
+                            acceleration + 1.0e-6, "too much acceleration at " + sample.time);
+                    }
+                    return true;
+                });
+
+            if (joined != null)
+            {
+                List<HolonomicSample> samples = joined.trajectory().getSamples();
+
+                found++;
+                // At the last sample the robot stops, so it may get there with any turn rate.
+                for (int j = 1; j < samples.size() - 1; j++)
+                {
+                    HolonomicSample sample = samples.get(j), previous = samples.get(j - 1);
+                    double plannedOmega =
+                        previous.velocity.omega + previous.acceleration.alpha*(sample.time - previous.time);
+
+                    assertEquals(
+                        0.0, Math.toDegrees(sample.velocity.omega - plannedOmega), 46.0,
+                        "turn rate jump at " + sample.time);
+                }
+            }
+        }
+        assertTrue(found > 100, "only " + found + " ways");
+    }   //wheelsCanDriveWayBack
+
+    /**
      * This test checks that a robot that is pushed back 30 inches is faster if it may miss a part of the trajectory.
      *
      * @throws IOException if the file can't be loaded.
@@ -175,7 +241,7 @@ public class ResumePointTest
         HolonomicTrajectory path = ChoreoPath.load(
             Path.of("src/main/deploy/choreo/DcmpOutpostNeutral.traj").toAbsolutePath().toString()).trajectory();
         ResumePoint point = new ResumePoint(path, List.of(), 1.8);
-        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(300.0, 270.0, 1000.0);
+        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(175.0, 300.0, 15.0, 270.0, 1000.0);
         TrcPose2d pose = TrcPose2d.fromPose2d(path.sampleAt(1.8).pose);
         pose.x -= 30.0;
         double carefulTime = point.join(

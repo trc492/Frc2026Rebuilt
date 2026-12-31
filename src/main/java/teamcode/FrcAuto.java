@@ -202,7 +202,7 @@ public class FrcAuto implements TrcRobot.RobotMode
                 autoStrategyMenu.addChoice("Pure Pursuit Drive", AutoStrategy.PP_DRIVE);
                 autoStrategyMenu.addChoice("PID Drive", AutoStrategy.PID_DRIVE);
                 autoStrategyMenu.addChoice("Timed Drive", AutoStrategy.TIMED_DRIVE);
-                if (RobotParams.Preferences.useTrajectoryDrive)
+                if (RobotParams.Preferences.useChoreoPaths)
                 {
                     autoStrategyMenu.addChoice("Choreo Drive", AutoStrategy.TRAJECTORY_DRIVE);
                     autoStrategyMenu.addChoice("DCMP Choreo Auto", AutoStrategy.DCMP_CHOREO_AUTO);

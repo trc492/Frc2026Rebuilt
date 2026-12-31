@@ -33,8 +33,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import trclib.pathdrive.TrcPose2d;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcPeriodicThread;
+import trclib.timer.TrcTimer;
 
 /**
  * This class calculates the way of a moving robot into a trajectory (see ResumePoint.join) on a thread of its own. That
@@ -65,6 +67,7 @@ class JoinSearch
     private final ResumePoint.JoinLimits limits;
     private final double lookaheadTime;
     private final RoutePlanner routePlanner;
+    private final TrcDataLog.DoubleEntry durationEntry;
     // Guarded by the lock of this object.
     private Request request = null;
     private ResumePoint result = null;
@@ -83,6 +86,7 @@ class JoinSearch
         this.limits = limits;
         this.lookaheadTime = lookaheadTime;
         this.routePlanner = routePlanner;
+        durationEntry = new TrcDataLog.DoubleEntry(instanceName + "/duration", "s");
 
         warmUp();
         TrcPeriodicThread<Object> searchThread = new TrcPeriodicThread<>(instanceName, this::searchTask, null);
@@ -171,6 +175,7 @@ class JoinSearch
         }
         if (currRequest == null) return;
 
+        double startTime = TrcTimer.getCurrentTime();
         try
         {
             newResult = currRequest.point.join(
@@ -182,6 +187,7 @@ class JoinSearch
             // It must not end the thread or the robot program. The robot can still stop and search a route.
             tracer.traceErr(instanceName, "Search failed: " + e);
         }
+        durationEntry.append(TrcTimer.getCurrentTime() - startTime);
 
         synchronized (this)
         {

@@ -19,7 +19,7 @@ one path at a time, so the two can't fight over the drive base.
 - It uses our events, state machines, ownership, odometry and drive base. It doesn't use WPILib commands.
 - `TrcPurePursuitDrive`, `TrcPidDrive` and the existing autos stay as they are.
 - It works with the 2026 blue wall origin and the 2027 field center origin.
-- It is off by default. `useTrajectoryDrive` and `usePathingMgr` in `RobotParams.Preferences` turn it on. With both off,
+- It is off by default. `useChoreoPaths` and `usePathfinding` in `RobotParams.Preferences` turn it on. With both off,
   the robot works as it did before.
 
 ### Which tool does what
@@ -318,7 +318,7 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
 2. A moving robot doesn't stop to turn into a route or back into a path. `ResumePoint.join` calculates how it drives
    from the velocity it has: it always steers to a target on the path, with limited acceleration (idea from BLine). The
    target waits while the robot is far away and gets to its planned speed as the robot gets closer. Several such ways
-   are calculated, and the fastest one is used.
+   are calculated, and the fastest one is used. Moving and turning share the limits of the wheels.
 3. This way is checked with the map. If something is in the way, it tries to come back up to 0.5 s later in the path.
 4. If a route can't be reached like that, the robot stops and searches again. During a path it stops on that path,
    because that way is known to be free.
@@ -326,15 +326,14 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
    (`setMaxMissedDistance`), because the robot picks up less if it cuts the corner. If there is no free way, it finds
    the closest point that isn't behind the remembered time, goes 0.5 s further, and searches a route there.
 6. If that point can't be reached, it tries later points. If none works, the result is `NO_ROUTE`.
-7. PathPlanner drives there and stops. The rest of the Choreo path starts slowly and gets back to its planned speed.
+7. While the robot drives a route back, it tries step 2 again every 0.1 s and leaves the route as soon as that is free
+   and faster. Otherwise it stops at the end of the route, and the rest of the Choreo path starts slowly.
 8. The ways of step 2 are calculated on another thread (`JoinSearch`), because that can take longer than a loop. They
    start where the robot will be 0.02 s later. If there is no answer after 0.1 s, the robot goes on as if there were
    no free way.
 
 Limits:
-- **With a route of PathPlanner the robot stands still for a moment when it rejoins.** PathPlanner can't end a route at
-  the right speed in the right direction. The closest point can also be much later in the path, and the robot skips the
-  part in between.
+- **A route can skip a part of the path**, because the closest point can be much later in it.
 - The robot brakes while PathPlanner searches, about 0.05 s, if it isn't driving a path.
 - Markers that were skipped stay canceled. Robot code decides if they matter.
 - A rejoined path takes longer than planned. The caller's timeout must allow for it.
@@ -363,6 +362,16 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 | Calculating the way back takes too long | The robot stops and searches a route |
 | Canceled while a route is being planned | The late result is thrown away |
 | PathPlanner breaks or is removed | Planned paths and all existing autos still work |
+
+**Data log**, for AdvantageScope. The real pose is `DriveBase/pose`.
+
+| Value | Meaning |
+| --- | --- |
+| `trajectoryDrive/targetPose` | Where the robot should be now. Show it as a ghost |
+| `trajectoryDrive/positionError`, `headingError` | How far off it is, in inches and degrees |
+| `pathingMgr/state`, `result` | What it is doing, and why the last request ended |
+| `pathingMgr/searchTarget` | Where it searches a route to |
+| `pathingMgr.search/duration`, `pathingMgr.joinSearch/duration` | How long the calculations take in seconds |
 
 `POSE_UNKNOWN` has a gap: TeleOp restores the pose from the end of Autonomous, and that marks the heading as known, even
 if Autonomous never set a pose. So every auto must set its start pose, also one that doesn't drive.
@@ -429,14 +438,13 @@ timeout, bad targets, a wrong start, disabling, ownership, a big push, and a pla
 ### On the robot
 - [ ] Check the map with the field drawings
 - [ ] Measure the robot's real speed and acceleration, and set them in Choreo and `DriveBase`
-- [ ] Measure how long a search takes on the robot controller
+- [ ] Measure how long the searches take on the robot controller (`duration` in the data log)
+- [ ] Measure how fast the robot can speed up while it turns, and set `JOIN_ACCELERATION` in `DriveBase`
 - [ ] Try "Pathfind Drive" in Test mode at low speed, then raise it
 - [ ] Compare with Pure Pursuit on the same path, several runs each
 - [ ] Check that every auto sets its start pose (section 9)
 
 ### Code
-- [ ] `DcmpOutpostHub`: the robot turns left at the far end, Pure Pursuit turns right. Fix waypoint 5 at 0 degrees
-- [ ] Data log values for state, result, route and rejoin point
 - [ ] Use it in an auto, then port `CmdBordieAuto`
 
 ### When new versions are released

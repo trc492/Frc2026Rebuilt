@@ -129,7 +129,7 @@ final class TrajectoryRunner
         }
         else
         {
-            PathingMain.out.println("SimTrajectory: useTrajectoryDrive is off, the autonomous was not checked.");
+            PathingMain.out.println("SimTrajectory: useChoreoPaths is off, the autonomous was not checked.");
         }
     }   //run
 

@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class JoinSearchTest
 {
-    private static final ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(300.0, 270.0, 1000.0);
+    private static final ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(175.0, 300.0, 15.0, 270.0, 1000.0);
     private static final long MAX_WAIT_NANOS = 10_000_000_000L;
 
     // What the obstacle check does. The search threads read it.

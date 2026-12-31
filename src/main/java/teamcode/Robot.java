@@ -180,20 +180,20 @@ public class Robot extends FrcRobot
         // Create and initialize RobotInfo. This must be done early because subsequent components may require it.
         robotDriveBase = new DriveBase(this);
         setRobotBase(robotDriveBase.getRobotInfo(), robotDriveBase.getRobotBase());
-        if (RobotParams.Preferences.useTrajectoryDrive && robotInfo instanceof DriveBase.RebuiltRobotInfo &&
+        if (RobotParams.Preferences.useChoreoPaths && robotInfo instanceof DriveBase.RebuiltRobotInfo &&
             robotBase != null)
         {
             trajectoryDrive = new TrajectoryDrive(
                 "trajectoryDrive", robotBase.driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
-            if (RobotParams.Preferences.usePathingMgr)
+            if (RobotParams.Preferences.usePathfinding)
             {
                 pathingMgr = DriveBase.createPathingMgr("pathingMgr", robotBase.driveBase, trajectoryDrive);
             }
         }
 
-        if (RobotParams.Preferences.usePathingMgr && pathingMgr == null)
+        if (RobotParams.Preferences.usePathfinding && pathingMgr == null)
         {
-            globalTracer.traceWarn(moduleName, "There is no PathingMgr, it needs useTrajectoryDrive and a drive base.");
+            globalTracer.traceWarn(moduleName, "There is no PathingMgr, it needs useChoreoPaths and a drive base.");
         }
 
         // Create and initialize sensors and indicators.

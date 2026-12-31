@@ -32,6 +32,7 @@ import java.util.Objects;
 import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcAutoTask;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcTaskMgr;
@@ -100,7 +101,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         private double searchTime = 0.1;
         private double stopAcceleration = 200.0;
         private double maxMissedDistance = 18.0;
-        private ResumePoint.JoinLimits joinLimits = new ResumePoint.JoinLimits(300.0, 270.0, 1000.0);
+        private double joinAcceleration = 300.0;
+        private double joinTurnRadius = 15.0;
+        private double joinTurnVelocity = 270.0;
+        private double joinTurnAcceleration = 1000.0;
         private double rejoinLookaheadTime = 0.5;
         private double rejoinAcceleration = 100.0;
         private double minTargetChange = 6.0;
@@ -146,17 +150,22 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         }   //setMaxMissedDistance
 
         /**
-         * This method sets how hard a moving robot turns into its new route or back to its trajectory. The
-         * acceleration must be higher than the planned ones, or the robot can't catch up.
+         * This method sets how hard a moving robot turns into its new route or back to its trajectory. Use what the
+         * robot can really do: if it is too high, the robot falls behind and the result is OFF_PATH.
          *
-         * @param acceleration specifies the acceleration in inches per second squared.
+         * @param acceleration specifies the acceleration of the wheels in inches per second squared.
+         * @param turnRadius specifies the distance from the center of the robot to a wheel in inches.
          * @param turnVelocity specifies the turn rate in degrees per second.
          * @param turnAcceleration specifies the turn acceleration in degrees per second squared.
          * @return this object for chaining.
          */
-        public Params setJoinLimits(double acceleration, double turnVelocity, double turnAcceleration)
+        public Params setJoinLimits(
+            double acceleration, double turnRadius, double turnVelocity, double turnAcceleration)
         {
-            this.joinLimits = new ResumePoint.JoinLimits(acceleration, turnVelocity, turnAcceleration);
+            this.joinAcceleration = acceleration;
+            this.joinTurnRadius = turnRadius;
+            this.joinTurnVelocity = turnVelocity;
+            this.joinTurnAcceleration = turnAcceleration;
             return this;
         }   //setJoinLimits
 
@@ -198,6 +207,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private static final double MAX_SEARCH_TIME = 2.0;      // in seconds
     // After this the robot is no longer where the way back starts.
     private static final double MAX_JOIN_SEARCH_TIME = 0.1; // in seconds
+    // How often a robot on a route looks for a way back into its trajectory.
+    private static final double EARLY_JOIN_INTERVAL = 0.1;  // in seconds
     // Slower than this counts as standing still.
     private static final double MAX_REST_VELOCITY = 5.0;    // in inches per second
     private static final double MAX_REST_TURN_RATE = 15.0;  // in degrees per second
@@ -210,6 +221,11 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // Null if there is no planner, because then nothing knows the obstacles.
     private final JoinSearch joinSearch;
     private final TrcEvent driveEvent;
+    // Data log entries.
+    private final TrcDataLog.StringEntry stateEntry;
+    private final TrcDataLog.StringEntry resultEntry;
+    private final TrcDataLog.Pose2dEntry searchTargetEntry;
+    private State loggedState = null;
     private Result result = null;
     private String driveOwner = null;
     private boolean releaseOwnership = false;
@@ -229,6 +245,11 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // The trajectory to come back to, null if none.
     private ResumePoint resumePoint = null;
     private double rejoinTime = 0.0;
+    // How long the rest of the trajectory takes after the robot has stopped at rejoinTime.
+    private double restDuration = 0.0;
+    // The search for a way back while the robot drives its route.
+    private boolean earlyJoinSearching = false;
+    private boolean earlyJoinFromLeftPoint = true;
     // Where the last planned trajectory was left, null if it was finished.
     private ResumePoint leftPoint = null;
 
@@ -247,12 +268,12 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         Params params)
     {
         super(instanceName);
-        if (!(params.stopAcceleration > 0.0 && params.joinLimits.acceleration() > 0.0 &&
-              params.joinLimits.turnVelocity() > 0.0 && params.joinLimits.turnAcceleration() > 0.0 &&
+        if (!(params.stopAcceleration > 0.0 && params.joinAcceleration > 0.0 && params.joinTurnRadius > 0.0 &&
+              params.joinTurnVelocity > 0.0 && params.joinTurnAcceleration > 0.0 &&
               params.rejoinAcceleration > 0.0 && params.rejoinLookaheadTime > 0.0))
         {
             throw new IllegalArgumentException(
-                instanceName + ": the accelerations and the lookahead time must be positive.");
+                instanceName + ": the accelerations, the join limits and the lookahead time must be positive.");
         }
 
         this.instanceName = instanceName;
@@ -261,10 +282,18 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         this.routePlanner = routePlanner;
         this.params = params;
         driveEvent = new TrcEvent(instanceName + ".driveEvent");
+        stateEntry = new TrcDataLog.StringEntry(instanceName + "/state");
+        resultEntry = new TrcDataLog.StringEntry(instanceName + "/result");
+        searchTargetEntry = new TrcDataLog.Pose2dEntry(instanceName + "/searchTarget");
         // A state is active for many loops, tracing all of them would flood the log.
         setStateTracingEnabled(false);
         joinSearch = routePlanner != null?
-            new JoinSearch(instanceName + ".joinSearch", params.joinLimits, params.rejoinLookaheadTime, routePlanner):
+            new JoinSearch(
+                instanceName + ".joinSearch",
+                new ResumePoint.JoinLimits(
+                    driveBase.getMaxWheelVelocity(), params.joinAcceleration, params.joinTurnRadius,
+                    params.joinTurnVelocity, params.joinTurnAcceleration),
+                params.rejoinLookaheadTime, routePlanner):
             null;
     }   //PathingMgr
 
@@ -505,6 +534,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     {
         tracer.traceWarn(instanceName, "Request rejected: " + reason);
         result = reason;
+        resultEntry.append(reason.name());
         if (event != null)
         {
             event.clear();
@@ -532,6 +562,9 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         tracer.traceInfo(instanceName, "Done: " + reason + ", robotPose=" + driveBase.getFieldPosition());
         // Set both before the event, because somebody may be waiting for the event to read them.
         result = reason;
+        resultEntry.append(reason.name());
+        stateEntry.append("DONE");
+        loggedState = null;
         if (resumePoint != null)
         {
             // It has not come back yet. If it wanted to come back at the end, it is finished.
@@ -577,6 +610,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private void startSearch(TrcPose2d newTargetPose)
     {
         targetPose = newTargetPose.clone();
+        searchTargetEntry.append(targetPose);
         searchStartTime = TrcTimer.getCurrentTime();
         if (routePlanner == null)
         {
@@ -641,9 +675,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
             }
             else if (joined != null)
             {
-                resumePoint = null;
-                sm.setState(State.DRIVE_TRAJECTORY);
-                drive(joined.trajectory(), joined.markers());
+                driveJoined(joined);
             }
             else
             {
@@ -652,6 +684,57 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
             }
         }
     }   //checkJoin
+
+    /**
+     * This method drives a way back into the interrupted trajectory and its rest.
+     *
+     * @param joined specifies the trajectory with both.
+     */
+    private void driveJoined(ResumePoint joined)
+    {
+        resumePoint = null;
+        sm.setState(State.DRIVE_TRAJECTORY);
+        drive(joined.trajectory(), joined.markers());
+    }   //driveJoined
+
+    /**
+     * This method lets a robot that drives a route back to its trajectory leave the route as soon as there is a free
+     * way into the trajectory, so that it doesn't have to stop at the end of the route. It takes turns with two
+     * places: where the trajectory was left, which misses the least, and where the route ends.
+     */
+    private void checkEarlyJoin()
+    {
+        double searchTime = TrcTimer.getCurrentTime() - joinStartTime;
+
+        if (earlyJoinSearching && joinSearch.isDone())
+        {
+            ResumePoint joined = joinSearch.getResult();
+            double timeLeft = trajectory.duration() - (TrcTimer.getCurrentTime() - driveStartTime) + restDuration;
+
+            earlyJoinSearching = false;
+            // A robot that has gone far already would lose time if it turned back to where it left.
+            if (joined != null && searchTime < MAX_JOIN_SEARCH_TIME && joined.trajectory().duration() < timeLeft)
+            {
+                tracer.traceInfo(
+                    instanceName,
+                    "Leaving the route early: duration=" + joined.trajectory().duration() + ", timeLeft=" + timeLeft +
+                    ", fromLeftPoint=" + earlyJoinFromLeftPoint);
+                driveJoined(joined);
+            }
+            else
+            {
+                earlyJoinFromLeftPoint = !earlyJoinFromLeftPoint;
+            }
+        }
+        else if (!earlyJoinSearching && searchTime >= EARLY_JOIN_INTERVAL)
+        {
+            earlyJoinSearching = true;
+            startJoin(
+                earlyJoinFromLeftPoint?
+                    resumePoint: new ResumePoint(resumePoint.trajectory(), resumePoint.markers(), rejoinTime),
+                params.maxMissedDistance);
+        }
+    }   //checkEarlyJoin
 
     /**
      * This method checks if the robot stands still.
@@ -695,6 +778,13 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         {
             sm.setState(State.DRIVE_ROUTE);
             drive(route, List.of());
+            if (resumePoint != null)
+            {
+                earlyJoinSearching = false;
+                earlyJoinFromLeftPoint = true;
+                restDuration = rejoinTime < resumePoint.trajectory().duration()?
+                    resumePoint.createRest(rejoinTime, params.rejoinAcceleration).duration(): 0.0;
+            }
         }
         else if (trajectoryDrive.isActive())
         {
@@ -794,6 +884,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 finish(Result.COMPLETED);
             }
         }
+        else if (sm.getState() == State.DRIVE_ROUTE && resumePoint != null)
+        {
+            checkEarlyJoin();
+        }
     }   //checkDrive
 
     //
@@ -863,6 +957,12 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     protected void runTaskState(
         String owner, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
     {
+        if (state != loggedState)
+        {
+            stateEntry.append(state.name());
+            loggedState = state;
+        }
+
         if (TrcTimer.getCurrentTime() >= timedOutTime)
         {
             finish(Result.TIMED_OUT);

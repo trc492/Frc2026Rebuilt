@@ -32,6 +32,7 @@ import java.util.List;
 
 import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcRobot;
@@ -154,6 +155,11 @@ public class TrajectoryDrive
     private final TrcTaskMgr.TaskObject driveTaskObj;
     private final Setpoint setpoint = new Setpoint();
     private final ChassisVelocities velocity = new ChassisVelocities();
+    // Data log entries. AdvantageScope shows the target pose as a ghost robot next to the robot pose.
+    private final TrcDataLog.Pose2dEntry targetPoseEntry;
+    private final TrcDataLog.DoubleEntry positionErrorEntry;
+    private final TrcDataLog.DoubleEntry headingErrorEntry;
+    private final TrcPose2d targetPose = new TrcPose2d();
     private HolonomicTrajectory trajectory = null;
     private List<Marker> markers = List.of();
     private int nextMarker = 0;
@@ -183,6 +189,9 @@ public class TrajectoryDrive
         }
 
         this.instanceName = instanceName;
+        targetPoseEntry = new TrcDataLog.Pose2dEntry(instanceName + "/targetPose");
+        positionErrorEntry = new TrcDataLog.DoubleEntry(instanceName + "/positionError", "in");
+        headingErrorEntry = new TrcDataLog.DoubleEntry(instanceName + "/headingError", "deg");
         this.driveBase = driveBase;
         this.params = params;
         driveTaskObj = TrcTaskMgr.createTask(instanceName + ".driveTask", this::driveTask);
@@ -315,6 +324,12 @@ public class TrajectoryDrive
                 (setpoint.isMoving() ||
                  positionError <= params.positionTolerance && headingError <= params.headingTolerance);
 
+            targetPose.x = setpoint.x;
+            targetPose.y = setpoint.y;
+            targetPose.angle = setpoint.heading;
+            targetPoseEntry.append(targetPose);
+            positionErrorEntry.append(positionError);
+            headingErrorEntry.append(headingError);
             signalMarkers(done? Double.POSITIVE_INFINITY: elapsedTime);
 
             if (done || timedOut)
