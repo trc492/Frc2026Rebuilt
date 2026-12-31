@@ -83,8 +83,6 @@ public class PathPlannerSearch implements RoutePlanner
     private static final double MAX_CORNER_CUT = 0.1;           // in meters
     // How many corners are avoided before a search gives up.
     private static final int MAX_BLOCKED_CORNERS = 3;
-    // A robot that is slower in a wrong direction gets back to its route in a few inches.
-    private static final double MAX_SIDE_VELOCITY = 1.5;        // in meters per second
 
     /**
      * This class contains what one search must find, in the units and the field frame of PathPlanner.
@@ -197,10 +195,7 @@ public class PathPlannerSearch implements RoutePlanner
     @Override
     public synchronized void startSearch(TrcPose2d startPose, TrcPose2d startVelocity, TrcPose2d targetPose)
     {
-        Field field = TrcField.getField();
-        // PathPlanner measures from the right corner of the blue alliance wall. This is our origin seen from there.
-        Pose2d fieldOrigin = field.getOrigin().toPose2d().relativeTo(
-            new Pose2d(field.getFieldLength()/2.0, field.getFieldWidth()/2.0, Rotation2d.PI));
+        Pose2d fieldOrigin = getFieldOrigin();
         Pose2d start = toPathPlannerFrame(fieldOrigin, startPose), target = toPathPlannerFrame(fieldOrigin, targetPose);
         Translation2d velocity = new Translation2d(
             UnitConversions.inchesToMeters(startVelocity.x), UnitConversions.inchesToMeters(startVelocity.y));
@@ -239,6 +234,38 @@ public class PathPlannerSearch implements RoutePlanner
     {
         return route;
     }   //getRoute
+
+    /**
+     * This method checks if the robot can drive samples without going into an obstacle of the map.
+     *
+     * @param samples specifies the samples with field poses in the units of WPILib.
+     * @return true if they are free, false otherwise. They may start in an obstacle and leave it.
+     */
+    @Override
+    public boolean isFree(List<HolonomicSample> samples)
+    {
+        Pose2d fieldOrigin = getFieldOrigin();
+
+        return findObstacle(
+            samples.stream().map(
+                sample -> new HolonomicSample(
+                    sample.time, toPathPlannerFrame(fieldOrigin, TrcPose2d.fromPose2d(sample.pose)), sample.velocity,
+                    sample.acceleration)).toList()) == null;
+    }   //isFree
+
+    /**
+     * This method returns our field origin in the frame of PathPlanner, which measures from the right corner of the
+     * blue alliance wall.
+     *
+     * @return origin in meters.
+     */
+    private static Pose2d getFieldOrigin()
+    {
+        Field field = TrcField.getField();
+
+        return field.getOrigin().toPose2d().relativeTo(
+            new Pose2d(field.getFieldLength()/2.0, field.getFieldWidth()/2.0, Rotation2d.PI));
+    }   //getFieldOrigin
 
     /**
      * This method converts a field pose to the field frame of PathPlanner.
@@ -288,10 +315,7 @@ public class PathPlannerSearch implements RoutePlanner
         if (currRequest == null) return;
 
         newRoute = tryFindRoute(currRequest);
-        if (newRoute != null)
-        {
-            newStatus = getSideVelocity(currRequest, newRoute) <= MAX_SIDE_VELOCITY? Status.FOUND: Status.TOO_FAST;
-        }
+        if (newRoute != null) newStatus = Status.FOUND;
 
         synchronized (this)
         {
@@ -299,7 +323,7 @@ public class PathPlannerSearch implements RoutePlanner
             if (request == currRequest)
             {
                 request = null;
-                route = newStatus == Status.FOUND? newRoute: null;
+                route = newRoute;
                 status = newStatus;
             }
         }
@@ -415,22 +439,6 @@ public class PathPlannerSearch implements RoutePlanner
 
         return new HolonomicTrajectory(samples);
     }   //findRouteFromFreePlace
-
-    /**
-     * This method calculates how fast the robot moves in a direction that is not the one of its route.
-     *
-     * @param currRequest specifies what was searched.
-     * @param newRoute specifies the route in our field frame.
-     * @return velocity in meters per second.
-     */
-    private static double getSideVelocity(Request currRequest, HolonomicTrajectory newRoute)
-    {
-        ChassisVelocities velocity = newRoute.start().velocity;
-        Translation2d robotVelocity =
-            currRequest.startVelocity.rotateBy(currRequest.fieldOrigin.getRotation().unaryMinus());
-
-        return Math.hypot(robotVelocity.getX() - velocity.vx, robotVelocity.getY() - velocity.vy);
-    }   //getSideVelocity
 
     /**
      * This method lets PathPlanner search and waits for the result. PathPlanner improves its path several times, and

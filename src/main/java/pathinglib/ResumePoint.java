@@ -30,13 +30,14 @@ import org.wpilib.math.util.UnitConversions;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import trclib.pathdrive.TrcPose2d;
 
 /**
- * This class remembers where a trajectory was interrupted. It creates the part where the robot stops, and the part that
- * is left when it comes back. The robot comes back standing still, so the rest starts slowly and gets faster until it
- * has its planned speed.
+ * This class remembers where a trajectory was interrupted. It creates the way of a moving robot back into it. If that
+ * isn't possible, it creates the part where the robot stops, and the part that is left when it comes back standing
+ * still. Then the rest starts slowly and gets faster until it has its planned speed.
  *
  * @param trajectory specifies the interrupted trajectory with field poses, in the units of WPILib.
  * @param markers specifies all its markers sorted by time.
@@ -46,6 +47,41 @@ public record ResumePoint(HolonomicTrajectory trajectory, List<TrajectoryDrive.M
 {
     private static final double SAMPLE_PERIOD = 0.02;       // in seconds
     private static final double MIN_RAMP_TIME = 0.1;        // in seconds
+    private static final double MAX_JOIN_TIME = 4.0;        // in seconds
+    private static final double JOIN_DELAY_STEP = 0.1;      // in seconds
+    // The target on the trajectory waits if the robot is this far away. A short distance brings the robot back to where
+    // it left, a long one lets it cut the corner.
+    private static final double[] MAX_TARGET_DISTANCES = {24.0, 32.0, 60.0};    // in inches
+    private static final double MAX_TARGET_TURN = 60.0;     // in degrees
+    // The robot is back if it is this close. TrajectoryDrive corrects the rest.
+    private static final double MAX_JOIN_DISTANCE = 1.5;    // in inches
+    private static final double MAX_JOIN_TURN = 5.0;        // in degrees
+    private static final double MAX_JOIN_VELOCITY = 15.0;   // in inches per second
+    private static final double APPROACH_KP = 8.0;          // per second
+    // A place of the trajectory is missed if the robot doesn't get this close to it, about half of its size.
+    private static final double MAX_MISS_DISTANCE = 12.0;   // in inches
+    private static final double MAX_MISS_TURN = 45.0;       // in degrees
+
+    /**
+     * This class contains what the robot can do when it comes back without stopping.
+     *
+     * @param acceleration specifies the highest acceleration in inches per second squared.
+     * @param turnVelocity specifies the highest turn rate in degrees per second.
+     * @param turnAcceleration specifies the highest turn acceleration in degrees per second squared.
+     */
+    record JoinLimits(double acceleration, double turnVelocity, double turnAcceleration)
+    {
+    }   //record JoinLimits
+
+    /**
+     * This class contains one way back to the trajectory.
+     *
+     * @param joined specifies the trajectory with the way back and the rest.
+     * @param missed specifies how much of the original trajectory the robot misses in inches.
+     */
+    private record WayBack(ResumePoint joined, double missed)
+    {
+    }   //record WayBack
 
     /**
      * This method finds where to come back to the trajectory: at the closest place that the robot has not passed yet,
@@ -72,6 +108,227 @@ public record ResumePoint(HolonomicTrajectory trajectory, List<TrajectoryDrive.M
 
         return Math.min(closestTime + lookaheadTime, trajectory.duration());
     }   //findRejoinTime
+
+    /**
+     * This method brings a moving robot back without stopping. It calculates how a robot moves that starts with the
+     * velocity it has and always steers to a target on the trajectory. The target waits while the robot is far away,
+     * and goes faster the closer it gets, so the robot comes back at speed. Of several such ways it takes the fastest
+     * one that doesn't miss too much of the trajectory. If all of them miss more, it takes the one that misses least.
+     *
+     * @param robotPose specifies where the robot is in inches and degrees.
+     * @param robotVelocity specifies its velocity in field directions, in inches and degrees per second.
+     * @param limits specifies what the robot can do.
+     * @param lookaheadTime specifies how much later than the interruption the robot may come back in seconds.
+     * @param maxMissed specifies how much of the trajectory the robot may miss to be faster in inches.
+     * @param isFree specifies the method that checks if the way back stays away from the obstacles.
+     * @return trajectory with the way back and the rest, its time starts at 0. Null if there is no free way.
+     */
+    ResumePoint join(
+        TrcPose2d robotPose, TrcPose2d robotVelocity, JoinLimits limits, double lookaheadTime, double maxMissed,
+        Predicate<List<HolonomicSample>> isFree)
+    {
+        WayBack best = null;
+
+        for (double targetDistance: MAX_TARGET_DISTANCES)
+        {
+            for (double delay = 0.0; delay <= lookaheadTime; delay += JOIN_DELAY_STEP)
+            {
+                // Once a way misses little enough, only faster ones are interesting.
+                double maxDuration =
+                    best != null && best.missed <= maxMissed?
+                        best.joined.trajectory.duration(): Double.POSITIVE_INFINITY;
+                WayBack wayBack = joinAt(
+                    robotPose, robotVelocity, limits, Math.min(time + delay, trajectory.duration()), targetDistance,
+                    maxDuration, isFree);
+
+                if (wayBack != null &&
+                    (best == null || wayBack.missed <= maxMissed || wayBack.missed < best.missed))
+                {
+                    best = wayBack;
+                }
+            }
+        }
+
+        return best != null? best.joined: null;
+    }   //join
+
+    /**
+     * This method calculates the way back to one place of the trajectory.
+     *
+     * @param robotPose specifies where the robot is in inches and degrees.
+     * @param robotVelocity specifies its velocity in field directions, in inches and degrees per second.
+     * @param limits specifies what the robot can do.
+     * @param startTime specifies the time in the trajectory where the target starts in seconds.
+     * @param maxTargetDistance specifies the distance to the robot where the target waits in inches.
+     * @param maxDuration specifies how long the way back and the rest may take in seconds.
+     * @param isFree specifies the method that checks if the way back stays away from the obstacles.
+     * @return trajectory with the way back and the rest, null if it takes too long or is not free.
+     */
+    private WayBack joinAt(
+        TrcPose2d robotPose, TrcPose2d robotVelocity, JoinLimits limits, double startTime,
+        double maxTargetDistance, double maxDuration, Predicate<List<HolonomicSample>> isFree)
+    {
+        List<HolonomicSample> samples = new ArrayList<>();
+        TrcPose2d pose = robotPose.clone(), velocity = robotVelocity.clone();
+        // The planned speeds are ones that the robot can drive.
+        double maxVelocity = Math.max(getMaxVelocity(startTime), Math.hypot(velocity.x, velocity.y));
+        double targetTime = startTime, joinTime = 0.0;
+        boolean joined = false;
+
+        // The target is never faster than planned, so a way that is too slow already can't get faster again.
+        while (!joined && joinTime < MAX_JOIN_TIME && joinTime + trajectory.duration() - targetTime < maxDuration)
+        {
+            HolonomicSample target = trajectory.sampleAt(targetTime);
+            TrcPose2d targetPose = TrcPose2d.fromPose2d(target.pose);
+            double dx = targetPose.x - pose.x, dy = targetPose.y - pose.y, distance = Math.hypot(dx, dy);
+            double turn = Math.IEEEremainder(targetPose.angle - pose.angle, 360.0);
+            // Fraction of the planned speed of the target.
+            double speed = targetTime >= trajectory.duration()? 0.0: Math.max(
+                1.0 - Math.max(distance/maxTargetDistance, Math.abs(turn)/MAX_TARGET_TURN), 0.0);
+            double approach = distance > 0.0? getApproachSpeed(distance, limits.acceleration)/distance: 0.0;
+            double plannedXVel = UnitConversions.metersToInches(target.velocity.vx);
+            double plannedYVel = UnitConversions.metersToInches(target.velocity.vy);
+            double xVel = speed*plannedXVel + approach*dx;
+            double yVel = speed*plannedYVel + approach*dy;
+            double turnRate =
+                speed*Math.toDegrees(target.velocity.omega) +
+                Math.copySign(getApproachSpeed(Math.abs(turn), limits.turnAcceleration), turn);
+            double scale = Math.min(maxVelocity/Math.max(Math.hypot(xVel, yVel), maxVelocity), 1.0);
+            double xAccel = (xVel*scale - velocity.x)/SAMPLE_PERIOD;
+            double yAccel = (yVel*scale - velocity.y)/SAMPLE_PERIOD;
+            double accelScale = limits.acceleration/Math.max(Math.hypot(xAccel, yAccel), limits.acceleration);
+            double turnAccel = Math.clamp(
+                (Math.clamp(turnRate, -limits.turnVelocity, limits.turnVelocity) - velocity.angle)/SAMPLE_PERIOD,
+                -limits.turnAcceleration, limits.turnAcceleration);
+
+            // At the end of the trajectory there is nothing left to drive, so the velocity doesn't matter.
+            joined =
+                distance <= MAX_JOIN_DISTANCE && Math.abs(turn) <= MAX_JOIN_TURN &&
+                (targetTime >= trajectory.duration() ||
+                 Math.hypot(plannedXVel - velocity.x, plannedYVel - velocity.y) <= MAX_JOIN_VELOCITY);
+            if (!joined)
+            {
+                xAccel *= accelScale;
+                yAccel *= accelScale;
+                samples.add(
+                    new HolonomicSample(
+                        joinTime, pose.toPose2d(), toChassisVelocities(velocity),
+                        new ChassisAccelerations(
+                            UnitConversions.inchesToMeters(xAccel), UnitConversions.inchesToMeters(yAccel),
+                            Math.toRadians(turnAccel))));
+                pose.x += (velocity.x + xAccel*SAMPLE_PERIOD/2.0)*SAMPLE_PERIOD;
+                pose.y += (velocity.y + yAccel*SAMPLE_PERIOD/2.0)*SAMPLE_PERIOD;
+                pose.angle += (velocity.angle + turnAccel*SAMPLE_PERIOD/2.0)*SAMPLE_PERIOD;
+                velocity.x += xAccel*SAMPLE_PERIOD;
+                velocity.y += yAccel*SAMPLE_PERIOD;
+                velocity.angle += turnAccel*SAMPLE_PERIOD;
+                joinTime += SAMPLE_PERIOD;
+                targetTime = Math.min(targetTime + speed*SAMPLE_PERIOD, trajectory.duration());
+            }
+        }
+
+        if (!joined || !isFree.test(samples)) return null;
+
+        ResumePoint wayAndRest = append(samples, joinTime, targetTime);
+        return new WayBack(wayAndRest, getMissedDistance(wayAndRest, targetTime));
+    }   //joinAt
+
+    /**
+     * This method adds the rest of the trajectory to the way back.
+     *
+     * @param samples specifies the samples of the way back.
+     * @param joinTime specifies how long the way back takes in seconds.
+     * @param restTime specifies the time in the trajectory where the rest starts in seconds.
+     * @return trajectory with both. The markers before the rest come where the rest starts.
+     */
+    private ResumePoint append(List<HolonomicSample> samples, double joinTime, double restTime)
+    {
+        double delay = joinTime - restTime;
+
+        samples.add(shift(trajectory.sampleAt(restTime), joinTime));
+        for (HolonomicSample sample: trajectory.getSamples())
+        {
+            if (sample.time > restTime) samples.add(shift(sample, sample.time + delay));
+        }
+
+        return new ResumePoint(
+            new HolonomicTrajectory(samples),
+            markers.stream().filter(marker -> marker.time() >= time).map(
+                marker -> new TrajectoryDrive.Marker(
+                    marker.name(), Math.max(marker.time(), restTime) + delay, marker.event())).toList(),
+            0.0);
+    }   //append
+
+    /**
+     * This method calculates how much of the trajectory the robot misses on its way back, e.g. game pieces there.
+     *
+     * @param joined specifies the trajectory with the way back and the rest.
+     * @param restTime specifies the time in this trajectory where the rest starts in seconds.
+     * @return length of the missed part in inches.
+     */
+    private double getMissedDistance(ResumePoint joined, double restTime)
+    {
+        List<TrcPose2d> driven =
+            joined.trajectory.getSamples().stream().map(sample -> TrcPose2d.fromPose2d(sample.pose)).toList();
+        TrcPose2d previous = null;
+        double missed = 0.0;
+
+        for (HolonomicSample sample: trajectory.getSamples())
+        {
+            if (sample.time >= time && sample.time <= restTime)
+            {
+                TrcPose2d planned = TrcPose2d.fromPose2d(sample.pose);
+
+                if (previous != null && driven.stream().noneMatch(
+                        pose -> pose.distanceTo(planned) <= MAX_MISS_DISTANCE &&
+                                Math.abs(Math.IEEEremainder(pose.angle - planned.angle, 360.0)) <= MAX_MISS_TURN))
+                {
+                    missed += planned.distanceTo(previous);
+                }
+                previous = planned;
+            }
+        }
+
+        return missed;
+    }   //getMissedDistance
+
+    /**
+     * This method calculates how fast the robot may get closer to a target and still stop there.
+     *
+     * @param distance specifies the distance to the target.
+     * @param acceleration specifies the highest acceleration.
+     * @return speed, in the unit of the distance per second.
+     */
+    private static double getApproachSpeed(double distance, double acceleration)
+    {
+        // Close to the target the speed falls evenly with the distance, or it would never settle.
+        return Math.min(APPROACH_KP*distance, Math.sqrt(acceleration*distance));
+    }   //getApproachSpeed
+
+    /**
+     * This method converts a velocity to the units of WPILib.
+     *
+     * @param velocity specifies the velocity in inches and degrees per second.
+     * @return velocity in the same directions.
+     */
+    private static ChassisVelocities toChassisVelocities(TrcPose2d velocity)
+    {
+        return new ChassisVelocities(
+            UnitConversions.inchesToMeters(velocity.x), UnitConversions.inchesToMeters(velocity.y),
+            Math.toRadians(velocity.angle));
+    }   //toChassisVelocities
+
+    /**
+     * This method moves a sample to another time.
+     *
+     * @param sample specifies the sample.
+     * @param newTime specifies the new time in seconds.
+     * @return new sample.
+     */
+    private static HolonomicSample shift(HolonomicSample sample, double newTime)
+    {
+        return new HolonomicSample(newTime, sample.pose, sample.velocity, sample.acceleration);
+    }   //shift
 
     /**
      * This method creates the part where the robot stops. It stays on the way of the trajectory, because that is known
@@ -179,18 +436,29 @@ public record ResumePoint(HolonomicTrajectory trajectory, List<TrajectoryDrive.M
      */
     private double getRampTime(double rejoinTime, double maxAcceleration)
     {
+        return Math.max(getMaxVelocity(rejoinTime)/maxAcceleration, MIN_RAMP_TIME);
+    }   //getRampTime
+
+    /**
+     * This method returns the highest planned speed of a part of the trajectory.
+     *
+     * @param startTime specifies the time in the trajectory where the part starts in seconds.
+     * @return speed in inches per second.
+     */
+    private double getMaxVelocity(double startTime)
+    {
         double maxSpeed = 0.0;
 
         for (HolonomicSample sample: trajectory.getSamples())
         {
-            if (sample.time >= rejoinTime)
+            if (sample.time >= startTime)
             {
                 maxSpeed = Math.max(maxSpeed, Math.hypot(sample.velocity.vx, sample.velocity.vy));
             }
         }
 
-        return Math.max(UnitConversions.metersToInches(maxSpeed)/maxAcceleration, MIN_RAMP_TIME);
-    }   //getRampTime
+        return UnitConversions.metersToInches(maxSpeed);
+    }   //getMaxVelocity
 
     /**
      * This method converts a duration of the original trajectory to one of the rest. While the speed rises evenly

@@ -313,15 +313,24 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
 
 1. `interruptWith` remembers the time in the path, and searches from where the robot will be 0.1 s later. The robot
    drives on until the route is ready.
-2. If the route goes in another direction and the robot is fast, it first stops on its old path, because that way is
-   known to be free. Then it searches again.
-3. `resume` finds the closest point that isn't behind the remembered time, then goes 0.5 s further.
-4. If that point can't be reached, it tries later points. If none works, the result is `NO_ROUTE`.
-5. PathPlanner drives there and stops. The rest of the Choreo path starts slowly and gets back to its planned speed.
+2. A moving robot doesn't stop to turn into a route or back into a path. `ResumePoint.join` calculates how it drives
+   from the velocity it has: it always steers to a target on the path, with limited acceleration (idea from BLine). The
+   target waits while the robot is far away and gets to its planned speed as the robot gets closer. Several such ways
+   are calculated, and the fastest one is used.
+3. This way is checked with the map. If something is in the way, it tries to come back up to 0.5 s later in the path.
+4. If a route can't be reached like that, the robot stops and searches again. During a path it stops on that path,
+   because that way is known to be free.
+5. `resume` first tries the same from the remembered time. There the fastest way may miss at most 18 in of the path
+   (`setMaxMissedDistance`), because the robot picks up less if it cuts the corner. If there is no free way, it finds
+   the closest point that isn't behind the remembered time, goes 0.5 s further, and searches a route there.
+6. If that point can't be reached, it tries later points. If none works, the result is `NO_ROUTE`.
+7. PathPlanner drives there and stops. The rest of the Choreo path starts slowly and gets back to its planned speed.
 
 Limits:
-- **The robot stands still for a moment when it rejoins.** PathPlanner can't end a route at the right speed in the right
-  direction.
+- **With a route of PathPlanner the robot stands still for a moment when it rejoins.** PathPlanner can't end a route at
+  the right speed in the right direction. The closest point can also be much later in the path, and the robot skips the
+  part in between.
+- The robot brakes while PathPlanner searches, about 0.05 s, if it isn't driving a path.
 - Markers that were skipped stay canceled. Robot code decides if they matter.
 - A rejoined path takes longer than planned. The caller's timeout must allow for it.
 
@@ -341,7 +350,7 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 | No target, trajectory or resume point (null) | Rejected. A trajectory that is being driven continues |
 | Somebody else owns the drive base | `NOT_OWNER`. `TrajectoryDrive` alone cancels the event and the markers |
 | Planner throws an exception | Logged, `NO_ROUTE`. The planner thread keeps running |
-| Robot is pushed off a path | It is corrected. Too far: `OFF_PATH`, the robot stopped. `getResumePoint` tells where |
+| Robot is pushed off a path | It is corrected. Too far: `OFF_PATH`, the robot stopped. `getResumePoint` tells where. The DCMP Choreo auto calls `resume` |
 | Vision makes the position jump | Same as being pushed |
 | Vision corrects the position during a path | The auto chooses the localization mode, as it does today |
 | Robot is blocked | `TIMED_OUT`, the robot is stopped |

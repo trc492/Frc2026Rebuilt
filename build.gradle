@@ -27,6 +27,7 @@ check.dependsOn simClasses
 // "gradlew run" opens the simulator. With -PsimAuto=fast, search or tune it runs the autonomous without a window and
 // faster than real time (see TrcSimAutoProgram). -PsimRuns=<number of runs>, -PsimAlliance=<Red or Blue> and
 // -PsimRev=<true or false> (the simulated firmware of REV) are optional.
+// With -PsimAuto=path, trajectory, pathing or log it checks PathingLib and the paths of this robot (see PathingMain).
 def simAuto = findProperty('simAuto')
 
 // Define my targets (Systemcore) and artifacts (deployable files)
@@ -114,7 +115,7 @@ wpi.java.configureTestTasks(test)
 run {
     classpath = sourceSets.sim.runtimeClasspath
     if (simAuto != null) {
-        mainClass = 'sim.SimMain'
+        mainClass = simAuto in ['path', 'trajectory', 'pathing', 'log']? 'sim.PathingMain': 'sim.SimMain'
         systemProperty 'simAuto', simAuto
         ['simRuns', 'simAlliance', 'simRev', 'simTrajectory', 'simSeed', 'simResult'].each {
             if (project.hasProperty(it)) systemProperty it, project.property(it)

@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import pathinglib.ChoreoPath;
+import pathinglib.PathingMgr;
 import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
@@ -155,11 +156,57 @@ public class CmdDcmpAuto extends TrcCommand
     }   //clearChoreoPaths
 
     /**
-     * This method starts a Choreo path. Its markers do the same as the waypoints of the pure pursuit paths.
+     * This method starts a Choreo path.
      *
      * @param path specifies the path with a marker at every waypoint.
      */
     private void startChoreoPath(ChoreoPath path)
+    {
+        double timeout = path.trajectory().duration() + choreoExtraTime;
+
+        setMarkerCallbacks(path);
+        if (robot.pathingMgr != null)
+        {
+            robot.pathingMgr.followTrajectory(null, path.trajectory(), path.markers(), event, timeout);
+        }
+        else
+        {
+            robot.trajectoryDrive.start(null, path.trajectory(), path.markers(), event, timeout);
+        }
+    }   //startChoreoPath
+
+    /**
+     * This method drives back to a Choreo path and finishes it, if the robot was pushed off it.
+     *
+     * @param path specifies the path that just ended, null if it was a pure pursuit path.
+     * @return true if the robot is driving back, false if there is nothing to finish or no PathingMgr.
+     */
+    private boolean resumeChoreoPath(ChoreoPath path)
+    {
+        boolean resumed = false;
+
+        if (path != null && robot.pathingMgr != null && robot.pathingMgr.getResult() == PathingMgr.Result.OFF_PATH)
+        {
+            // The push has cleared the callbacks of the markers that are left.
+            setMarkerCallbacks(path);
+            if (robot.visionLocalizer != null)
+            {
+                // The wheels may have slipped, so odometry may not know how far the robot was pushed.
+                robot.visionLocalizer.setWaypointMode(0);
+            }
+            resumed = robot.pathingMgr.resume(
+                null, robot.pathingMgr.getResumePoint(), event, path.trajectory().duration() + choreoExtraTime);
+        }
+
+        return resumed;
+    }   //resumeChoreoPath
+
+    /**
+     * This method makes the markers of a Choreo path do the same as the waypoints of the pure pursuit paths.
+     *
+     * @param path specifies the path with a marker at every waypoint.
+     */
+    private void setMarkerCallbacks(ChoreoPath path)
     {
         List<TrajectoryDrive.Marker> markers = path.markers();
 
@@ -180,9 +227,7 @@ public class CmdDcmpAuto extends TrcCommand
                     }
                 }, null);
         }
-        robot.trajectoryDrive.start(
-            null, path.trajectory(), markers, event, path.trajectory().duration() + choreoExtraTime);
-    }   //startChoreoPath
+    }   //setMarkerCallbacks
 
     //
     // Implements the TrcCommand abstract methods.
@@ -206,6 +251,10 @@ public class CmdDcmpAuto extends TrcCommand
     protected void stopCommand(boolean completed)
     {
         timer.cancel();
+        if (robot.pathingMgr != null)
+        {
+            robot.pathingMgr.cancel();
+        }
         if (robot.trajectoryDrive != null)
         {
             robot.trajectoryDrive.cancel(null);
@@ -610,6 +659,12 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //     break;
                 
                 case SHOOT_NEUTRAL_FUEL:
+                    if (resumeChoreoPath(neutralZoneChoreoPath))
+                    {
+                        sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
+                        break;
+                    }
+
                     if (robot.intakeSubsystem != null)
                     {
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
@@ -725,6 +780,12 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                 //     break;
                 
                 case SHOOT_HUB_FUEL:
+                    if (resumeChoreoPath(hubChoreoPath))
+                    {
+                        sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
+                        break;
+                    }
+
                     if (robot.intakeSubsystem != null)
                     {
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);

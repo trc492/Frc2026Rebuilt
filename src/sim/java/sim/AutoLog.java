@@ -68,7 +68,7 @@ final class AutoLog
     private final Robot robot;
     private final AutoRunner runner;
     private final StructArraySubscriber<Pose3d> components =
-        NetworkTableInstance.getDefault().getStructArrayTopic("/Sim/Components", Pose3d.struct)
+        NetworkTableInstance.getDefault().getStructArrayTopic("/TrcSimulation/Components", Pose3d.struct)
             .subscribe(new Pose3d[0]);
 
     /**
@@ -100,7 +100,7 @@ final class AutoLog
         {
             // The first autonomous after a restart goes slightly differently.
             choose(AutoStrategy.DCMP_AUTO);
-            runner.run(null, false);
+            runner.run(null, null);
             record(log, "CurrentAuto", AutoStrategy.DCMP_AUTO, 0.02);
             record(log, "ChoreoAuto", AutoStrategy.DCMP_CHOREO_AUTO, 0.04);
             if (Files.exists(PathOptimizer.RESULT_FILE))
@@ -110,7 +110,7 @@ final class AutoLog
             }
             log.flush();
         }
-        SimMain.out.println("SimLog: wrote " + Path.of(fileName).toAbsolutePath());
+        PathingMain.out.println("SimLog: wrote " + Path.of(fileName).toAbsolutePath());
     }   //write
 
     /**
@@ -162,7 +162,7 @@ final class AutoLog
 
         choose(strategy);
         runner.run(
-            null, false,
+            null,
             new AutoRunner.StepListener()
             {
                 private TrcPose2d prevPose = null;
@@ -199,12 +199,12 @@ final class AutoLog
                         }
                         else
                         {
-                            SimMain.out.printf(
+                            PathingMain.out.printf(
                                 "SimLog %s leg %d: %.2f s to %.2f s, ended at %s%n",
                                 name, leg + 1, legStart/1000.0, time/1000.0, robotPose);
                             if (count > 0)
                             {
-                                SimMain.out.printf(
+                                PathingMain.out.printf(
                                     "SimLog %s leg %d: %.2f in off on average and %.2f in at most, heading %.1f deg " +
                                     "on average and %.1f deg at most%n",
                                     name, leg + 1, errorSum/count, maxError, headingErrorSum/count, maxHeadingError);

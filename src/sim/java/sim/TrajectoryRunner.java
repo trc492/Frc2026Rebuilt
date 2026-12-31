@@ -125,7 +125,7 @@ final class TrajectoryRunner
         }
         else
         {
-            SimMain.out.println("SimTrajectory: useTrajectoryDrive is off, the autonomous was not checked.");
+            PathingMain.out.println("SimTrajectory: useTrajectoryDrive is off, the autonomous was not checked.");
         }
     }   //run
 
@@ -194,7 +194,7 @@ final class TrajectoryRunner
             if (!result.completed) failures++;
         }
         TrcSimMotor.setTimingVariation(null, 0.0);
-        SimMain.out.printf(
+        PathingMain.out.printf(
             "SimTrajectory %d runs with different timing: %.2f in off at most, %d did not finish%n",
             TIMING_RUNS, maxError, failures);
         check("timing doesn't matter", failures == 0 && maxError <= Result.MAX_ERROR);
@@ -255,7 +255,7 @@ final class TrajectoryRunner
         chooseAuto(alliance, FrcAuto.AutoStrategy.TRAJECTORY_DRIVE, file);
         step(3000, true);
         double distance = TrcSimulator.getDriveBase().getPose().distanceTo(end);
-        SimMain.out.printf("SimTrajectory auto %s: ended %.2f in off%n", alliance, distance);
+        PathingMain.out.printf("SimTrajectory auto %s: ended %.2f in off%n", alliance, distance);
         check(alliance + " auto drives to the end", !robot.trajectoryDrive.isActive() && distance < 2.0);
 
         chooseAuto(alliance, FrcAuto.AutoStrategy.TRAJECTORY_DRIVE, file);
@@ -284,9 +284,26 @@ final class TrajectoryRunner
         chooseAuto(alliance, FrcAuto.AutoStrategy.DCMP_CHOREO_AUTO, file);
         step(16000, true);
         distance = TrcSimulator.getDriveBase().getPose().distanceTo(TrcPose2d.fromPose2d(hub.end().pose));
-        SimMain.out.printf("SimTrajectory DCMP Choreo auto %s: rolled %.2f in past the end%n", alliance, distance);
+        PathingMain.out.printf("SimTrajectory DCMP Choreo auto %s: rolled %.2f in past the end%n", alliance, distance);
         // The path doesn't stop at its end, the robot rolls on.
         check(alliance + " DCMP Choreo auto drives to the end", isStopped() && distance < 40.0);
+        if (robot.pathingMgr != null)
+        {
+            chooseAuto(alliance, FrcAuto.AutoStrategy.DCMP_CHOREO_AUTO, file);
+            step(1800, true);
+            // Somebody pushes the robot 48 inches back to its own wall.
+            TrcPose2d pose = TrcSimulator.getDriveBase().getPose(), odometry = driveBase.getFieldPosition();
+            double push = alliance == Alliance.BLUE? -48.0: 48.0;
+            pose.x += push;
+            odometry.x += push;
+            TrcSimulator.getDriveBase().setPose(pose);
+            driveBase.setFieldPosition(odometry);
+            step(18000, true);
+            distance = TrcSimulator.getDriveBase().getPose().distanceTo(TrcPose2d.fromPose2d(hub.end().pose));
+            PathingMain.out.printf(
+                "SimTrajectory DCMP Choreo auto %s: rolled %.2f in past the end after a push%n", alliance, distance);
+            check(alliance + " DCMP Choreo auto drives to the end after a push", isStopped() && distance < 40.0);
+        }
         chooseAuto(alliance, FrcAuto.AutoStrategy.DCMP_CHOREO_AUTO, file);
         step(700, true);
         wasActive = robot.trajectoryDrive.isActive();
@@ -398,7 +415,7 @@ final class TrajectoryRunner
 
         if (name != null)
         {
-            SimMain.out.printf(
+            PathingMain.out.printf(
                 "SimTrajectory %s: %.2f in off on average and %.2f in at most, heading %.1f deg on average and " +
                 "%.1f deg at most, ended %.2f in off after %.2f s of planned %.2f s, %s%n",
                 name, errorSum/count, maxError, headingErrorSum/count, maxHeadingError,
@@ -489,7 +506,7 @@ final class TrajectoryRunner
      */
     private static void check(String name, boolean passed)
     {
-        SimMain.out.println("SimTrajectory check: " + name + ": " + (passed? "OK": "FAILED"));
+        PathingMain.out.println("SimTrajectory check: " + name + ": " + (passed? "OK": "FAILED"));
         if (!passed) throw new IllegalStateException("Failed: " + name);
     }   //check
 

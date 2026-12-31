@@ -22,6 +22,7 @@
 
 package sim;
 
+import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -95,11 +96,12 @@ final class PathingRunner
         HolonomicTrajectory trajectory = ChoreoPath.load("DcmpOutpostNeutral").trajectory();
 
         checkRoutes();
+        checkMovingStart();
         checkRejoin(trajectory);
         checkEnds(trajectory);
         checkOwnership(trajectory);
         checkFailures(trajectory);
-        SimMain.out.printf("SimPathing: center of the robot at least %.1f in from a hub%n", minHubDistance);
+        PathingMain.out.printf("SimPathing: center of the robot at least %.1f in from a hub%n", minHubDistance);
         check("stays away from the hubs", minHubDistance >= MIN_HUB_DISTANCE);
     }   //run
 
@@ -121,7 +123,7 @@ final class PathingRunner
         int searches = 0;
         prepare(IN_FRONT_OF_HUB);
         pathingMgr.pathfindToPose(null, target, event, TIMEOUT);
-        for (int i = 0; i < 300; i++)
+        for (int i = 0; i < 300 && pathingMgr.isActive(); i++)
         {
             // 20 in/s, slower than the robot.
             target.y += 0.2;
@@ -132,6 +134,29 @@ final class PathingRunner
         // It may stop short by the change that is ignored, and what the target moves in the last half second.
         check("follows a moving target", searches > 0 && searches <= 12 && getPose().distanceTo(target) < 20.0);
     }   //checkRoutes
+
+    /**
+     * This method searches a route while the robot still rolls in any direction at full speed.
+     */
+    private void checkMovingStart()
+    {
+        TrcPose2d target = new TrcPose2d(230.0, 60.0, 0.0);
+
+        for (int direction = 0; direction < 360; direction += 90)
+        {
+            double angle = Math.toRadians(direction);
+
+            prepare(new TrcPose2d(325.0, BLUE_HUB.y, 0.0));
+            for (int i = 0; i < 60; i++)
+            {
+                driveBase.holonomicDrive(null, Math.cos(angle), Math.sin(angle), 0.0, 0.0);
+                step(10, true);
+            }
+            pathingMgr.pathfindToPose(null, target, event, TIMEOUT);
+            waitUntilDone("rolling in direction " + direction);
+            check("starts while rolling in direction " + direction, isAt(target));
+        }
+    }   //checkMovingStart
 
     /**
      * This method leaves a Choreo trajectory for a target, and finishes it afterwards.
@@ -289,20 +314,25 @@ final class PathingRunner
             resumePoint == null && secondEvent.isCanceled() && pathingMgr.isActive() && getSpeed() > 10.0);
 
         // Somebody pushes the robot away.
-        step(1000, true);
-        TrcPose2d pose = getPose(), odometry = driveBase.getFieldPosition();
-        pose.x += 30.0;
-        odometry.x += 30.0;
-        TrcSimulator.getDriveBase().setPose(pose);
-        driveBase.setFieldPosition(odometry);
-        step(50, true);
-        check("a big push is off path", isRejected(PathingMgr.Result.OFF_PATH));
-        pathingMgr.resume(null, pathingMgr.getResumePoint(), event, TIMEOUT);
-        waitUntilDone("rejoin after a push");
-        check(
-            "finishes the trajectory after a push",
-            pathingMgr.getResult() == PathingMgr.Result.COMPLETED && pathingMgr.getResumePoint() == null &&
-            getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
+        for (double push: new double[] {30.0, -30.0, -48.0, -80.0})
+        {
+            prepare(start);
+            pathingMgr.followTrajectory(null, trajectory, null, event, TIMEOUT);
+            step(1500, true);
+            TrcPose2d pose = getPose(), odometry = driveBase.getFieldPosition();
+            pose.x += push;
+            odometry.x += push;
+            TrcSimulator.getDriveBase().setPose(pose);
+            driveBase.setFieldPosition(odometry);
+            step(20, true);
+            check("a push of " + push + " in is off path", isRejected(PathingMgr.Result.OFF_PATH));
+            pathingMgr.resume(null, pathingMgr.getResumePoint(), event, TIMEOUT);
+            waitUntilDone("rejoin after a push of " + push + " in");
+            check(
+                "finishes the trajectory after a push of " + push + " in",
+                pathingMgr.getResult() == PathingMgr.Result.COMPLETED && pathingMgr.getResumePoint() == null &&
+                getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
+        }
 
         // A planner that never answers, and no timeout.
         PathingMgr deadMgr = new PathingMgr(
@@ -326,6 +356,12 @@ final class PathingRunner
                 {
                     return null;
                 }   //getRoute
+
+                @Override
+                public boolean isFree(List<HolonomicSample> samples)
+                {
+                    return false;
+                }   //isFree
             }, new PathingMgr.Params());
         deadMgr.pathfindToPose(null, BEHIND_HUB, event, 0.0);
         step(3000, true);
@@ -369,7 +405,7 @@ final class PathingRunner
         int startTime = time;
 
         while (pathingMgr.isActive() && time - startTime < 20000) step(1, true);
-        SimMain.out.printf(
+        PathingMain.out.printf(
             "SimPathing %s: %s after %.2f s at %s%n", name, pathingMgr.getResult(), (time - startTime)/1000.0,
             getPose());
     }   //waitUntilDone
@@ -472,7 +508,7 @@ final class PathingRunner
      */
     private void check(String name, boolean passed)
     {
-        SimMain.out.println("SimPathing check: " + name + ": " + (passed? "OK": "FAILED"));
+        PathingMain.out.println("SimPathing check: " + name + ": " + (passed? "OK": "FAILED"));
         if (!passed)
         {
             throw new IllegalStateException(

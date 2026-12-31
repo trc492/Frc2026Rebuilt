@@ -47,7 +47,7 @@ import trclib.pathdrive.TrcPose2d;
 import trclib.simulation.TrcSimulator;
 
 /**
- * This class moves the waypoints of the DCMP auto with CMA-ES, like AutoTuner does with the settings of the pure
+ * This class moves the waypoints of the DCMP auto with CMA-ES, like TrcSimAutoTuner does with the settings of the pure
  * pursuit drive: it drives the whole auto in simulation with a group of slightly different paths, moves the spread
  * toward the better ones, and repeats. Because the real drive code follows the paths, the result includes how it cuts
  * corners.
@@ -189,10 +189,10 @@ final class PathOptimizer
             new CMAESOptimizer.Sigma(spread), new CMAESOptimizer.PopulationSize(groupSize)).getPoint();
 
         double presentCost = check("Present path", start), bestCheckCost = check("Optimized path", best);
-        SimMain.out.printf("SimPath: cost %.2f before, %.2f after.%n", presentCost, bestCheckCost);
+        PathingMain.out.printf("SimPath: cost %.2f before, %.2f after.%n", presentCost, bestCheckCost);
         for (int i = 0; i < waypoints.length; i++)
         {
-            SimMain.out.printf(
+            PathingMain.out.printf(
                 "    (%.2f, %.2f, %.2f) -> (%.2f, %.2f, %.2f)%n",
                 presentWaypoints[i].x, presentWaypoints[i].y, presentWaypoints[i].angle,
                 waypoints[i].x, waypoints[i].y, waypoints[i].angle);
@@ -203,11 +203,11 @@ final class PathOptimizer
             Files.write(
                 resultFile,
                 Arrays.stream(waypoints).map(pose -> pose.x + "," + pose.y + "," + pose.angle).toList());
-            SimMain.out.println("SimPath: wrote " + resultFile);
+            PathingMain.out.println("SimPath: wrote " + resultFile);
         }
         else
         {
-            SimMain.out.println("SimPath: keep the present path.");
+            PathingMain.out.println("SimPath: keep the present path.");
         }
     }   //optimize
 
@@ -227,7 +227,7 @@ final class PathOptimizer
         if (cost < bestCost)
         {
             bestCost = cost;
-            SimMain.out.printf("SimPath %5d: cost %.3f%n", numEvaluations, cost);
+            PathingMain.out.printf("SimPath %5d: cost %.3f%n", numEvaluations, cost);
         }
         return cost;
     }   //evaluate
@@ -247,7 +247,7 @@ final class PathOptimizer
         {
             Score score = drive(seed);
             cost += getCost(score)/CHECK_SEEDS.length;
-            SimMain.out.printf(
+            PathingMain.out.printf(
                 "SimPath %s, timing %d: %.2f s, sweeps %.0f%% of the present floor, %.1f in too close to a wall%s%n",
                 name, seed, score.time, 100.0*getKeptPart(score), score.tooClose,
                 score.finished? "": ", DID NOT FINISH");
@@ -304,7 +304,7 @@ final class PathOptimizer
     private Score drive(Long seed)
     {
         Meter meter = new Meter();
-        runner.run(seed, false, meter);
+        runner.run(seed, meter);
         return new Score(
             meter.driveTime/1000.0, meter.swept, meter.tooClose, meter.numPaths == 2 && !meter.isDriving);
     }   //drive

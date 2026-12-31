@@ -23,6 +23,7 @@
 package pathinglib;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -119,6 +120,71 @@ public class ResumePointTest
             assertEquals(0.0, setpoint.getHeadingError(pose), 1.5, "heading jump at " + sample.time);
         }
     }   //restIsSmooth
+
+    /**
+     * This test checks that a robot that was pushed away gets back with the velocity that it has: only the small
+     * jump that is allowed where it is back, and all markers that are left.
+     */
+    @Test
+    public void joinsWhileMoving()
+    {
+        TrcPose2d pose = TrcPose2d.fromPose2d(trajectory.sampleAt(0.4).pose);
+        TrcPose2d velocity = new TrcPose2d(-50.0, 80.0, -90.0);
+        pose.x += 30.0;
+        pose.angle += 350.0;
+        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(300.0, 270.0, 1000.0);
+        ResumePoint joined = resumePoint.join(pose, velocity, limits, 0.5, 0.0, way -> true);
+        List<HolonomicSample> samples = joined.trajectory().getSamples();
+        HolonomicSample first = samples.get(0), last = samples.get(samples.size() - 1);
+        TrajectoryDrive.Setpoint setpoint = new TrajectoryDrive.Setpoint();
+
+        assertEquals(-50.0, first.velocity.vx/0.0254, 1.0e-6);
+        assertEquals(80.0, first.velocity.vy/0.0254, 1.0e-6);
+        assertEquals(-90.0, Math.toDegrees(first.velocity.omega), 1.0e-6);
+        assertEquals(0.0, TrcPose2d.fromPose2d(first.pose).distanceTo(pose), 1.0e-6);
+        assertEquals(
+            0.0, last.pose.getTranslation().getDistance(trajectory.end().pose.getTranslation()), 1.0e-6);
+        for (int i = 1; i < samples.size(); i++)
+        {
+            HolonomicSample sample = samples.get(i), previous = samples.get(i - 1);
+            TrcPose2d samplePose = TrcPose2d.fromPose2d(sample.pose);
+
+            setpoint.update(samples, sample.time - 1.0e-6);
+            assertEquals(0.0, setpoint.getPositionError(samplePose), 1.6, "jump at " + sample.time);
+            assertEquals(0.0, setpoint.getHeadingError(samplePose), 5.5, "heading jump at " + sample.time);
+            assertEquals(
+                0.0,
+                Math.hypot(
+                    sample.velocity.vx - previous.velocity.vx - previous.acceleration.ax*(sample.time - previous.time),
+                    sample.velocity.vy - previous.velocity.vy - previous.acceleration.ay*(sample.time - previous.time)),
+                15.5*0.0254, "velocity jump at " + sample.time);
+        }
+        assertEquals(List.of("middle", "end"), joined.markers().stream().map(TrajectoryDrive.Marker::name).toList());
+        assertEquals(joined.trajectory().duration(), joined.markers().get(1).time(), 1.0e-6);
+        assertNull(resumePoint.join(pose, velocity, limits, 0.5, 0.0, way -> false));
+    }   //joinsWhileMoving
+
+    /**
+     * This test checks that a robot that is pushed back 30 inches is faster if it may miss a part of the trajectory.
+     *
+     * @throws IOException if the file can't be loaded.
+     */
+    @Test
+    public void isFasterIfItMayMissSomething() throws IOException
+    {
+        HolonomicTrajectory path = ChoreoPath.load(
+            Path.of("src/main/deploy/choreo/DcmpOutpostNeutral.traj").toAbsolutePath().toString()).trajectory();
+        ResumePoint point = new ResumePoint(path, List.of(), 1.8);
+        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(300.0, 270.0, 1000.0);
+        TrcPose2d pose = TrcPose2d.fromPose2d(path.sampleAt(1.8).pose);
+        pose.x -= 30.0;
+        double carefulTime = point.join(
+            pose, new TrcPose2d(), limits, 0.5, 0.0, way -> true).trajectory().duration();
+        double fastTime = point.join(
+            pose, new TrcPose2d(), limits, 0.5, Double.POSITIVE_INFINITY, way -> true).trajectory().duration();
+
+        assertTrue(fastTime < carefulTime - 0.1, fastTime + " is not faster than " + carefulTime);
+    }   //isFasterIfItMayMissSomething
 
     /**
      * This test checks that the robot starts to stop at the speed that it has, and stays on the planned way.

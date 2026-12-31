@@ -339,8 +339,8 @@ public class PathPlannerSearchTest
     }   //worksFromFieldCenter
 
     /**
-     * This test checks that a moving robot starts with the velocity that it has, in field directions, and that it must
-     * stop first if the target is behind it.
+     * This test checks that a moving robot starts with the velocity that it has, in field directions, and that a
+     * route in the other direction starts at rest.
      *
      * @param origin specifies the field frame.
      * @throws InterruptedException if the test is stopped.
@@ -362,10 +362,11 @@ public class PathPlannerSearchTest
         assertEquals(60.0, velocity.vx/0.0254, 0.01);
         assertEquals(20.0, velocity.vy/0.0254, 0.01);
 
-        // The robot can't turn around at once.
         TrcPose2d behind = new TrcPose2d(middle.x - 60.0, middle.y - 20.0, 30.0);
-        assertEquals(RoutePlanner.Status.TOO_FAST, find(middle, new TrcPose2d(120.0, 40.0, 0.0), behind));
-        assertEquals(RoutePlanner.Status.FOUND, find(middle, new TrcPose2d(30.0, 10.0, 0.0), behind));
+        assertEquals(RoutePlanner.Status.FOUND, find(middle, new TrcPose2d(120.0, 40.0, 0.0), behind));
+        velocity = search.getRoute().start().velocity;
+        assertEquals(0.0, Math.hypot(velocity.vx, velocity.vy), 1.0e-6);
+        assertTrue(search.isFree(search.getRoute().getSamples()));
     }   //startsWithRobotVelocity
 
     /**

@@ -22,7 +22,10 @@
 
 package pathinglib;
 
+import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
+
+import java.util.List;
 
 import trclib.pathdrive.TrcPose2d;
 
@@ -39,8 +42,6 @@ public interface RoutePlanner
     {
         SEARCHING,
         FOUND,
-        // There is a way, but the robot moves too fast in another direction. It must stop first.
-        TOO_FAST,
         NO_ROUTE,
         INVALID_TARGET
     }   //enum Status
@@ -50,7 +51,7 @@ public interface RoutePlanner
      *
      * @param startPose specifies the field pose where the route starts in inches and degrees.
      * @param startVelocity specifies the X and Y velocity there in field directions in inches per second. Its angle is
-     *        not used.
+     *        not used. The route starts with the part of it that goes in its direction.
      * @param targetPose specifies the field pose where the robot must stop in inches and degrees.
      */
     void startSearch(TrcPose2d startPose, TrcPose2d startVelocity, TrcPose2d targetPose);
@@ -68,5 +69,13 @@ public interface RoutePlanner
      * @return route with field poses in the units of WPILib, null if the status is not FOUND.
      */
     HolonomicTrajectory getRoute();
+
+    /**
+     * This method checks if the robot can drive samples without going into an obstacle.
+     *
+     * @param samples specifies the samples with field poses in the units of WPILib.
+     * @return true if they are free, false otherwise. They may start in an obstacle and leave it.
+     */
+    boolean isFree(List<HolonomicSample> samples);
 
 }   //interface RoutePlanner
