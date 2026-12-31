@@ -353,6 +353,13 @@ public class Robot extends FrcRobot
             {
                 robotBase.driveBase.setOdometryEnabled(true, true);
                 fieldHeadingKnown = false;
+                if (robotBase.purePursuitDrive != null)
+                {
+                    // Autos change these along their paths, or this mode starts with what the last one left.
+                    robotBase.purePursuitDrive.setMoveOutputLimit(robotInfo.baseParams.xDrivePowerLimit);
+                    robotBase.purePursuitDrive.setRotOutputLimit(robotInfo.baseParams.turnPowerLimit);
+                    robotBase.purePursuitDrive.getTurnPidCtrl().setNoOscillation(false);
+                }
                 // Set ramp rate control in TeleOp.
                 if (runMode == RunMode.TELEOP_MODE && robotInfo.driveOpenLoopRampRate != null)
                 {
