@@ -45,6 +45,7 @@ import trclib.simulation.TrcSimulator;
  * - -PsimAuto=tune: tunes the pure pursuit drive (see AutoTuner).
  * - -PsimAuto=path: moves the waypoints of the DCMP auto to make it faster (see PathOptimizer).
  * - -PsimAuto=trajectory: drives the Choreo trajectory -PsimTrajectory=<file> (see TrajectoryRunner).
+ * - -PsimAuto=pathing: finds and drives routes, leaves trajectories and comes back (see PathingRunner).
  * - -PsimAuto=log: writes the DCMP auto with and without Choreo to logs/ChoreoAuto.wpilog (see AutoLog).
  * A SPARK MAX is a TrcSimMotor here because the simulated firmware of REV takes about 10 times longer than all the
  * rest. -PsimRev=true uses the firmware. The timing variation of search and tune doesn't reach it.
@@ -97,9 +98,10 @@ public final class SimMain
                     Path.of(System.getProperty("simResult", PathOptimizer.RESULT_FILE.toString())));
                 case "trajectory" -> new TrajectoryRunner(robot).run(
                     System.getProperty("simTrajectory", "src/test/resources/pathinglib/turning_test.traj"));
+                case "pathing" -> new PathingRunner(robot).run();
                 case "log" -> new AutoLog(robot, runner).write("logs/ChoreoAuto.wpilog");
                 default -> throw new IllegalArgumentException(
-                    "simAuto must be fast, search, tune, path, trajectory or log: " + mode);
+                    "simAuto must be fast, search, tune, path, trajectory, pathing or log: " + mode);
             }
             out.printf("Sim took %.1f s.%n", (System.nanoTime() - startTime)/1e9);
             exitCode = 0;

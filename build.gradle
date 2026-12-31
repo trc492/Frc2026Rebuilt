@@ -22,7 +22,7 @@ sourceSets {
     }
 }
 
-// "gradlew run" opens the simulator. With -PsimAuto=fast, search, tune, path, trajectory or log it runs the autonomous
+// "gradlew run" opens the simulator. With -PsimAuto=fast, search, tune, path, trajectory, pathing or log it runs
 // without a window and faster than real time (see SimMain). -PsimRuns=<number of runs>, -PsimAlliance=<Red or Blue> and
 // -PsimRev=<true or false> (the simulated firmware of REV) are optional.
 def simAuto = findProperty('simAuto')

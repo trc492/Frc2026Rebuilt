@@ -1,0 +1,672 @@
+/*
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+
+package pathinglib;
+
+import org.wpilib.math.trajectory.HolonomicSample;
+import org.wpilib.math.trajectory.HolonomicTrajectory;
+import org.wpilib.math.util.UnitConversions;
+
+import java.util.List;
+import java.util.Objects;
+
+import trclib.drivebase.TrcDriveBase;
+import trclib.pathdrive.TrcPose2d;
+import trclib.robotcore.TrcAutoTask;
+import trclib.robotcore.TrcEvent;
+import trclib.robotcore.TrcRobot;
+import trclib.robotcore.TrcTaskMgr;
+import trclib.timer.TrcTimer;
+
+/**
+ * This class drives planned trajectories and routes that are found while the robot is running, and changes from one to
+ * the other. Both are driven by the same TrajectoryDrive, so they can never drive at the same time.
+ * <p>
+ * Every request ends its event: it is signaled if the robot is at the target or the timeout has expired, and canceled
+ * in all other cases, also if the request is rejected. Then getResult tells the reason. Call the methods on the main
+ * robot thread.
+ */
+public class PathingMgr extends TrcAutoTask<PathingMgr.State>
+{
+    /**
+     * This enum is how a request ended.
+     */
+    public enum Result
+    {
+        COMPLETED,
+        TIMED_OUT,
+        CANCELED,
+        // There is no way to the target, or no planner.
+        NO_ROUTE,
+        // The target is in an obstacle or outside of the field.
+        INVALID_TARGET,
+        // Nothing has told the drive base where the robot is on the field.
+        POSE_UNKNOWN,
+        // The robot is too far away from where it should be.
+        OFF_PATH,
+        // Another request is still active.
+        BUSY,
+        // There is no planned trajectory to interrupt.
+        NOT_FOLLOWING,
+        // Somebody else has the ownership of the drive base.
+        NOT_OWNER
+    }   //enum Result
+
+    /**
+     * This enum is what the active request is doing.
+     */
+    public enum State
+    {
+        // Waiting for a route. The robot may still be driving what it drove before.
+        SEARCH,
+        // Stopping before a route in another direction.
+        STOP,
+        // Driving a route to a target.
+        DRIVE_ROUTE,
+        // Driving a planned trajectory, or the rest of it.
+        DRIVE_TRAJECTORY
+    }   //enum State
+
+    /**
+     * This class contains the parameters. The defaults are good for a start.
+     */
+    public static class Params
+    {
+        private double searchTime = 0.1;
+        private double stopAcceleration = 200.0;
+        private double rejoinLookaheadTime = 0.5;
+        private double rejoinAcceleration = 100.0;
+        private double minTargetChange = 6.0;
+        private double minSearchInterval = 0.25;
+        private double minTimeLeft = 0.5;
+
+        /**
+         * This method sets how long a search is expected to take. A robot that is driving will be this much further
+         * when its new route is ready, so the route starts there.
+         *
+         * @param searchTime specifies the time in seconds.
+         * @return this object for chaining.
+         */
+        public Params setSearchTime(double searchTime)
+        {
+            this.searchTime = searchTime;
+            return this;
+        }   //setSearchTime
+
+        /**
+         * This method sets how fast the robot stops if its new route goes in another direction.
+         *
+         * @param acceleration specifies the acceleration in inches per second squared.
+         * @return this object for chaining.
+         */
+        public Params setStopAcceleration(double acceleration)
+        {
+            this.stopAcceleration = acceleration;
+            return this;
+        }   //setStopAcceleration
+
+        /**
+         * This method sets how the robot comes back to an interrupted trajectory.
+         *
+         * @param lookaheadTime specifies how much later than its closest place the robot comes back in seconds.
+         * @param acceleration specifies how fast it gets back to the planned speed in inches per second squared. It
+         *        comes on top of the planned acceleration.
+         * @return this object for chaining.
+         */
+        public Params setRejoin(double lookaheadTime, double acceleration)
+        {
+            this.rejoinLookaheadTime = lookaheadTime;
+            this.rejoinAcceleration = acceleration;
+            return this;
+        }   //setRejoin
+
+        /**
+         * This method sets when updateTarget searches again. A new route for every small change would make the robot
+         * drive restlessly.
+         *
+         * @param minChange specifies how far the target must have moved in inches.
+         * @param minInterval specifies the time between two searches in seconds.
+         * @param minTimeLeft specifies the time before the end of the route when it doesn't change anymore in seconds.
+         * @return this object for chaining.
+         */
+        public Params setTargetUpdate(double minChange, double minInterval, double minTimeLeft)
+        {
+            this.minTargetChange = minChange;
+            this.minSearchInterval = minInterval;
+            this.minTimeLeft = minTimeLeft;
+            return this;
+        }   //setTargetUpdate
+
+    }   //class Params
+
+    private final String instanceName;
+    private final TrcDriveBase driveBase;
+    private final TrajectoryDrive trajectoryDrive;
+    private final RoutePlanner routePlanner;
+    private final Params params;
+    private final TrcEvent driveEvent;
+    private Result result = null;
+    private String driveOwner = null;
+    private boolean releaseOwnership = false;
+    // True while a request replaces another one: the robot keeps driving and keeps its owner.
+    private boolean replacing = false;
+    private double timedOutTime = 0.0;
+    // What the robot is driving, null if nothing.
+    private HolonomicTrajectory trajectory = null;
+    private List<TrajectoryDrive.Marker> markers = List.of();
+    private double driveStartTime = 0.0;
+    // The search.
+    private TrcPose2d targetPose = null;
+    private double searchStartTime = 0.0;
+    private double routeStartTime = 0.0;
+    // True if the robot is driving to the target already, so it can keep its route if there is no new one.
+    private boolean updatingTarget = false;
+    // The trajectory to come back to, null if none.
+    private ResumePoint resumePoint = null;
+    private double rejoinTime = 0.0;
+
+    /**
+     * Constructor: Creates an instance of the object.
+     *
+     * @param instanceName specifies the instance name.
+     * @param driveBase specifies the drive base.
+     * @param trajectoryDrive specifies the object that drives the trajectories.
+     * @param routePlanner specifies the object that finds the routes, null if there is none. Then only planned
+     *        trajectories can be driven.
+     * @param params specifies the parameters.
+     */
+    public PathingMgr(
+        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive, RoutePlanner routePlanner,
+        Params params)
+    {
+        super(instanceName);
+        this.instanceName = instanceName;
+        this.driveBase = driveBase;
+        this.trajectoryDrive = trajectoryDrive;
+        this.routePlanner = routePlanner;
+        this.params = params;
+        driveEvent = new TrcEvent(instanceName + ".driveEvent");
+        // A state is active for many loops, tracing all of them would flood the log.
+        setStateTracingEnabled(false);
+    }   //PathingMgr
+
+    /**
+     * This method drives a planned trajectory and returns right away. The robot must be at its start.
+     *
+     * @param owner specifies the owner of the drive base, null to let this object own it during the drive.
+     * @param trajectory specifies the trajectory with field poses, in the units of WPILib.
+     * @param markers specifies the markers sorted by time, can be null if there are none.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     * @return true if it was started, false if it was rejected.
+     */
+    public boolean followTrajectory(
+        String owner, HolonomicTrajectory trajectory, List<TrajectoryDrive.Marker> markers, TrcEvent event,
+        double timeout)
+    {
+        boolean started = startRequest(owner, State.DRIVE_TRAJECTORY, event, timeout);
+
+        if (started) drive(trajectory, markers != null? markers: List.of());
+        return started;
+    }   //followTrajectory
+
+    /**
+     * This method finds a way to a pose, drives there and stops. It returns right away.
+     *
+     * @param owner specifies the owner of the drive base, null to let this object own it during the drive.
+     * @param targetPose specifies the target field pose in inches and degrees.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     * @return true if it was started, false if it was rejected.
+     */
+    public boolean pathfindToPose(String owner, TrcPose2d targetPose, TrcEvent event, double timeout)
+    {
+        boolean started = startRequest(owner, State.SEARCH, event, timeout);
+
+        if (started)
+        {
+            // The driver may have been driving until now.
+            driveBase.stop(driveOwner);
+            startSearch(targetPose);
+        }
+        return started;
+    }   //pathfindToPose
+
+    /**
+     * This method leaves the planned trajectory that is being driven, and drives to a pose. The robot keeps driving
+     * the trajectory until the way is found. The event of the trajectory is canceled, and the events of the markers
+     * that are left too.
+     *
+     * @param owner specifies the same owner as for followTrajectory.
+     * @param targetPose specifies the target field pose in inches and degrees.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     * @return where the trajectory was left, for the resume method. Null if it was rejected: no planned trajectory is
+     *         being driven, or the owner is wrong. Then the robot continues what it is doing.
+     */
+    public ResumePoint interruptWith(String owner, TrcPose2d targetPose, TrcEvent event, double timeout)
+    {
+        ResumePoint newResumePoint = null;
+
+        if (!isActive() || sm.getState() != State.DRIVE_TRAJECTORY)
+        {
+            reject(event, Result.NOT_FOLLOWING);
+        }
+        else if (!Objects.equals(owner != null? owner: instanceName, driveOwner))
+        {
+            reject(event, Result.NOT_OWNER);
+        }
+        else
+        {
+            newResumePoint = new ResumePoint(trajectory, markers, TrcTimer.getCurrentTime() - driveStartTime);
+            replacing = true;
+            stopAutoTask(false);
+            startAutoTask(driveOwner, State.SEARCH, event);
+            replacing = false;
+            setTimeout(timeout);
+            startSearch(targetPose);
+        }
+
+        return newResumePoint;
+    }   //interruptWith
+
+    /**
+     * This method drives back to an interrupted trajectory and finishes it. The robot comes back a bit after the
+     * closest place that it has not passed yet, and stops there for a moment. The markers before that place are
+     * skipped and their events stay canceled. A callback of a marker is gone after it was called, so set it again.
+     *
+     * @param owner specifies the owner of the drive base, null to let this object own it during the drive.
+     * @param resumePoint specifies what interruptWith returned.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout. The rest takes longer than planned.
+     * @return true if it was started, false if it was rejected.
+     */
+    public boolean resume(String owner, ResumePoint resumePoint, TrcEvent event, double timeout)
+    {
+        boolean started = startRequest(owner, State.SEARCH, event, timeout);
+
+        if (started)
+        {
+            driveBase.stop(driveOwner);
+            this.resumePoint = resumePoint;
+            rejoinTime = resumePoint.findRejoinTime(driveBase.getFieldPosition(), params.rejoinLookaheadTime);
+            startSearch(TrcPose2d.fromPose2d(resumePoint.trajectory().sampleAt(rejoinTime).pose));
+        }
+        return started;
+    }   //resume
+
+    /**
+     * This method changes the target of pathfindToPose or interruptWith while the robot is driving there. It can be
+     * called in every loop: it only searches again if the target has moved enough (see Params.setTargetUpdate).
+     *
+     * @param newTargetPose specifies the new target field pose in inches and degrees.
+     * @return true if it searches a new route, false if the robot keeps the one it has.
+     */
+    public boolean updateTarget(TrcPose2d newTargetPose)
+    {
+        double currTime = TrcTimer.getCurrentTime();
+        boolean update =
+            isActive() && sm.getState() == State.DRIVE_ROUTE && resumePoint == null &&
+            newTargetPose.distanceTo(targetPose) >= params.minTargetChange &&
+            currTime - searchStartTime >= params.minSearchInterval &&
+            trajectory.duration() - (currTime - driveStartTime) >= params.minTimeLeft;
+
+        if (update)
+        {
+            updatingTarget = true;
+            sm.setState(State.SEARCH);
+            startSearch(newTargetPose);
+        }
+
+        return update;
+    }   //updateTarget
+
+    /**
+     * This method cancels the active request, if there is one, and stops the robot.
+     */
+    @Override
+    public void cancel()
+    {
+        if (isActive()) finish(Result.CANCELED);
+    }   //cancel
+
+    /**
+     * This method returns how the last request ended, also if it was rejected.
+     *
+     * @return result of the last request, null if it is still active or there was none.
+     */
+    public Result getResult()
+    {
+        return result;
+    }   //getResult
+
+    /**
+     * This method starts the auto task for a request, or rejects the request.
+     *
+     * @param owner specifies the owner of the drive base, null to let this object own it.
+     * @param state specifies the first state.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     * @return true if it was started, false if it was rejected.
+     */
+    private boolean startRequest(String owner, State state, TrcEvent event, double timeout)
+    {
+        boolean started = false;
+
+        if (isActive())
+        {
+            reject(event, Result.BUSY);
+        }
+        else if (!driveBase.isFieldHeadingKnown())
+        {
+            reject(event, Result.POSE_UNKNOWN);
+        }
+        else
+        {
+            driveOwner = owner != null? owner: instanceName;
+            startAutoTask(driveOwner, state, event);
+            started = isActive();
+            if (started)
+            {
+                result = null;
+                resumePoint = null;
+                updatingTarget = false;
+                setTimeout(timeout);
+            }
+            else
+            {
+                reject(event, Result.NOT_OWNER);
+            }
+        }
+
+        return started;
+    }   //startRequest
+
+    /**
+     * This method ends the event of a request that can't be started, or its caller would wait forever.
+     *
+     * @param event specifies the event, can be null if not provided.
+     * @param reason specifies why it can't be started.
+     */
+    private void reject(TrcEvent event, Result reason)
+    {
+        tracer.traceWarn(instanceName, "Request rejected: " + reason);
+        result = reason;
+        if (event != null)
+        {
+            event.clear();
+            event.cancel();
+        }
+    }   //reject
+
+    /**
+     * This method sets the time limit of the active request.
+     *
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     */
+    private void setTimeout(double timeout)
+    {
+        timedOutTime = timeout > 0.0? TrcTimer.getCurrentTime() + timeout: Double.POSITIVE_INFINITY;
+    }   //setTimeout
+
+    /**
+     * This method ends the active request and stops the robot.
+     *
+     * @param reason specifies how it ended.
+     */
+    private void finish(Result reason)
+    {
+        tracer.traceInfo(instanceName, "Done: " + reason + ", robotPose=" + driveBase.getFieldPosition());
+        // Set it before the event, because somebody may be waiting for the event to read it.
+        result = reason;
+        stopAutoTask(reason == Result.COMPLETED || reason == Result.TIMED_OUT);
+    }   //finish
+
+    /**
+     * This method starts driving a trajectory. It replaces the one that is being driven.
+     *
+     * @param newTrajectory specifies the trajectory.
+     * @param newMarkers specifies its markers.
+     */
+    private void drive(HolonomicTrajectory newTrajectory, List<TrajectoryDrive.Marker> newMarkers)
+    {
+        trajectory = newTrajectory;
+        markers = newMarkers;
+        driveStartTime = TrcTimer.getCurrentTime();
+        // It doesn't clear the event if it refuses to start.
+        driveEvent.clear();
+        // No timeout, because the one of the request includes the search.
+        trajectoryDrive.start(driveOwner, trajectory, markers, driveEvent, 0.0);
+    }   //drive
+
+    /**
+     * This method starts the search for a way to a target.
+     *
+     * @param newTargetPose specifies the target field pose in inches and degrees.
+     */
+    private void startSearch(TrcPose2d newTargetPose)
+    {
+        targetPose = newTargetPose.clone();
+        searchStartTime = TrcTimer.getCurrentTime();
+        if (routePlanner == null)
+        {
+            finish(Result.NO_ROUTE);
+        }
+        else if (trajectoryDrive.isActive())
+        {
+            // The robot will be here when the route is ready.
+            HolonomicSample start = trajectory.sampleAt(searchStartTime + params.searchTime - driveStartTime);
+
+            routeStartTime = searchStartTime + params.searchTime;
+            routePlanner.startSearch(
+                TrcPose2d.fromPose2d(start.pose),
+                new TrcPose2d(
+                    UnitConversions.metersToInches(start.velocity.vx),
+                    UnitConversions.metersToInches(start.velocity.vy)),
+                targetPose);
+        }
+        else
+        {
+            routeStartTime = searchStartTime;
+            routePlanner.startSearch(driveBase.getFieldPosition(), new TrcPose2d(), targetPose);
+        }
+    }   //startSearch
+
+    /**
+     * This method checks if the search is done and drives the route.
+     */
+    private void checkSearch()
+    {
+        RoutePlanner.Status status = routePlanner.getStatus();
+
+        if (status == RoutePlanner.Status.FOUND)
+        {
+            if (TrcTimer.getCurrentTime() >= routeStartTime)
+            {
+                updatingTarget = false;
+                sm.setState(State.DRIVE_ROUTE);
+                drive(routePlanner.getRoute(), List.of());
+            }
+        }
+        else if (status == RoutePlanner.Status.TOO_FAST)
+        {
+            updatingTarget = false;
+            if (trajectoryDrive.isActive())
+            {
+                double currTime = TrcTimer.getCurrentTime() - driveStartTime;
+
+                sm.setState(State.STOP);
+                drive(new ResumePoint(trajectory, markers, currTime).createStop(params.stopAcceleration), List.of());
+            }
+            else
+            {
+                // It has stopped in the meantime.
+                startSearch(targetPose);
+            }
+        }
+        else if (status != RoutePlanner.Status.SEARCHING)
+        {
+            if (updatingTarget)
+            {
+                tracer.traceWarn(instanceName, "Keeping the old route, no way to " + targetPose + ": " + status);
+                updatingTarget = false;
+                sm.setState(State.DRIVE_ROUTE);
+            }
+            else if (resumePoint != null && rejoinTime < resumePoint.trajectory().duration())
+            {
+                // Something is in the way at this place of the trajectory, so try a later one.
+                rejoinTime = Math.min(
+                    rejoinTime + params.rejoinLookaheadTime, resumePoint.trajectory().duration());
+                startSearch(TrcPose2d.fromPose2d(resumePoint.trajectory().sampleAt(rejoinTime).pose));
+            }
+            else
+            {
+                finish(status == RoutePlanner.Status.INVALID_TARGET? Result.INVALID_TARGET: Result.NO_ROUTE);
+            }
+        }
+    }   //checkSearch
+
+    /**
+     * This method checks if the robot is done driving.
+     */
+    private void checkDrive()
+    {
+        if (!driveBase.hasOwnership(driveOwner))
+        {
+            // Somebody took the ownership away, so nothing drives the robot anymore.
+            finish(Result.NOT_OWNER);
+        }
+        else if (driveEvent.isCanceled())
+        {
+            finish(Result.OFF_PATH);
+        }
+        else if (driveEvent.isSignaled())
+        {
+            if (sm.getState() == State.STOP)
+            {
+                sm.setState(State.SEARCH);
+                startSearch(targetPose);
+            }
+            else if (resumePoint != null && rejoinTime < resumePoint.trajectory().duration())
+            {
+                HolonomicTrajectory rest = resumePoint.createRest(rejoinTime, params.rejoinAcceleration);
+                List<TrajectoryDrive.Marker> restMarkers =
+                    resumePoint.createRestMarkers(rejoinTime, params.rejoinAcceleration);
+
+                tracer.traceInfo(
+                    instanceName,
+                    "Back on the trajectory: interrupted=" + resumePoint.time() + ", rejoined=" + rejoinTime +
+                    ", markersLeft=" + restMarkers.size());
+                resumePoint = null;
+                sm.setState(State.DRIVE_TRAJECTORY);
+                drive(rest, restMarkers);
+            }
+            else
+            {
+                finish(Result.COMPLETED);
+            }
+        }
+    }   //checkDrive
+
+    //
+    // Implements TrcAutoTask abstract methods.
+    //
+
+    /**
+     * This method is called to acquire the ownership of the drive base. It remembers if the caller had it already,
+     * because then the caller keeps it.
+     *
+     * @param owner specifies the owner to acquire the ownership.
+     * @return true if the owner has the ownership, false otherwise.
+     */
+    @Override
+    protected boolean acquireSubsystemsOwnership(String owner)
+    {
+        boolean hadOwnership = driveBase.hasOwnership(owner);
+        boolean success = driveBase.acquireExclusiveAccess(owner);
+
+        if (!replacing) releaseOwnership = success && !hadOwnership;
+        return success;
+    }   //acquireSubsystemsOwnership
+
+    /**
+     * This method is called to release the ownership of the drive base.
+     *
+     * @param owner specifies the owner that acquired the ownership.
+     */
+    @Override
+    protected void releaseSubsystemsOwnership(String owner)
+    {
+        if (!replacing && releaseOwnership)
+        {
+            driveBase.releaseExclusiveAccess(owner);
+            releaseOwnership = false;
+        }
+    }   //releaseSubsystemsOwnership
+
+    /**
+     * This method is called to stop the drive base.
+     *
+     * @param owner specifies the owner that acquired the ownership.
+     */
+    @Override
+    protected void stopSubsystems(String owner)
+    {
+        if (!replacing)
+        {
+            trajectoryDrive.cancel(owner);
+            driveBase.stop(owner);
+            trajectory = null;
+            markers = List.of();
+        }
+    }   //stopSubsystems
+
+    /**
+     * This method is called in every loop of the main robot thread while a request is active.
+     *
+     * @param owner specifies the owner of the drive base.
+     * @param state specifies the current state.
+     * @param taskType specifies the type of task being run.
+     * @param runMode specifies the current robot mode.
+     * @param slowPeriodicLoop specifies true if it is running the slow periodic loop on the main robot thread,
+     *        false otherwise.
+     */
+    @Override
+    protected void runTaskState(
+        String owner, State state, TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
+    {
+        if (TrcTimer.getCurrentTime() >= timedOutTime)
+        {
+            finish(Result.TIMED_OUT);
+        }
+        else if (state == State.SEARCH)
+        {
+            checkSearch();
+        }
+        else
+        {
+            checkDrive();
+        }
+    }   //runTaskState
+
+}   //class PathingMgr

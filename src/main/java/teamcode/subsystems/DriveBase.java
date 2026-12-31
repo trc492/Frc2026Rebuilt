@@ -23,8 +23,16 @@
 package teamcode.subsystems;
 
 import com.ctre.phoenix6.StatusCode;
+import com.pathplanner.lib.config.ModuleConfig;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.path.PathConstraints;
 
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.math.util.UnitConversions;
+
+import java.io.IOException;
 
 import frclib.drivebase.FrcRobotBase;
 import frclib.drivebase.FrcRobotBase.LEDInfo;
@@ -34,6 +42,8 @@ import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
 import frclib.robotcore.FrcRobot;
 import frclib.sensor.FrcEncoder.EncoderType;
+import pathinglib.PathPlannerSearch;
+import pathinglib.PathingMgr;
 import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.Robot;
@@ -87,6 +97,14 @@ public class DriveBase extends TrcDriveSubsystem
         // maxVel:184.4, maxAcc: 6845.1, maxDecel: 14318.0, turnVel: 423.4
         private static final double MAX_WHEEL_VELOCITY          = 175.0;        // inches per second
         private static final double MAX_TURN_VELOCITY           = 400.0;        // degrees per second
+        private static final double DRIVE_STATOR_CURRENT_LIMIT  = 55.0;         // amps
+        // For the routes that are found during the match. Estimated, not measured on the robot.
+        private static final double ROBOT_MASS                  = 60.0;         // kg, with battery and bumpers
+        private static final double WHEEL_FRICTION              = 1.0;
+        private static final double MAX_ROUTE_VELOCITY          = 130.0;        // inches per second
+        private static final double MAX_ROUTE_ACCELERATION      = 130.0;        // inches per second squared
+        private static final double MAX_ROUTE_TURN_VELOCITY     = 270.0;        // degrees per second
+        private static final double MAX_ROUTE_TURN_ACCELERATION = 540.0;        // degrees per second squared
         //0.368615
         private static final TrcPidController.PidCoefficients driveMotorVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.18, 0.0, 0.0, 0.0, 0.0);
@@ -145,7 +163,7 @@ public class DriveBase extends TrcDriveSubsystem
                     new boolean[] {true, false, true, false})
                 .setDriveMotorPosScale(DRIVE_WHEEL_DIAMETER * Math.PI / DRIVE_MOTOR_GEAR_RATIO)
                 .setDriveBaseOdometry(base -> new TrcWheelOdometry(base.driveBase, base.imu))
-                .setDriveMotorCurrentLimits(40.0, 45.0, 0.2, 55.0)
+                .setDriveMotorCurrentLimits(40.0, 45.0, 0.2, DRIVE_STATOR_CURRENT_LIMIT)
                 .setPidRampRates(0.5, 0.5, 1.0)
                 .setDriveRampRate(0.25, 0.02)
                 .setPidStallDetectionEnabled(true)
@@ -177,6 +195,47 @@ public class DriveBase extends TrcDriveSubsystem
                 .setSteerPosScale(STEER_MOTOR_GEAR_RATIO, 360.0)
                 .setSwerveModuleNames(new String[] {"flWheel", "frWheel", "blWheel", "brWheel"});
         }   //RebuiltRobotInfo
+
+        /**
+         * This method creates the description of the robot for PathPlanner. It is a method, so that PathPlanner is not
+         * needed when it isn't used.
+         *
+         * @return robot configuration.
+         */
+        private static RobotConfig createPathPlannerConfig()
+        {
+            double x = UnitConversions.inchesToMeters(WHEEL_BASE_LENGTH/2.0);
+            double y = UnitConversions.inchesToMeters(WHEEL_BASE_WIDTH/2.0);
+            // Of a plate with the size of the robot and evenly spread mass.
+            double inertia = ROBOT_MASS/12.0*(
+                Math.pow(UnitConversions.inchesToMeters(ROBOT_LENGTH), 2.0) +
+                Math.pow(UnitConversions.inchesToMeters(ROBOT_WIDTH), 2.0));
+            double wheelRadius = UnitConversions.inchesToMeters(DRIVE_WHEEL_DIAMETER/2.0);
+            DCMotor motor = DCMotor.getKrakenX60Foc(1).withReduction(DRIVE_MOTOR_GEAR_RATIO);
+
+            return new RobotConfig(
+                ROBOT_MASS, inertia,
+                // Not MAX_WHEEL_VELOCITY: PathPlanner calculates the friction from this velocity and a full battery,
+                // which would leave nothing for acceleration. MAX_ROUTE_VELOCITY limits the routes.
+                new ModuleConfig(
+                    wheelRadius, motor.freeSpeed*wheelRadius, WHEEL_FRICTION, motor, DRIVE_STATOR_CURRENT_LIMIT, 1),
+                new Translation2d(x, y), new Translation2d(x, -y), new Translation2d(-x, y),
+                new Translation2d(-x, -y));
+        }   //createPathPlannerConfig
+
+        /**
+         * This method creates the limits of the routes that PathPlanner finds.
+         *
+         * @return limits for PathPlanner.
+         */
+        private static PathConstraints createPathPlannerConstraints()
+        {
+            return new PathConstraints(
+                UnitConversions.inchesToMeters(MAX_ROUTE_VELOCITY),
+                UnitConversions.inchesToMeters(MAX_ROUTE_ACCELERATION),
+                Math.toRadians(MAX_ROUTE_TURN_VELOCITY), Math.toRadians(MAX_ROUTE_TURN_ACCELERATION));
+        }   //createPathPlannerConstraints
+
     }   //class RebuiltRobotInfo
 
     /**
@@ -234,6 +293,34 @@ public class DriveBase extends TrcDriveSubsystem
                 swerveBase != null? swerveBase.steerCalibration: null);
         }
     }   //DriveBase
+
+    /**
+     * This method creates the object that drives planned trajectories and finds a way during the match. If the map of
+     * the field can't be read, it only drives planned trajectories.
+     *
+     * @param instanceName specifies the instance name.
+     * @param driveBase specifies the drive base.
+     * @param trajectoryDrive specifies the object that drives the trajectories.
+     * @return created object.
+     */
+    public static PathingMgr createPathingMgr(
+        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive)
+    {
+        PathPlannerSearch routePlanner = null;
+
+        try
+        {
+            routePlanner = new PathPlannerSearch(
+                instanceName + ".search", RebuiltRobotInfo.createPathPlannerConfig(),
+                RebuiltRobotInfo.createPathPlannerConstraints());
+        }
+        catch (IOException e)
+        {
+            TrcDbgTrace.globalTraceErr(instanceName, "Finding a way is turned off: " + e.getMessage());
+        }
+
+        return new PathingMgr(instanceName, driveBase, trajectoryDrive, routePlanner, new PathingMgr.Params());
+    }   //createPathingMgr
 
     /**
      * This method returns the created RobotInfo object.

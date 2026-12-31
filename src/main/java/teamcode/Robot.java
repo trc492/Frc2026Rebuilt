@@ -33,6 +33,7 @@ import org.wpilib.vision.stream.CameraServer;
 
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcRobot;
+import pathinglib.PathingMgr;
 import pathinglib.TrajectoryDrive;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
@@ -77,6 +78,7 @@ public class Robot extends FrcRobot
     public DriveBase robotDriveBase;
     // Null if it is off or there is no drive base.
     public TrajectoryDrive trajectoryDrive;
+    public PathingMgr pathingMgr;
     // Miscellaneous hardware.
     public LEDIndicator ledIndicator;
     // Vision.
@@ -182,6 +184,10 @@ public class Robot extends FrcRobot
         {
             trajectoryDrive = new TrajectoryDrive(
                 "trajectoryDrive", robotBase.driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
+            if (RobotParams.Preferences.usePathingMgr)
+            {
+                pathingMgr = DriveBase.createPathingMgr("pathingMgr", robotBase.driveBase, trajectoryDrive);
+            }
         }
 
         // Create and initialize sensors and indicators.

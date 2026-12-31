@@ -1,0 +1,401 @@
+/*
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+
+package sim;
+
+import org.wpilib.math.trajectory.HolonomicTrajectory;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Filesystem;
+
+import java.io.IOException;
+import java.util.List;
+
+import pathinglib.ChoreoPathLoader;
+import pathinglib.PathingMgr;
+import pathinglib.ResumePoint;
+import pathinglib.TrajectoryDrive;
+import teamcode.FrcAuto;
+import teamcode.Robot;
+import teamcode.RobotParams;
+import teamcode.subsystems.DriveBase;
+import trclib.drivebase.TrcDriveBase;
+import trclib.pathdrive.TrcPose2d;
+import trclib.robotcore.TrcEvent;
+import trclib.simulation.TrcSimulator;
+
+/**
+ * This class checks PathingMgr on the simulated robot: planned trajectories, routes around the hub, changing from one
+ * to the other and back, and every way a request can end. The simulation has no walls, so it checks itself that the
+ * robot stays away from the hubs.
+ */
+final class PathingRunner
+{
+    private static final int PACKET_PERIOD = 20;                // in msec
+    private static final double TIMEOUT = 15.0;                 // in seconds
+    private static final double MAX_END_ERROR = 2.0;            // in inches
+    private static final double MIN_HUB_DISTANCE = 17.0;        // in inches, half of the robot
+    private static final double HUB_HALF_SIZE = 23.76;          // in inches, from its AprilTags
+    private static final TrcPose2d BLUE_HUB = RobotParams.Game.BLUE_HUB_POSE;
+    private static final TrcPose2d IN_FRONT_OF_HUB = new TrcPose2d(100.0, BLUE_HUB.y, 0.0);
+    private static final TrcPose2d BEHIND_HUB = new TrcPose2d(280.0, BLUE_HUB.y, 90.0);
+
+    private final TrcDriveBase driveBase;
+    private final PathingMgr pathingMgr;
+    private final TrcEvent event = new TrcEvent("simPathingEvent");
+    private int time = 0;                                       // in msec
+    private double minHubDistance = Double.POSITIVE_INFINITY;
+
+    /**
+     * Constructor: Creates an instance of the object.
+     *
+     * @param robot specifies the robot, completely created.
+     */
+    PathingRunner(Robot robot)
+    {
+        driveBase = robot.robotBase.driveBase;
+        pathingMgr = DriveBase.createPathingMgr(
+            "simPathingMgr", driveBase,
+            new TrajectoryDrive("simTrajectoryDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams));
+    }   //PathingRunner
+
+    /**
+     * This method runs all checks.
+     *
+     * @throws IOException if the trajectory can't be loaded.
+     */
+    void run() throws IOException
+    {
+        // The robot must not do an autonomous of its own.
+        FrcAuto.autoChoices.strategy = FrcAuto.AutoStrategy.DO_NOTHING;
+        step(1000, false);
+        step(100, true);
+        pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
+        check("unknown pose is rejected", isRejected(PathingMgr.Result.POSE_UNKNOWN));
+
+        HolonomicTrajectory trajectory = ChoreoPathLoader.loadTrajectory(
+            Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve("DcmpOutpostNeutral.traj"));
+
+        checkRoutes();
+        checkRejoin(trajectory);
+        checkEnds(trajectory);
+        checkOwnership(trajectory);
+        SimMain.out.printf("SimPathing: center of the robot at least %.1f in from a hub%n", minHubDistance);
+        check("stays away from the hubs", minHubDistance >= MIN_HUB_DISTANCE);
+    }   //run
+
+    /**
+     * This method drives routes around the hub, also to a target that moves.
+     */
+    private void checkRoutes()
+    {
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
+        waitUntilDone("around the hub");
+        check("drives around the hub", isAt(BEHIND_HUB));
+
+        pathingMgr.pathfindToPose(null, new TrcPose2d(BEHIND_HUB.x, BEHIND_HUB.y, -90.0), event, TIMEOUT);
+        waitUntilDone("turn in place");
+        check("turns in place", isAt(new TrcPose2d(BEHIND_HUB.x, BEHIND_HUB.y, -90.0)));
+
+        TrcPose2d target = new TrcPose2d(300.0, 60.0, 0.0);
+        int searches = 0;
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.pathfindToPose(null, target, event, TIMEOUT);
+        for (int i = 0; i < 300; i++)
+        {
+            // 20 in/s, slower than the robot.
+            target.y += 0.2;
+            if (pathingMgr.updateTarget(target)) searches++;
+            step(10, true);
+        }
+        waitUntilDone("moving target, " + searches + " new searches");
+        // It may stop short by the change that is ignored, and what the target moves in the last half second.
+        check("follows a moving target", searches > 0 && searches <= 12 && getPose().distanceTo(target) < 20.0);
+    }   //checkRoutes
+
+    /**
+     * This method leaves a Choreo trajectory for a target, and finishes it afterwards.
+     *
+     * @param trajectory specifies the trajectory.
+     */
+    private void checkRejoin(HolonomicTrajectory trajectory)
+    {
+        TrcPose2d detour = new TrcPose2d(330.0, 200.0, 45.0);
+        TrcEvent detourEvent = new TrcEvent("simDetourEvent");
+        TrajectoryDrive.Marker early = new TrajectoryDrive.Marker("early", 0.2, new TrcEvent("simEarly"));
+        TrajectoryDrive.Marker late =
+            new TrajectoryDrive.Marker("late", trajectory.duration() - 0.1, new TrcEvent("simLate"));
+        List<TrajectoryDrive.Marker> markers = List.of(early, late);
+
+        prepare(TrcPose2d.fromPose2d(trajectory.start().pose));
+        pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);
+        waitUntilDone("whole Choreo trajectory");
+        TrcPose2d end = getPose();
+        check("drives a Choreo trajectory", pathingMgr.getResult() == PathingMgr.Result.COMPLETED);
+
+        prepare(TrcPose2d.fromPose2d(trajectory.start().pose));
+        pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);
+        step((int) (trajectory.duration()*400.0), true);
+        ResumePoint resumePoint = pathingMgr.interruptWith(null, detour, detourEvent, TIMEOUT);
+        double minSpeed = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < 4; i++) minSpeed = Math.min(minSpeed, getSpeed());
+        check(
+            "interrupt cancels the event and the robot keeps moving",
+            resumePoint != null && event.isCanceled() && late.event().isCanceled() && early.event().isSignaled() &&
+            minSpeed > 10.0);
+        waitUntilDone("detour");
+        check("detour gets to its target", detourEvent.isSignaled() && isAt(detour));
+
+        pathingMgr.resume(null, resumePoint, event, TIMEOUT);
+        waitUntilDone("rejoin and rest of the trajectory");
+        check(
+            "finishes the trajectory with its last marker",
+            event.isSignaled() && late.event().isSignaled() &&
+            pathingMgr.getResult() == PathingMgr.Result.COMPLETED && getPose().distanceTo(end) < 12.0);
+    }   //checkRejoin
+
+    /**
+     * This method checks every way a request can end.
+     *
+     * @param trajectory specifies the trajectory.
+     */
+    private void checkEnds(HolonomicTrajectory trajectory)
+    {
+        for (int cancelTime: new int[] {0, 5, 40, 500})
+        {
+            prepare(IN_FRONT_OF_HUB);
+            pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
+            step(cancelTime, true);
+            pathingMgr.cancel();
+            check("cancel after " + cancelTime + " ms", isRejected(PathingMgr.Result.CANCELED) && isStopped());
+        }
+
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.pathfindToPose(null, BEHIND_HUB, event, 0.8);
+        step(900, true);
+        check(
+            "timeout signals and stops",
+            event.isSignaled() && pathingMgr.getResult() == PathingMgr.Result.TIMED_OUT && isStopped());
+
+        for (TrcPose2d target: new TrcPose2d[] {BLUE_HUB, new TrcPose2d(Double.NaN, 0.0, 0.0)})
+        {
+            pathingMgr.pathfindToPose(null, target, event, TIMEOUT);
+            step(20, true);
+            check("target " + target + " is rejected", isRejected(PathingMgr.Result.INVALID_TARGET) && isStopped());
+        }
+
+        // A bad target during a trajectory: the robot must not drive on without a request.
+        prepare(TrcPose2d.fromPose2d(trajectory.start().pose));
+        pathingMgr.followTrajectory(null, trajectory, null, null, TIMEOUT);
+        step(500, true);
+        pathingMgr.interruptWith(null, BLUE_HUB, event, TIMEOUT);
+        step(20, true);
+        check("interrupt with a bad target stops", isRejected(PathingMgr.Result.INVALID_TARGET) && isStopped());
+
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.followTrajectory(null, trajectory, null, event, TIMEOUT);
+        step(100, true);
+        check("wrong start position is off path", isRejected(PathingMgr.Result.OFF_PATH) && isStopped());
+
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.pathfindToPose(null, BEHIND_HUB, event, 0.0);
+        step(500, true);
+        step(100, false);
+        check("disabling cancels", isRejected(PathingMgr.Result.CANCELED));
+        check("nothing continues when enabled again", isStopped());
+    }   //checkEnds
+
+    /**
+     * This method checks who may drive.
+     *
+     * @param trajectory specifies the trajectory.
+     */
+    private void checkOwnership(HolonomicTrajectory trajectory)
+    {
+        TrcEvent secondEvent = new TrcEvent("simSecondEvent");
+
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
+        step(300, true);
+        boolean started = pathingMgr.pathfindToPose(null, IN_FRONT_OF_HUB, secondEvent, TIMEOUT);
+        check("second request is rejected", !started && secondEvent.isCanceled() && pathingMgr.isActive());
+        boolean ignored = !driveBase.validateOwnership(null);
+        waitUntilDone("with a second request");
+        check("the first one continues, sticks are ignored", ignored && event.isSignaled() && isAt(BEHIND_HUB));
+        check("ownership is released", driveBase.getCurrentOwner() == null);
+
+        driveBase.acquireExclusiveAccess("simOther");
+        pathingMgr.pathfindToPose(null, IN_FRONT_OF_HUB, event, TIMEOUT);
+        check("other owner is respected", isRejected(PathingMgr.Result.NOT_OWNER) && isStopped());
+        pathingMgr.pathfindToPose("simOther", IN_FRONT_OF_HUB, event, TIMEOUT);
+        waitUntilDone("for an owner");
+        check(
+            "the owner can drive and keeps the ownership",
+            isAt(IN_FRONT_OF_HUB) && "simOther".equals(driveBase.getCurrentOwner()));
+        driveBase.releaseExclusiveAccess("simOther");
+
+        prepare(TrcPose2d.fromPose2d(trajectory.start().pose));
+        pathingMgr.followTrajectory(null, trajectory, null, event, TIMEOUT);
+        step(300, true);
+        ResumePoint resumePoint = pathingMgr.interruptWith("simOther", BEHIND_HUB, secondEvent, TIMEOUT);
+        check(
+            "only the owner can interrupt", resumePoint == null && secondEvent.isCanceled() && pathingMgr.isActive());
+        pathingMgr.cancel();
+    }   //checkOwnership
+
+    /**
+     * This method stops the robot and puts it at a pose. Its odometry knows about it.
+     *
+     * @param pose specifies the field pose.
+     */
+    private void prepare(TrcPose2d pose)
+    {
+        step(1000, true);
+        TrcSimulator.getDriveBase().setPose(pose);
+        driveBase.setFieldPosition(pose);
+        step(100, true);
+    }   //prepare
+
+    /**
+     * This method moves the clock until the request is done, and prints how it went.
+     *
+     * @param name specifies what is printed.
+     */
+    private void waitUntilDone(String name)
+    {
+        int startTime = time;
+
+        while (pathingMgr.isActive() && time - startTime < 20000) step(1, true);
+        SimMain.out.printf(
+            "SimPathing %s: %s after %.2f s at %s%n", name, pathingMgr.getResult(), (time - startTime)/1000.0,
+            getPose());
+    }   //waitUntilDone
+
+    /**
+     * This method moves the clock and watches the distance to the hubs.
+     *
+     * @param duration specifies the time in msec.
+     * @param enabled specifies true if the robot is enabled, false if disabled.
+     */
+    private void step(int duration, boolean enabled)
+    {
+        for (int i = 0; i < duration; i++, time++)
+        {
+            if (time%PACKET_PERIOD == 0)
+            {
+                DriverStationSim.setEnabled(enabled);
+                DriverStationSim.notifyNewData();
+            }
+            SimHooks.stepTiming(0.001);
+            if (pathingMgr.isActive())
+            {
+                TrcPose2d pose = getPose();
+                double dx = Math.min(
+                    Math.abs(pose.x - BLUE_HUB.x), Math.abs(pose.x - (RobotParams.Game.fieldLength - BLUE_HUB.x)));
+                minHubDistance = Math.min(
+                    minHubDistance,
+                    Math.hypot(
+                        Math.max(dx - HUB_HALF_SIZE, 0.0),
+                        Math.max(Math.abs(pose.y - BLUE_HUB.y) - HUB_HALF_SIZE, 0.0)));
+            }
+        }
+    }   //step
+
+    /**
+     * This method returns where the simulated robot really is.
+     *
+     * @return field pose in inches and degrees.
+     */
+    private static TrcPose2d getPose()
+    {
+        return TrcSimulator.getDriveBase().getPose();
+    }   //getPose
+
+    /**
+     * This method checks if the last request got the robot to a pose.
+     *
+     * @param target specifies the field pose.
+     * @return true if it completed and the robot is there, false otherwise.
+     */
+    private boolean isAt(TrcPose2d target)
+    {
+        TrcPose2d pose = getPose();
+
+        return pathingMgr.getResult() == PathingMgr.Result.COMPLETED && pose.distanceTo(target) < MAX_END_ERROR &&
+               Math.abs(Math.IEEEremainder(pose.angle - target.angle, 360.0)) < 3.0;
+    }   //isAt
+
+    /**
+     * This method checks if the last request ended without getting anywhere.
+     *
+     * @param reason specifies the expected reason.
+     * @return true if its event is canceled for this reason and nobody owns the drive base because of it.
+     */
+    private boolean isRejected(PathingMgr.Result reason)
+    {
+        return event.isCanceled() && pathingMgr.getResult() == reason && !pathingMgr.isActive() &&
+               !pathingMgr.toString().equals(driveBase.getCurrentOwner());
+    }   //isRejected
+
+    /**
+     * This method checks if the robot comes to a stop.
+     *
+     * @return true if it is stopped, false otherwise.
+     */
+    private boolean isStopped()
+    {
+        step(1000, true);
+        return !pathingMgr.isActive() && getSpeed() < 0.5;
+    }   //isStopped
+
+    /**
+     * This method returns how fast the simulated robot really moves.
+     *
+     * @return speed in inches per second.
+     */
+    private double getSpeed()
+    {
+        TrcPose2d pose = getPose();
+
+        step(50, true);
+        return pose.distanceTo(getPose())/0.05;
+    }   //getSpeed
+
+    /**
+     * This method prints the result of a check and ends the program with an error if it failed.
+     *
+     * @param name specifies what is checked.
+     * @param passed specifies true if it is as it must be, false otherwise.
+     */
+    private void check(String name, boolean passed)
+    {
+        SimMain.out.println("SimPathing check: " + name + ": " + (passed? "OK": "FAILED"));
+        if (!passed)
+        {
+            throw new IllegalStateException(
+                "Failed: " + name + ", result=" + pathingMgr.getResult() + ", event=" + event + ", pose=" + getPose());
+        }
+    }   //check
+
+}   //class PathingRunner

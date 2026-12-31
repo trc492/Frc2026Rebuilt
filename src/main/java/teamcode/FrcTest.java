@@ -65,6 +65,7 @@ public class FrcTest extends FrcTeleOp
         Y_TIMED_DRIVE,
         PP_DRIVE,
         PID_DRIVE,
+        PATHFIND_DRIVE,
         TUNE_SUBSYSTEM,
         TUNE_SHOOT_TABLE,
         VISION_TEST
@@ -102,6 +103,10 @@ public class FrcTest extends FrcTeleOp
             testMenu.addChoice("Y Timed Drive", Test.Y_TIMED_DRIVE);
             testMenu.addChoice("PurePursuit Drive", Test.PP_DRIVE);
             testMenu.addChoice("PID Drive", Test.PID_DRIVE);
+            if (RobotParams.Preferences.usePathingMgr)
+            {
+                testMenu.addChoice("Pathfind Drive", Test.PATHFIND_DRIVE);
+            }
             testMenu.addChoice("Tune Subsystem", Test.TUNE_SUBSYSTEM);
             testMenu.addChoice("Tune Shoot Table", Test.TUNE_SHOOT_TABLE);
             testMenu.addChoice("Vision Test", Test.VISION_TEST, false, true);
@@ -338,6 +343,20 @@ public class FrcTest extends FrcTeleOp
                         new TrcPose2d(
                             testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
                             testChoices.getTurnTarget()));
+                }
+                break;
+
+            case PATHFIND_DRIVE:
+                // The target is a field position. The robot must be at the start position of the autonomous choices.
+                if (robot.pathingMgr != null)
+                {
+                    robot.setRobotStartPosition(FrcAuto.autoChoices);
+                    robot.pathingMgr.pathfindToPose(
+                        null,
+                        new TrcPose2d(
+                            testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
+                            testChoices.getTurnTarget()),
+                        null, 10.0);
                 }
                 break;
 
