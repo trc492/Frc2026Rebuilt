@@ -36,9 +36,10 @@ Choreo and PathPlanner normally come with their own way to run a robot. We take 
 
 Two features of today's autos need an equivalent, because the autos depend on them:
 
-- **Slowing down in the middle of a path.** `teamcode` calls `setMoveOutputLimit` in 27 places. Capping the power of
-  a timed path would make the robot fall behind. PathingLib slows the schedule instead (section 6).
-- **Doing something at a waypoint.** Pure Pursuit has a waypoint callback. Choreo and
+- **Limiting the speed.** `teamcode` gives a path its power limits with `PathParams.setOutputLimits`, and changes them
+  in the middle of a path with `setCurrentOutputLimits` (12 calls of each). Capping the power of a timed path would
+  make the robot fall behind. PathingLib slows the schedule instead (section 6).
+- **Doing something at a waypoint.** Pure Pursuit has a waypoint callback (`PathParams.setWaypointCallback`). Choreo and
   PathPlanner paths both have named events, and PathingLib passes them on.
 
 ## 3. Architecture
@@ -81,9 +82,14 @@ A finished path is immutable when it is handed to another thread. The active dri
 The rewrite's search blocks its caller, and its search and follower are made for one thread. So the background search
 uses its own planner object, and hands over only the finished route.
 
+The background search runs on a `TrcPeriodicThread`. The simulator can run faster than real time, and only the threads
+and timers of `trclib` follow its clock. On any other thread, a search would seem to take much longer than it does.
+
 ## 4. Using it from robot code
 
-These are sketches. The signatures are fixed during step 1.
+These are sketches. The signatures are fixed during step 1. `TrcPurePursuitDrive.start` takes one `PathParams`
+object with chained setters (owner, event, timeout, limits, callback). If the parameter lists below grow, PathingLib
+should do the same.
 
 ```java
 // Planned path.
@@ -228,7 +234,7 @@ In each loop `ChoreoDriver`:
 timing, so an undisturbed run is as fast as Choreo planned it, as far as the robot can keep up.
 
 **The schedule can run slower than real time.** This one mechanism covers three needs:
-- A speed limit for a part of the path, instead of `setMoveOutputLimit`.
+- A speed limit for a part of the path, instead of `setCurrentOutputLimits`.
 - A robot that falls behind, for example after being pushed. The path waits instead of running away.
 - A smooth start when rejoining a path (section 8).
 
@@ -322,6 +328,9 @@ than a set interval, and not close to the end. The robot keeps driving the old r
 | Canceled while a route is being planned | The late result is thrown away. Every request has a number to detect this |
 | PathPlanner breaks or is removed | Planned paths and all existing autos still work |
 
+`POSE_UNKNOWN` has a gap: TeleOp restores the pose from the end of Autonomous, and that marks the heading as known, even
+if Autonomous never set a pose. So every auto must set its start pose, also one that doesn't drive.
+
 An auto must have an answer for every result that isn't `COMPLETED`, for example skipping to the next step.
 
 ## 10. Testing
@@ -331,13 +340,18 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | Unit tests | Conversions in both frames, both alliances, 350 to 10 degrees, schedule, rejoin points |
 | Unit tests with a fake drive base | Cancel in every state, timeout, no path, rejected requests, ownership |
 | Random maps with a fixed seed | The driven route touches no obstacle, checked by separate code |
-| Simulator | Whole sequences: Choreo, interrupt, pathfind, rejoin, next path |
+| Simulator, real time | Whole sequences: Choreo, interrupt, pathfind, rejoin, next path |
+| Simulator, fast | The same autos in seconds, many times with different timing |
 | Robot, at low speed first | Correction gains, real error, loop time |
 
 - The simulator has no walls, game pieces, cameras or wheel slip. It can't show that a robot avoids a real obstacle.
+- **Fast simulator:** `.\gradlew run "-PsimAuto=fast"` runs one auto without a window, and `search` repeats it with
+  different timings. PathingLib autos can run in it, but its path time and path error come from
+  `TrcPurePursuitDrive.getPath()`, so they stay empty for PathingLib. `AutoRunner` in `src/sim` needs a small addition
+  to measure both. `tune` tunes only Pure Pursuit.
 - "Compiled", "unit tested", "simulated" and "ran on a robot" are reported separately.
 - **Before relying on it in a match:** drive the same path several times with PathingLib and Pure Pursuit, and compare
-  time and error.
+  time and error. Do it in the fast simulator first, then on the robot.
 
 The data log gets the state, result, active path, progress, schedule speed, robot pose, wanted pose, position error,
 rejoin point and owner. AdvantageScope can show all of them.
@@ -384,7 +398,7 @@ The steps are the ones in section 11. A step is done when its tests pass and it 
 - [x] Write the proposal
 - [x] Check that `trclib` supports the field center
 - [x] Answer the open questions, see section 13
-- [ ] Install the WPILib 2027 release, then compile the project without changes
+- [ ] Install the WPILib 2027 release, use its Java 25, then compile the project and run its tests without changes
 - [ ] Check the 2027 versions of Choreo, PathPlanner and PhotonVision again, and update section 7
 
 ### Step 1: follow a path
@@ -393,9 +407,11 @@ The steps are the ones in section 11. A step is done when its tests pass and it 
 - [ ] `ChoreoDriver`, with paths made by hand
 - [ ] `DriveOutput`, with one active driver and a limit on velocity changes
 - [ ] `PathingMgr`, with results, timeout, cancel and ownership
+- [ ] Check that every auto sets its start pose (section 9)
 - [ ] The switch in `RobotParams.Preferences`, off by default
 - [ ] Data log values
 - [ ] Drive a path in the simulator
+- [ ] Ask to add PathingLib's path to the measurements of `AutoRunner` in `src/sim`
 
 ### Step 2: Choreo files
 - [ ] Measure the robot's real speed and acceleration limits, and set them in Choreo
