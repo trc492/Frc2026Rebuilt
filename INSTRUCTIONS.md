@@ -58,10 +58,12 @@ Do these in order. Each one finds errors that the one before can't find.
 | Compile | `.\gradlew compileJava` | Methods that don't exist, wrong types |
 | Unit tests | `.\gradlew test` | Wrong logic and math, angle wraparound, timeouts, cancel |
 | Simulated mechanism, in a unit test | `.\gradlew test` | PID control, limits and sequences on a moving mechanism |
-| Simulator | `.\gradlew simulateJava` | Mode changes, buttons, dashboard, driving, paths, whole autos |
+| Simulator | `.\gradlew run` | Mode changes, buttons, dashboard, driving, paths, whole autos |
 
-Run the commands in the repo folder, in the terminal of the WPILib VS Code. If Gradle says it can't find Java 25, set
-`JAVA_HOME` to the `jdk` folder of the WPILib installation (normally `C:\Users\Public\wpilib\2027\jdk`).
+Run the commands in the repo folder, in the terminal of the WPILib VS Code. They must use WPILib's Java 25. Another one,
+e.g. Android Studio's, can compile, but tests and the simulator crash in `msvcp140.dll`. If Gradle can't find Java 25 or
+crashes like that, set `JAVA_HOME` in the terminal first:
+`$env:JAVA_HOME = "C:\Users\Public\wpilib\2027\jdk\25"`.
 
 What works in this repo today:
 - Compile and unit tests: `trclib`, `frclib`, `teamcode` and your package.
@@ -69,6 +71,13 @@ What works in this repo today:
   code compiles with them, but the cameras see nothing.
 - The simulator has a swerve drive base, a gyro and this robot's mechanisms (`teamcode/Simulation.java`). It has no
   camera, no game pieces and no walls: the robot drives through everything, and its wheels never slip.
+- `.\gradlew run "-PsimAuto=fast"` runs one auto without a window in a few seconds. `search` instead of `fast` runs it
+  many times with different timings, to see if it depends on perfect timing. `tune` tunes the Pure Pursuit drive. The
+  code is in `src/sim`. More options are described in `build.gradle`.
+- In the simulator window, a SPARK MAX runs on REV's simulated firmware. The fast runs use `TrcSimMotor` for it, because
+  the firmware is about 10 times slower. `-PsimRev=true` turns the firmware on.
+- `src/main/AdvantageScope` has the robot model for AdvantageScope. The simulator publishes the poses of its moving
+  parts at `/Sim/Components`.
 - `/TrcSimulation/RobotPose` in NetworkTables is where the simulated robot really is. Compare it with the pose that the
   robot code calculates, e.g. on the field view of AdvantageScope.
 

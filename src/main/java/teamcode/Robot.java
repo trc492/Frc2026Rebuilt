@@ -353,6 +353,20 @@ public class Robot extends FrcRobot
     }   //robotModePeriodic
 
     /**
+     * This method is called at the end of every loop when the program runs in simulation. It also publishes where the
+     * parts of the simulated robot are.
+     */
+    @Override
+    public void simulationPeriodic()
+    {
+        super.simulationPeriodic();
+        if (TrcSimulator.isHardwareSimulated())
+        {
+            Simulation.publishComponents(this);
+        }
+    }   //simulationPeriodic
+
+    /**
      * This method reads the choices made on the dashboard. It is called when they are submitted, so time consuming work
      * that depends on them belongs here and not in the start of a robot mode.
      */

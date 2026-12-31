@@ -14,6 +14,19 @@ def ROBOT_MAIN_CLASS = "teamcode.Main"
 // Needs the Playing With Fusion library for WPILib 2027. Remove this when it is in vendordeps.
 sourceSets.main.java.exclude 'frclib/sensor/FrcCANTimeOfFlight.java'
 
+// Programs that run the simulated robot on the PC. They never get into the robot program.
+sourceSets {
+    sim {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath = output + main.runtimeClasspath
+    }
+}
+
+// "gradlew run" opens the simulator. With -PsimAuto=fast, search or tune it runs the autonomous without a window and
+// faster than real time (see SimMain). -PsimRuns=<number of runs>, -PsimAlliance=<Red or Blue> and
+// -PsimRev=<true or false> (the simulated firmware of REV) are optional.
+def simAuto = findProperty('simAuto')
+
 // Define my targets (Systemcore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
 deploy {
@@ -87,7 +100,7 @@ test {
 }
 
 // Simulation configuration (e.g. environment variables).
-wpi.sim.addGui().defaultEnabled = true
+wpi.sim.addGui().defaultEnabled = simAuto == null
 wpi.sim.addDriverstation()
 
 application.mainClass = ROBOT_MAIN_CLASS
@@ -96,8 +109,21 @@ deployArtifact.configureApplication(application)
 wpi.java.configureApplication(application)
 wpi.java.configureTestTasks(test)
 
+run {
+    classpath = sourceSets.sim.runtimeClasspath
+    if (simAuto != null) {
+        mainClass = 'sim.SimMain'
+        systemProperty 'simAuto', simAuto
+        ['simRuns', 'simAlliance', 'simRev'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+    }
+}
+
 jar {
-    from('src') { into 'backup/src' }
+    from('src') {
+        into 'backup/src'
+        // The robot model of AdvantageScope is large and the robot doesn't need it.
+        exclude 'main/AdvantageScope'
+    }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
 }
