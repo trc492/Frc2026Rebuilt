@@ -310,6 +310,8 @@ point isn't better.
 
 `TrcSimMotor` behaves like a motor with a smart controller, and `TrcSimMechanism` like the flywheel, turret, elevator
 or arm it moves. `INSTRUCTIONS.md` has an example of a unit test.
+`TrcSimMotor` also has the current limits and delays of the TalonFX and SPARK MAX firmware. `FrcSimSparkMax` runs REV's
+simulated firmware instead (`FrcMotorActuator.setRevFirmwareEnabled`). `VendorMotorTest` compares them with the vendors.
 
 When the robot program runs in the simulator, `FrcMotorActuator`, `FrcSwerveBase` and `FrcRobotBase` create simulated
 motors, steer encoders and a simulated gyro instead of the real ones. The rest of the robot code is the same.
