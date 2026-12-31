@@ -88,8 +88,8 @@ final class TrajectoryRunner
     /**
      * This method runs all drives and checks.
      *
-     * @param file specifies the .traj file. Not swerve_test.traj, it is only for reading: its positions don't match its
-     *        velocities. straight_test.traj is the same path, calculated by the Choreo version that we use.
+     * @param file specifies the .traj file. Not choreo_sample.traj, it is only for reading: its positions don't match
+     *        its velocities. straight_test.traj is the same path, calculated by the Choreo version that we use.
      * @throws IOException if the file can't be loaded.
      */
     void run(String file) throws IOException

@@ -184,7 +184,7 @@ public class TrajectoryDriveTest
         TrcField.setField(Fields.FRC_2026_REBUILT_WELDED);
         HolonomicTrajectory trajectory =
             ChoreoPath.load(
-                Path.of("src/test/resources/pathinglib/swerve_test.traj").toAbsolutePath().toString()).trajectory();
+                Path.of("src/test/resources/pathinglib/choreo_sample.traj").toAbsolutePath().toString()).trajectory();
         TrajectoryDrive.Setpoint setpoint = new TrajectoryDrive.Setpoint();
         ChassisVelocities velocity = new ChassisVelocities();
 

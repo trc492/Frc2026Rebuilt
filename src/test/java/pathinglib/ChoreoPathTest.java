@@ -55,13 +55,13 @@ import trclib.pathdrive.TrcWaypoint;
 import trclib.robotcore.TrcField;
 
 /**
- * This class tests ChoreoPath with a path of Choreo's own tests (swerve_test.traj of Choreo v2027.0.0-alpha-3)
+ * This class tests ChoreoPath with a path of Choreo's own tests (their swerve_test.traj of v2027.0.0-alpha-3)
  * and with small paths for the special cases. The expected numbers are calculated by hand from the file: meters
  * divided by 0.0254. The field is 16.541 m x 8.069 m. It also checks the paths that the robot drives.
  */
 public class ChoreoPathTest
 {
-    private static final Path SAMPLE_FILE = Path.of("src/test/resources/pathinglib/swerve_test.traj");
+    private static final Path SAMPLE_FILE = Path.of("src/test/resources/pathinglib/choreo_sample.traj");
     private static final Path TURNING_FILE = Path.of("src/test/resources/pathinglib/turning_test.traj");
     private static final Path ROBOT_FOLDER = Path.of("src/main/deploy/choreo");
     private static final double TOLERANCE = 1.0e-3;
