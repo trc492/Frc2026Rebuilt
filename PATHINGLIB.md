@@ -20,6 +20,23 @@ output sends it to the robot, so they can't fight over the drive base.
 - It works with the 2026 blue wall origin and the 2027 field center origin.
 - It is turned on by a switch in `RobotParams.Preferences`. With the switch off, the robot works as it does today.
 
+### Which tool does what
+
+| Scenario | Path from | Driven by | Why |
+| --- | --- | --- | --- |
+| Planned auto, known places | Choreo `.traj` file | `ChoreoDriver` | Fastest route, made before the match |
+| Game piece found by vision | PathPlanner | `PathPlannerDriver` | A Choreo path can't change in the match |
+| Pushed off a Choreo path, a little | Same Choreo path | `ChoreoDriver` | The schedule waits for the robot |
+| Pushed off a Choreo path, far | PathPlanner, then Choreo | Each drives its own part | Rejoins ahead (section 8) |
+| TeleOp button to a scoring place | PathPlanner | `PathPlannerDriver` | The robot can start from anywhere |
+
+PathPlanner paths are requested with `pathfindToPose`, or `interruptWith` during a Choreo path (section 4). These are
+PathingLib's own methods.
+
+PathPlanner's `AutoBuilder` isn't used, not even to follow Choreo paths. It needs WPILib commands, and it would be a
+second way to command the drive base. The follower of the PathPlanner rewrite also decides the speed itself, so Choreo's
+timing would be lost.
+
 ## 2. What stays ours
 
 Choreo and PathPlanner normally come with their own way to run a robot. We take only the part that we don't have.
