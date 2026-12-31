@@ -22,8 +22,12 @@
 
 package teamcode.autocommands;
 
-import java.util.Arrays;
+import org.wpilib.math.trajectory.HolonomicTrajectory;
 
+import java.util.Arrays;
+import java.util.List;
+
+import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
 import teamcode.FrcAuto.SweepDistance;
@@ -79,6 +83,13 @@ public class CmdDcmpAuto extends TrcCommand
     private TrcPose2d[] depotBumpSweep = RobotParams.Game.blueDoubleSweepDepotBumpPath;
     private TrcPose2d[] outpostBumpSweep = RobotParams.Game.blueDoubleSweepOutpostBumpPath;
 
+    // The Choreo trajectories that replace the two paths, null to drive the paths.
+    private HolonomicTrajectory neutralZoneTrajectory = null;
+    private HolonomicTrajectory hubTrajectory = null;
+    private List<TrajectoryDrive.Marker> neutralZoneMarkers = null;
+    private List<TrajectoryDrive.Marker> hubMarkers = null;
+    private double trajectoryExtraTime = 0.0;
+
     boolean atDepot = false;
     boolean isTrench = false;
 
@@ -122,6 +133,63 @@ public class CmdDcmpAuto extends TrcCommand
         sm = new TrcStateMachine<>(moduleName);
     }   //CmdDcmpAuto
 
+    /**
+     * This method makes the auto drive Choreo trajectories instead of its pure pursuit paths. They must have a marker
+     * at every waypoint.
+     *
+     * @param neutralZoneTrajectory specifies the trajectory of the pickup in the neutral zone.
+     * @param neutralZoneMarkers specifies its markers.
+     * @param hubTrajectory specifies the trajectory of the pickup at the hub.
+     * @param hubMarkers specifies its markers.
+     * @param extraTime specifies how much longer than planned a drive may take in seconds.
+     */
+    public void setTrajectories(
+        HolonomicTrajectory neutralZoneTrajectory, List<TrajectoryDrive.Marker> neutralZoneMarkers,
+        HolonomicTrajectory hubTrajectory, List<TrajectoryDrive.Marker> hubMarkers, double extraTime)
+    {
+        this.neutralZoneTrajectory = neutralZoneTrajectory;
+        this.neutralZoneMarkers = neutralZoneMarkers;
+        this.hubTrajectory = hubTrajectory;
+        this.hubMarkers = hubMarkers;
+        trajectoryExtraTime = extraTime;
+    }   //setTrajectories
+
+    /**
+     * This method makes the auto drive its pure pursuit paths.
+     */
+    public void clearTrajectories()
+    {
+        setTrajectories(null, null, null, null, 0.0);
+    }   //clearTrajectories
+
+    /**
+     * This method starts a trajectory. Its markers do the same as the waypoints of the pure pursuit paths.
+     *
+     * @param trajectory specifies the trajectory.
+     * @param markers specifies its markers, one at every waypoint.
+     */
+    private void startTrajectory(HolonomicTrajectory trajectory, List<TrajectoryDrive.Marker> markers)
+    {
+        for (int i = 0; i < markers.size(); i++)
+        {
+            int index = i;
+            markers.get(i).event().setCallback(
+                (ctxt, canceled) ->
+                {
+                    if (canceled) return;
+                    if (robot.visionLocalizer != null)
+                    {
+                        robot.visionLocalizer.setWaypointMode(index);
+                    }
+                    if (index == 1 && robot.shooterSubsystem != null)
+                    {
+                        robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
+                    }
+                }, null);
+        }
+        robot.trajectoryDrive.start(null, trajectory, markers, event, trajectory.duration() + trajectoryExtraTime);
+    }   //startTrajectory
+
     //
     // Implements the TrcCommand abstract methods.
     //
@@ -144,6 +212,10 @@ public class CmdDcmpAuto extends TrcCommand
     protected void stopCommand(boolean completed)
     {
         timer.cancel();
+        if (robot.trajectoryDrive != null)
+        {
+            robot.trajectoryDrive.cancel(null);
+        }
         if (robot.shooterSubsystem != null)
         {
             robot.shooterSubsystem.disableGoalTracking();
@@ -302,6 +374,17 @@ double[] timestamps = new double[8];
                     break;
                 
                 case NEUTRAL_ZONE_PICKUP:
+                    if (neutralZoneTrajectory != null)
+                    {
+                        if (robot.intakeSubsystem != null)
+                        {
+                            robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
+                        }
+                        startTrajectory(neutralZoneTrajectory, neutralZoneMarkers);
+                        sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
+                        break;
+                    }
+
 // timestamps[0] = TrcTimer.getModeElapsedTime();
 //                     atDepot = startPos == AutoStartPos.START_POS_DEPOT;
 //                     isTrench = type == Type.TRENCH;
@@ -553,6 +636,13 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
                     if (robot.autoShootTask != null)
                     {
                         robot.autoShootTask.cancel();
+                    }
+
+                    if (hubTrajectory != null)
+                    {
+                        startTrajectory(hubTrajectory, hubMarkers);
+                        sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
+                        break;
                     }
 
                     if (atDepot)

@@ -34,6 +34,7 @@ import frclib.motor.FrcCANTalonFX;
 import frclib.motor.FrcMotorActuator.MotorType;
 import frclib.robotcore.FrcRobot;
 import frclib.sensor.FrcEncoder.EncoderType;
+import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.Robot;
 import teamcode.RobotParams;
@@ -101,6 +102,12 @@ public class DriveBase extends TrcDriveSubsystem
             new TrcPidController.PidCoefficients(52.87825, 0.0, 0.0, 0.0, 0.0);
         private static final TrcPidController.FFCoefficients steerFFCoeffs =
             new TrcPidController.FFCoefficients(0.0, 0.82872, 0.0);
+
+        // Tuned in simulation only.
+        public static final TrajectoryDrive.Params trajectoryDriveParams = new TrajectoryDrive.Params()
+            .setGains(6.0, 5.0)
+            .setAccelerationTime(0.05)
+            .setMaxTurnVelocity(MAX_TURN_VELOCITY);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
             .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, WHEEL_BASE_WIDTH, WHEEL_BASE_LENGTH)

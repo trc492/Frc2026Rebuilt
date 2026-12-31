@@ -24,6 +24,7 @@ package sim;
 
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.nio.file.Path;
 
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.framework.RobotBase;
@@ -42,6 +43,9 @@ import trclib.simulation.TrcSimulator;
  * - -PsimAuto=fast: runs it once and prints where the robot was.
  * - -PsimAuto=search: runs it with different timings, to find out if it depends on perfect timing.
  * - -PsimAuto=tune: tunes the pure pursuit drive (see AutoTuner).
+ * - -PsimAuto=path: moves the waypoints of the DCMP auto to make it faster (see PathOptimizer).
+ * - -PsimAuto=trajectory: drives the Choreo trajectory -PsimTrajectory=<file> (see TrajectoryRunner).
+ * - -PsimAuto=log: writes the DCMP auto with and without Choreo to logs/ChoreoAuto.wpilog (see AutoLog).
  * A SPARK MAX is a TrcSimMotor here because the simulated firmware of REV takes about 10 times longer than all the
  * rest. -PsimRev=true uses the firmware. The timing variation of search and tune doesn't reach it.
  */
@@ -88,7 +92,14 @@ public final class SimMain
                     runner.run(null, false);
                     new AutoTuner(robot, runner).tune(numRuns);
                 }
-                default -> throw new IllegalArgumentException("simAuto must be fast, search or tune: " + mode);
+                case "path" -> new PathOptimizer(robot, runner).optimize(
+                    Integer.getInteger("simRuns", 1500), Integer.getInteger("simSeed", 1),
+                    Path.of(System.getProperty("simResult", PathOptimizer.RESULT_FILE.toString())));
+                case "trajectory" -> new TrajectoryRunner(robot).run(
+                    System.getProperty("simTrajectory", "src/test/resources/pathinglib/turning_test.traj"));
+                case "log" -> new AutoLog(robot, runner).write("logs/ChoreoAuto.wpilog");
+                default -> throw new IllegalArgumentException(
+                    "simAuto must be fast, search, tune, path, trajectory or log: " + mode);
             }
             out.printf("Sim took %.1f s.%n", (System.nanoTime() - startTime)/1e9);
             exitCode = 0;

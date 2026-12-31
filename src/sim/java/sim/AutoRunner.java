@@ -128,6 +128,19 @@ final class AutoRunner
         }   //toString
     }   //class Result
 
+    /**
+     * This interface is called while the autonomous runs.
+     */
+    interface StepListener
+    {
+        /**
+         * This method is called every millisecond. The robot is not at its start position in the first few.
+         *
+         * @param time specifies the time since the start of the autonomous in msec.
+         */
+        void step(int time);
+    }   //interface StepListener
+
     private final Robot robot;
     private final TrcPurePursuitDrive purePursuitDrive;
     private final TrcSimMechanism[] mechanisms;
@@ -174,6 +187,19 @@ final class AutoRunner
      */
     Result run(Long seed, boolean print)
     {
+        return run(seed, print, null);
+    }   //run
+
+    /**
+     * This method runs one autonomous like the other run method, and calls a listener while it runs.
+     *
+     * @param seed specifies the seed of the timing variation, null for perfect timing.
+     * @param print specifies true to print the position of the robot twice per second.
+     * @param listener specifies the listener, null if none.
+     * @return what the robot did.
+     */
+    Result run(Long seed, boolean print, StepListener listener)
+    {
         Result result = new Result();
         TrcSimDriveBase driveBase = TrcSimulator.getDriveBase();
         TrcPath path = null;
@@ -202,6 +228,7 @@ final class AutoRunner
             }
             SimHooks.stepTiming(0.001);
             result.minBatteryVoltage = Math.min(result.minBatteryVoltage, TrcSimulator.getBatteryVoltage());
+            if (enabled && listener != null) listener.step(time);
             if (!enabled || time < START_POSE_TIME) continue;
 
             TrcPose2d pose = driveBase.getPose();

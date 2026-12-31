@@ -33,6 +33,7 @@ import org.wpilib.vision.stream.CameraServer;
 
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcRobot;
+import pathinglib.TrajectoryDrive;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
@@ -74,6 +75,8 @@ public class Robot extends FrcRobot
     public AnalogInput pressureSensor;
     // Robot Drive.
     public DriveBase robotDriveBase;
+    // Null if it is off or there is no drive base.
+    public TrajectoryDrive trajectoryDrive;
     // Miscellaneous hardware.
     public LEDIndicator ledIndicator;
     // Vision.
@@ -174,6 +177,12 @@ public class Robot extends FrcRobot
         // Create and initialize RobotInfo. This must be done early because subsequent components may require it.
         robotDriveBase = new DriveBase(this);
         setRobotBase(robotDriveBase.getRobotInfo(), robotDriveBase.getRobotBase());
+        if (RobotParams.Preferences.useTrajectoryDrive && robotInfo instanceof DriveBase.RebuiltRobotInfo &&
+            robotBase != null)
+        {
+            trajectoryDrive = new TrajectoryDrive(
+                "trajectoryDrive", robotBase.driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
+        }
 
         // Create and initialize sensors and indicators.
         ledIndicator =
@@ -353,6 +362,16 @@ public class Robot extends FrcRobot
     }   //robotModePeriodic
 
     /**
+     * This method is called by cancelAll to cancel the drive base, including the trajectory drive.
+     */
+    @Override
+    protected void cancelDriveBase()
+    {
+        if (trajectoryDrive != null) trajectoryDrive.cancel(null);
+        super.cancelDriveBase();
+    }   //cancelDriveBase
+
+    /**
      * This method is called at the end of every loop when the program runs in simulation. It also publishes where the
      * parts of the simulated robot are.
      */
@@ -385,8 +404,17 @@ public class Robot extends FrcRobot
     public void setRobotStartPosition(FrcAuto.AutoChoices autoChoices)
     {
         int startPosIndex = FrcAuto.autoChoices.startPos.value;
-        TrcPose2d robotPose = adjustPoseByAlliance(
-            FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]);
+        setRobotStartPosition(
+            adjustPoseByAlliance(FrcAuto.autoChoices.alliance, RobotParams.Game.blueStartPoses[startPosIndex]));
+    }   //setRobotStartPosition
+
+    /**
+     * This method sets the robot's starting position.
+     *
+     * @param robotPose specifies the field pose of the robot in inches and degrees.
+     */
+    public void setRobotStartPosition(TrcPose2d robotPose)
+    {
         robotBase.driveBase.setFieldPosition(robotPose);
 
         TrcSimDriveBase simDriveBase = TrcSimulator.getDriveBase();

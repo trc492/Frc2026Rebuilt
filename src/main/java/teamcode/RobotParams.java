@@ -86,6 +86,8 @@ public class RobotParams
         public static final boolean showDriveGraph              = false;
         public static final boolean showDrivePower              = false;
         public static final boolean useGyroAssist               = false;
+        // Adds the auto that drives a Choreo trajectory. Not tested on a robot yet.
+        public static final boolean useTrajectoryDrive          = false;
         // Other Subsystems
         public static final boolean useLeftShooter              = true;
         public static final boolean useRightShooter             = true;

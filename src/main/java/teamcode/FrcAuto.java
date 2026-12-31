@@ -25,10 +25,18 @@ package teamcode;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
+import org.wpilib.math.trajectory.HolonomicTrajectory;
+import org.wpilib.system.Filesystem;
+
+import java.io.IOException;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcRobot;
+import pathinglib.ChoreoPathLoader;
+import pathinglib.CmdTrajectoryDrive;
 import teamcode.autocommands.CmdRebuiltAuto;
 import teamcode.autocommands.CmdDcmpAuto;
 import teamcode.autocommands.CmdDisruptAuto;
@@ -53,6 +61,9 @@ public class FrcAuto implements TrcRobot.RobotMode
     // Global constants.
     //
 
+    // How long the robot may need to get to the end after the trajectory is over, in seconds.
+    private static final double TRAJECTORY_EXTRA_TIME = 2.0;
+
     //
     // Auto choices enums.
     //
@@ -64,6 +75,8 @@ public class FrcAuto implements TrcRobot.RobotMode
         PP_DRIVE,
         PID_DRIVE,
         TIMED_DRIVE,
+        TRAJECTORY_DRIVE,
+        DCMP_CHOREO_AUTO,
         HYBRID_MODE_AUTO,
         DO_NOTHING
     }   //enum AutoStrategy
@@ -192,6 +205,11 @@ public class FrcAuto implements TrcRobot.RobotMode
                 autoStrategyMenu.addChoice("Pure Pursuit Drive", AutoStrategy.PP_DRIVE);
                 autoStrategyMenu.addChoice("PID Drive", AutoStrategy.PID_DRIVE);
                 autoStrategyMenu.addChoice("Timed Drive", AutoStrategy.TIMED_DRIVE);
+                if (RobotParams.Preferences.useTrajectoryDrive)
+                {
+                    autoStrategyMenu.addChoice("Choreo Drive", AutoStrategy.TRAJECTORY_DRIVE);
+                    autoStrategyMenu.addChoice("DCMP Choreo Auto", AutoStrategy.DCMP_CHOREO_AUTO);
+                }
             }
             autoStrategyMenu.addChoice("Do Nothing", AutoStrategy.DO_NOTHING, false, true);
 
@@ -299,11 +317,15 @@ public class FrcAuto implements TrcRobot.RobotMode
     public static final AutoChoices autoChoices = new AutoChoices();
     private final Robot robot;
     private final TrcCommand rebuiltAuto;
-    private final TrcCommand dcmpAuto;
+    private final CmdDcmpAuto dcmpAuto;
     private final TrcCommand disruptAuto;
     // Drives the path file of the dashboard, null if there is no drive base.
     private final CmdPurePursuitDrive pathAuto;
     private boolean pathLoaded = false;
+    // Drives the Choreo file of the dashboard, null if the trajectory drive is off.
+    private final CmdTrajectoryDrive trajectoryAuto;
+    // Where the loaded trajectory starts, null if none is loaded.
+    private TrcPose2d trajectoryStartPose = null;
     private TrcCommand autoCommand;
 
     /**
@@ -325,17 +347,41 @@ public class FrcAuto implements TrcRobot.RobotMode
                 moduleName + ".pathAuto", robot.robotBase.driveBase,
                 robot.robotInfo.baseParams.xDrivePidCoeffs, robot.robotInfo.baseParams.yDrivePidCoeffs,
                 robot.robotInfo.baseParams.turnPidCoeffs, robot.robotInfo.baseParams.pathVelPidCoeffs): null;
+        trajectoryAuto = robot.trajectoryDrive != null?
+            new CmdTrajectoryDrive(moduleName + ".trajectoryAuto", robot.trajectoryDrive): null;
     }   //FrcAuto
 
     /**
-     * This method reads the path file if the Pure Pursuit Drive strategy is chosen. It is called when the dashboard
+     * This method reads the path files if the chosen strategy needs them. It is called when the dashboard
      * choices are submitted, because reading a file takes too long for the start of Autonomous. A file that can't be
      * read is reported, and the robot will not move.
      */
     public void loadPath()
     {
         pathLoaded = false;
-        if (pathAuto != null && autoChoices.strategy == AutoStrategy.PP_DRIVE)
+        trajectoryStartPose = null;
+        if (trajectoryAuto != null && autoChoices.strategy == AutoStrategy.TRAJECTORY_DRIVE)
+        {
+            try
+            {
+                Path file = getChoreoFile(autoChoices.pathFile);
+                HolonomicTrajectory trajectory = loadTrajectory(file);
+
+                trajectoryAuto.setTrajectory(
+                    trajectory, ChoreoPathLoader.loadMarkers(file), autoChoices.startDelay,
+                    trajectory.duration() + TRAJECTORY_EXTRA_TIME);
+                trajectoryStartPose = TrcPose2d.fromPose2d(trajectory.start().pose);
+            }
+            catch (IOException | InvalidPathException e)
+            {
+                robot.globalTracer.traceErr(moduleName, "Can't read the Choreo file: %s", e);
+            }
+        }
+        else if (robot.trajectoryDrive != null && autoChoices.strategy == AutoStrategy.DCMP_CHOREO_AUTO)
+        {
+            loadDcmpTrajectories();
+        }
+        else if (pathAuto != null && autoChoices.strategy == AutoStrategy.PP_DRIVE)
         {
             String path = FrcRobot.getTeamFolderPath() + "/" + autoChoices.pathFile;
 
@@ -356,6 +402,63 @@ public class FrcAuto implements TrcRobot.RobotMode
             }
         }
     }   //loadPath
+
+    /**
+     * This method returns where a Choreo file is.
+     *
+     * @param fileName specifies the name of the file.
+     * @return file in the choreo folder of the deploy directory.
+     */
+    private static Path getChoreoFile(String fileName)
+    {
+        return Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve(fileName);
+    }   //getChoreoFile
+
+    /**
+     * This method reads a Choreo trajectory and converts it to the chosen alliance.
+     *
+     * @param file specifies the .traj file.
+     * @return trajectory for the chosen alliance.
+     * @throws IOException if the file can't be used.
+     */
+    private static HolonomicTrajectory loadTrajectory(Path file) throws IOException
+    {
+        HolonomicTrajectory trajectory = ChoreoPathLoader.loadTrajectory(file);
+
+        return autoChoices.alliance == Alliance.RED?
+            ChoreoPathLoader.flipAlliance(trajectory, RobotParams.Game.mirroredField): trajectory;
+    }   //loadTrajectory
+
+    /**
+     * This method gives the DCMP auto its Choreo trajectories. They only exist for the trench at the outpost. Without
+     * them, the DCMP auto drives its own path.
+     */
+    private void loadDcmpTrajectories()
+    {
+        dcmpAuto.clearTrajectories();
+        if (autoChoices.startPos != AutoStartPos.START_POS_OUTPOST || autoChoices.autoType != Type.TRENCH)
+        {
+            robot.globalTracer.traceWarn(
+                moduleName, "There are no Choreo files for %s and %s, using pure pursuit.", autoChoices.startPos,
+                autoChoices.autoType);
+        }
+        else
+        {
+            try
+            {
+                Path neutralFile = getChoreoFile("DcmpOutpostNeutral.traj");
+                Path hubFile = getChoreoFile("DcmpOutpostHub.traj");
+
+                dcmpAuto.setTrajectories(
+                    loadTrajectory(neutralFile), ChoreoPathLoader.loadMarkers(neutralFile),
+                    loadTrajectory(hubFile), ChoreoPathLoader.loadMarkers(hubFile), TRAJECTORY_EXTRA_TIME);
+            }
+            catch (IOException e)
+            {
+                robot.globalTracer.traceErr(moduleName, "Can't read a Choreo file, using pure pursuit: %s", e);
+            }
+        }
+    }   //loadDcmpTrajectories
 
     /**
      * This method checks if an autonomous command is running.
@@ -402,10 +505,18 @@ public class FrcAuto implements TrcRobot.RobotMode
             case DCMP_AUTO:
                 if (robot.robotBase != null)
                 {
+                    dcmpAuto.clearTrajectories();
                     autoCommand = dcmpAuto;
                 }
                 break;
             
+            case DCMP_CHOREO_AUTO:
+                if (robot.robotBase != null)
+                {
+                    autoCommand = dcmpAuto;
+                }
+                break;
+
             case DISRUPT_AUTO:
                 if (robot.robotBase != null)
                 {
@@ -421,6 +532,19 @@ public class FrcAuto implements TrcRobot.RobotMode
                 else
                 {
                     robot.globalTracer.traceErr(moduleName, "There is no path to drive, see the error above.");
+                }
+                break;
+
+            case TRAJECTORY_DRIVE:
+                if (trajectoryStartPose != null)
+                {
+                    robot.setRobotStartPosition(trajectoryStartPose);
+                    autoCommand = trajectoryAuto;
+                }
+                else
+                {
+                    autoCommand = null;
+                    robot.globalTracer.traceErr(moduleName, "There is no trajectory to drive, see the error above.");
                 }
                 break;
 
