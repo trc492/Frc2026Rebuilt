@@ -79,6 +79,7 @@ flowchart TD
 | `PathPlannerSearch` | Finds a route on the map. The only library class that uses PathPlanner | New |
 | `RoutePlanner` | Interface of `PathPlannerSearch`, so that another planner can replace it | New |
 | `ResumePoint` | Remembers where a path was left, creates the part to stop and the rest of the path | New |
+| `JoinSearch` | Calculates the way of a moving robot into a path on its own thread | New |
 
 `PathingMgr` uses `TrajectoryDrive` without changing it. The robot's numbers for PathPlanner are in `DriveBase`.
 
@@ -89,6 +90,7 @@ flowchart TD
 | Requests, states, events | Main robot thread, 10 ms (`POST_PERIODIC_TASK`) |
 | `TrajectoryDrive` | IO thread, 10 ms (`OUTPUT_TASK`), right after odometry |
 | `PathPlannerSearch` | Its own `TrcPeriodicThread`, and one that PathPlanner creates |
+| `JoinSearch` | Its own `TrcPeriodicThread` |
 | Reading files | Once at boot, or when the dashboard choices are submitted |
 
 A finished path never changes, so it can be handed to another thread. A search takes about 50 ms on a PC. It wasn't
@@ -325,6 +327,9 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
    the closest point that isn't behind the remembered time, goes 0.5 s further, and searches a route there.
 6. If that point can't be reached, it tries later points. If none works, the result is `NO_ROUTE`.
 7. PathPlanner drives there and stops. The rest of the Choreo path starts slowly and gets back to its planned speed.
+8. The ways of step 2 are calculated on another thread (`JoinSearch`), because that can take longer than a loop. They
+   start where the robot will be 0.02 s later. If there is no answer after 0.1 s, the robot goes on as if there were
+   no free way.
 
 Limits:
 - **With a route of PathPlanner the robot stands still for a moment when it rejoins.** PathPlanner can't end a route at
@@ -355,6 +360,7 @@ than every 0.25 s, and not in the last 0.5 s. The robot drives the old route unt
 | Vision corrects the position during a path | The auto chooses the localization mode, as it does today |
 | Robot is blocked | `TIMED_OUT`, the robot is stopped |
 | Robot is disabled or the mode ends | Canceled. Nothing continues when the robot is enabled again |
+| Calculating the way back takes too long | The robot stops and searches a route |
 | Canceled while a route is being planned | The late result is thrown away |
 | PathPlanner breaks or is removed | Planned paths and all existing autos still work |
 

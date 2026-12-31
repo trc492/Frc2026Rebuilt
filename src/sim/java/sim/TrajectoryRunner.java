@@ -25,6 +25,7 @@ package sim;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisAccelerations;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.HolonomicSample;
@@ -59,6 +60,8 @@ final class TrajectoryRunner
     // The turning path at 75% speed, which this robot can drive.
     private static final String AUTO_FILE = "src/test/resources/pathinglib/slow_turning_test.traj";
     private static final double STRESS_SPEED = 0.75;
+    // Clearly more than the heading error that cancels a drive.
+    private static final double MIN_TURN = 80.0;                // in degrees
     private static final int TIMING_RUNS = 50;
     private static final int PACKET_PERIOD = 20;                // in msec
     private static final double TIMEOUT = 8.0;                  // in seconds
@@ -85,7 +88,8 @@ final class TrajectoryRunner
     /**
      * This method runs all drives and checks.
      *
-     * @param file specifies the .traj file.
+     * @param file specifies the .traj file. Not swerve_test.traj, it is only for reading: its positions don't match its
+     *        velocities. straight_test.traj is the same path, calculated by the Choreo version that we use.
      * @throws IOException if the file can't be loaded.
      */
     void run(String file) throws IOException
@@ -199,19 +203,42 @@ final class TrajectoryRunner
             TIMING_RUNS, maxError, failures);
         check("timing doesn't matter", failures == 0 && maxError <= Result.MAX_ERROR);
 
-        TrcEvent event = new TrcEvent("simTrajectoryEvent");
-        prepare(trajectory, 0.0, 0.0);
-        trajectoryDrive.start(null, trajectory, null, event, 0.0);
-        for (int i = 0; i < 1000 && trajectoryDrive.isActive(); i++)
+        // Without a gyro, only a path that turns can go wrong.
+        if (getMaxTurn(trajectory) >= MIN_TURN)
         {
-            // The odometry of a robot without a gyro: the heading stays where it was.
-            TrcPose2d pose = driveBase.getFieldPosition();
-            pose.angle = trajectory.start().pose.getRotation().getDegrees();
-            driveBase.setFieldPosition(pose);
-            step(1, true);
+            TrcEvent event = new TrcEvent("simTrajectoryEvent");
+            prepare(trajectory, 0.0, 0.0);
+            trajectoryDrive.start(null, trajectory, null, event, 0.0);
+            for (int i = 0; i < 1000 && trajectoryDrive.isActive(); i++)
+            {
+                // The odometry of a robot without a gyro: the heading stays where it was.
+                TrcPose2d pose = driveBase.getFieldPosition();
+                pose.angle = trajectory.start().pose.getRotation().getDegrees();
+                driveBase.setFieldPosition(pose);
+                step(1, true);
+            }
+            check("frozen heading cancels", event.isCanceled() && isStopped());
         }
-        check("frozen heading cancels", event.isCanceled() && isStopped());
     }   //stress
+
+    /**
+     * This method calculates how far a trajectory turns away from its first heading.
+     *
+     * @param trajectory specifies the trajectory.
+     * @return largest difference in degrees.
+     */
+    private static double getMaxTurn(HolonomicTrajectory trajectory)
+    {
+        Rotation2d startHeading = trajectory.start().pose.getRotation();
+        double maxTurn = 0.0;
+
+        for (HolonomicSample sample: trajectory.getSamples())
+        {
+            maxTurn = Math.max(maxTurn, Math.abs(sample.pose.getRotation().minus(startHeading).getDegrees()));
+        }
+
+        return maxTurn;
+    }   //getMaxTurn
 
     /**
      * This method drives with the origin at the field center. The simulated robot doesn't care where the origin is.

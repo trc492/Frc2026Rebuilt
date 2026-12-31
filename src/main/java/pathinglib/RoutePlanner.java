@@ -71,7 +71,8 @@ public interface RoutePlanner
     HolonomicTrajectory getRoute();
 
     /**
-     * This method checks if the robot can drive samples without going into an obstacle.
+     * This method checks if the robot can drive samples without going into an obstacle. It is called on another
+     * thread than the other methods.
      *
      * @param samples specifies the samples with field poses in the units of WPILib.
      * @return true if they are free, false otherwise. They may start in an obstacle and leave it.

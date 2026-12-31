@@ -29,6 +29,7 @@ import org.wpilib.simulation.SimHooks;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import pathinglib.ChoreoPath;
 import pathinglib.PathingMgr;
@@ -43,6 +44,7 @@ import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcEvent;
 import trclib.simulation.TrcSimulator;
+import trclib.timer.TrcTimer;
 
 /**
  * This class checks PathingMgr on the simulated robot: planned trajectories, routes around the hub, changing from one
@@ -334,7 +336,17 @@ final class PathingRunner
                 getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
         }
 
+        // Cancel while the way back is being calculated.
+        ResumePoint point = new ResumePoint(trajectory, List.of(), trajectory.duration()/2.0);
+        prepare(IN_FRONT_OF_HUB);
+        pathingMgr.resume(null, point, event, TIMEOUT);
+        pathingMgr.cancel();
+        check(
+            "a canceled way back can be resumed",
+            isRejected(PathingMgr.Result.CANCELED) && pathingMgr.getResumePoint() == point && isStopped());
+
         // A planner that never answers, and no timeout.
+        AtomicBoolean isSlow = new AtomicBoolean(false);
         PathingMgr deadMgr = new PathingMgr(
             "simDeadMgr", driveBase, new TrajectoryDrive(
                 "simDeadDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams),
@@ -360,6 +372,15 @@ final class PathingRunner
                 @Override
                 public boolean isFree(List<HolonomicSample> samples)
                 {
+                    try
+                    {
+                        // Much longer than a loop.
+                        if (isSlow.get()) TrcTimer.sleepThread(300);
+                    }
+                    catch (InterruptedException e)
+                    {
+                        Thread.currentThread().interrupt();
+                    }
                     return false;
                 }   //isFree
             }, new PathingMgr.Params());
@@ -369,6 +390,14 @@ final class PathingRunner
             "a dead planner ends the request",
             !deadMgr.isActive() && event.isCanceled() && deadMgr.getResult() == PathingMgr.Result.NO_ROUTE &&
             driveBase.getCurrentOwner() == null);
+
+        isSlow.set(true);
+        deadMgr.resume(null, point, event, 0.0);
+        step(3000, true);
+        check(
+            "a slow calculation of the way back ends the request",
+            !deadMgr.isActive() && event.isCanceled() && deadMgr.getResult() == PathingMgr.Result.NO_ROUTE &&
+            deadMgr.getResumePoint() == point && driveBase.getCurrentOwner() == null);
 
         // TrajectoryDrive alone, as the autos use it.
         TrajectoryDrive.Marker marker = new TrajectoryDrive.Marker("marker", 0.1, new TrcEvent("simMarker"));

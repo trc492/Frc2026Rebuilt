@@ -22,15 +22,10 @@
 
 package pathinglib;
 
-import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.kinematics.ChassisAccelerations;
-import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.math.util.UnitConversions;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -85,6 +80,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         SETTLE,
         // Waiting for a route. The robot may still be driving what it drove before.
         SEARCH,
+        // Waiting for the way into the route that was found. The robot may still be driving what it drove before.
+        JOIN_ROUTE,
+        // Waiting for the way back into the interrupted trajectory.
+        JOIN_TRAJECTORY,
         // Stopping before a route in another direction.
         STOP,
         // Driving a route to a target.
@@ -197,8 +196,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
 
     // A planner that works needs much less.
     private static final double MAX_SEARCH_TIME = 2.0;      // in seconds
-    private static final int WARM_UP_SAMPLES = 200;
-    private static final int WARM_UP_COUNT = 30;
+    // After this the robot is no longer where the way back starts.
+    private static final double MAX_JOIN_SEARCH_TIME = 0.1; // in seconds
     // Slower than this counts as standing still.
     private static final double MAX_REST_VELOCITY = 5.0;    // in inches per second
     private static final double MAX_REST_TURN_RATE = 15.0;  // in degrees per second
@@ -208,6 +207,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private final TrajectoryDrive trajectoryDrive;
     private final RoutePlanner routePlanner;
     private final Params params;
+    // Null if there is no planner, because then nothing knows the obstacles.
+    private final JoinSearch joinSearch;
     private final TrcEvent driveEvent;
     private Result result = null;
     private String driveOwner = null;
@@ -222,6 +223,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // The search.
     private TrcPose2d targetPose = null;
     private double searchStartTime = 0.0;
+    private double joinStartTime = 0.0;
     // True if the robot is driving to the target already, so it can keep its route if there is no new one.
     private boolean updatingTarget = false;
     // The trajectory to come back to, null if none.
@@ -261,34 +263,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         driveEvent = new TrcEvent(instanceName + ".driveEvent");
         // A state is active for many loops, tracing all of them would flood the log.
         setStateTracingEnabled(false);
-        if (routePlanner != null) warmUp();
+        joinSearch = routePlanner != null?
+            new JoinSearch(instanceName + ".joinSearch", params.joinLimits, params.rejoinLookaheadTime, routePlanner):
+            null;
     }   //PathingMgr
-
-    /**
-     * This method calculates some ways back to a trajectory and drops them. The first ones of a program take much
-     * longer than all others, and in a match they would block the main robot thread.
-     */
-    private void warmUp()
-    {
-        ChassisVelocities velocity = new ChassisVelocities(2.0, 0.0, 0.0);
-        List<HolonomicSample> samples = new ArrayList<>();
-
-        for (int i = 0; i <= WARM_UP_SAMPLES; i++)
-        {
-            double time = 0.02*i;
-            samples.add(
-                new HolonomicSample(
-                    time, new Pose2d(velocity.vx*time, 0.0, Rotation2d.ZERO), velocity, new ChassisAccelerations()));
-        }
-
-        ResumePoint point = new ResumePoint(new HolonomicTrajectory(samples), List.of(), 0.0);
-        for (int i = 0; i < WARM_UP_COUNT; i++)
-        {
-            point.join(
-                new TrcPose2d(0.0, 40.0, 60.0), new TrcPose2d(-80.0, 0.0, 0.0), params.joinLimits,
-                params.rejoinLookaheadTime, 0.0, routePlanner::isFree);
-        }
-    }   //warmUp
 
     /**
      * This method drives a planned trajectory and returns right away. The robot must be at its start.
@@ -409,19 +387,16 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
 
         if (started)
         {
-            ResumePoint joined = routePlanner != null? join(resumePoint, params.maxMissedDistance): null;
-
-            if (joined != null)
+            this.resumePoint = resumePoint;
+            driveBase.stop(driveOwner);
+            if (joinSearch != null)
             {
-                sm.setState(State.DRIVE_TRAJECTORY);
-                drive(joined.trajectory(), joined.markers());
+                sm.setState(State.JOIN_TRAJECTORY);
+                startJoin(resumePoint, params.maxMissedDistance);
             }
             else
             {
-                driveBase.stop(driveOwner);
-                this.resumePoint = resumePoint;
-                rejoinTime = resumePoint.findRejoinTime(driveBase.getFieldPosition(), params.rejoinLookaheadTime);
-                startSearch(TrcPose2d.fromPose2d(resumePoint.trajectory().sampleAt(rejoinTime).pose));
+                startRejoinSearch();
             }
         }
         return started;
@@ -626,18 +601,57 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     }   //startSearch
 
     /**
-     * This method finds a way from where the robot is to a trajectory, starting with the velocity that it has.
+     * This method starts the search for a route to a bit after the closest place of the interrupted trajectory that the
+     * robot has not passed yet.
+     */
+    private void startRejoinSearch()
+    {
+        rejoinTime = resumePoint.findRejoinTime(driveBase.getFieldPosition(), params.rejoinLookaheadTime);
+        startSearch(TrcPose2d.fromPose2d(resumePoint.trajectory().sampleAt(rejoinTime).pose));
+    }   //startRejoinSearch
+
+    /**
+     * This method starts the search for a way from where the robot is to a trajectory, with the velocity that it has.
      *
      * @param point specifies the trajectory and the time in it where the robot may come back.
      * @param maxMissed specifies how much of the trajectory the robot may miss to be faster in inches.
-     * @return trajectory with the way and the rest, null if there is no free way.
      */
-    private ResumePoint join(ResumePoint point, double maxMissed)
+    private void startJoin(ResumePoint point, double maxMissed)
     {
-        return point.join(
-            driveBase.getFieldPosition(), driveBase.getFieldVelocity(), params.joinLimits,
-            params.rejoinLookaheadTime, maxMissed, routePlanner::isFree);
-    }   //join
+        joinStartTime = TrcTimer.getCurrentTime();
+        joinSearch.start(point, driveBase.getFieldPosition(), driveBase.getFieldVelocity(), maxMissed);
+    }   //startJoin
+
+    /**
+     * This method checks if the search for a way into a trajectory is done and drives it. If there is no free way, or
+     * if it takes too long, the robot stops and searches a route instead.
+     */
+    private void checkJoin()
+    {
+        boolean done = joinSearch.isDone();
+
+        if (done || TrcTimer.getCurrentTime() - joinStartTime >= MAX_JOIN_SEARCH_TIME)
+        {
+            ResumePoint joined = done? joinSearch.getResult(): null;
+
+            if (!done) tracer.traceWarn(instanceName, "The way into the trajectory takes too long to calculate.");
+            if (sm.getState() == State.JOIN_ROUTE)
+            {
+                startRoute(joined != null? joined.trajectory(): null);
+            }
+            else if (joined != null)
+            {
+                resumePoint = null;
+                sm.setState(State.DRIVE_TRAJECTORY);
+                drive(joined.trajectory(), joined.markers());
+            }
+            else
+            {
+                sm.setState(State.SEARCH);
+                startRejoinSearch();
+            }
+        }
+    }   //checkJoin
 
     /**
      * This method checks if the robot stands still.
@@ -670,20 +684,13 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     }   //checkSettled
 
     /**
-     * This method drives the route that was found. A moving robot turns into it without stopping. If there is no free
-     * way for that, it stops and searches again.
+     * This method drives a route. If there is none that starts with the velocity of the robot, the robot stops and
+     * searches again.
+     *
+     * @param route specifies the route, null if there is no free way into it.
      */
-    private void startRoute()
+    private void startRoute(HolonomicTrajectory route)
     {
-        HolonomicTrajectory route = routePlanner.getRoute();
-
-        updatingTarget = false;
-        if (!isAtRest())
-        {
-            ResumePoint joined = join(new ResumePoint(route, List.of(), 0.0), Double.POSITIVE_INFINITY);
-            route = joined != null? joined.trajectory(): null;
-        }
-
         if (route != null)
         {
             sm.setState(State.DRIVE_ROUTE);
@@ -709,7 +716,17 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
 
         if (status == RoutePlanner.Status.FOUND)
         {
-            startRoute();
+            updatingTarget = false;
+            if (isAtRest())
+            {
+                startRoute(routePlanner.getRoute());
+            }
+            else
+            {
+                // A moving robot turns into the route without stopping.
+                sm.setState(State.JOIN_ROUTE);
+                startJoin(new ResumePoint(routePlanner.getRoute(), List.of(), 0.0), Double.POSITIVE_INFINITY);
+            }
         }
         else if (
             status != RoutePlanner.Status.SEARCHING ||
@@ -857,6 +874,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         else if (state == State.SEARCH)
         {
             checkSearch();
+        }
+        else if (state == State.JOIN_ROUTE || state == State.JOIN_TRAJECTORY)
+        {
+            checkJoin();
         }
         else
         {
