@@ -36,6 +36,7 @@ import trclib.command.CmdTimedDrive;
 import trclib.controller.TrcPidController;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.pathdrive.TrcPose2d;
+import trclib.pathdrive.TrcPurePursuitDrive;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot.RunMode;
 import trclib.subsystem.TrcDriveSubsystem;
@@ -313,14 +314,14 @@ public class FrcTest extends FrcTeleOp
                 if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
                 {
                     robot.robotBase.driveBase.resetOdometry();
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(testChoices.getDrivePower());
-                    robot.robotBase.purePursuitDrive.setRotOutputLimit(testChoices.getTurnPower());
                     robot.robotBase.purePursuitDrive.start(
-                        true,
-                        null,
-                        new TrcPose2d(
-                            testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
-                            testChoices.getTurnTarget()));
+                        new TrcPurePursuitDrive.PathParams()
+                            .setOutputLimits(testChoices.getDrivePower(), testChoices.getTurnPower())
+                            .setPath(
+                                true,
+                                new TrcPose2d(
+                                    testChoices.getXTarget()*12.0, testChoices.getYTarget()*12.0,
+                                    testChoices.getTurnTarget())));
                 }
                 break;
 
@@ -462,7 +463,7 @@ public class FrcTest extends FrcTeleOp
                     {
                         TrcPidController xPidCtrl = null, yPidCtrl = null, turnPidCtrl = null;
 
-                        if (robot.robotBase.purePursuitDrive != null)
+                        if (test == Test.PP_DRIVE && robot.robotBase.purePursuitDrive != null)
                         {
                             xPidCtrl = robot.robotBase.purePursuitDrive.getXPosPidCtrl();
                             yPidCtrl = robot.robotBase.purePursuitDrive.getYPosPidCtrl();

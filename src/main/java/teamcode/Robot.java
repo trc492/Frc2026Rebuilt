@@ -359,6 +359,7 @@ public class Robot extends FrcRobot
     private void fetchDashboardChoices()
     {
         FrcAuto.autoChoices.fetchChoices();
+        ((FrcAuto) getAutoMode()).loadPath();
         profileSelector.fetchChoices();
     }   //fetchDashboardChoices
 

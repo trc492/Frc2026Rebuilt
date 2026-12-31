@@ -108,9 +108,6 @@ public class CmdDisruptAuto extends TrcCommand {
         if (robot.shooterSubsystem != null) {
             robot.shooterSubsystem.disableGoalTracking();
         }
-        if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null) {
-            robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
-        }
         if (robot.robotBase != null && robot.robotBase.driveBase instanceof TrcSwerveDrive) {
             ((TrcSwerveDrive) robot.robotBase.driveBase).setXModeEnabled(moduleName, false);
         }
@@ -139,7 +136,6 @@ public class CmdDisruptAuto extends TrcCommand {
                 case START:
                     // Set robot location according to auto choices.
                     robot.setRobotStartPosition(autoChoices);
-                    robot.robotBase.purePursuitDrive.getTurnPidCtrl().setNoOscillation(true);
 
                     if (robot.shooterSubsystem != null) {
                         if (Shooter.Params.TURRET_HAS_ABS_ENC) {
@@ -189,8 +185,11 @@ public class CmdDisruptAuto extends TrcCommand {
                             new TrcPose2d(335.74, 100.03, 180.00)
                     };
                     TrcPose2d[] exitPath = atDepot ? neutralPathOutDepot : neutralPathOutOutpost;
-                    robot.robotBase.purePursuitDrive.start(null, event, 0.0, false, null,
-                            robot.adjustPathByAlliance(autoChoices.alliance, exitPath));
+                    robot.robotBase.purePursuitDrive.start(
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, exitPath)));
                     sm.waitForEvents(State.X_AND_WAIT, event);
                     break;
 
@@ -229,49 +228,52 @@ public class CmdDisruptAuto extends TrcCommand {
                     };
 
                     TrcPose2d[] returnPath = atDepot ? neutralPathReturnDepot : neutralPathReturnOutpost;
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
                     // Increasing rot limit to turn quickly
-                    robot.robotBase.purePursuitDrive.setRotOutputLimit(0.8);
                     robot.robotBase.purePursuitDrive.start(
-                null, driveEvent, 0.0, false,
-                            (ctxt, canceled) -> {
-                                TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                                robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                                if (robot.visionLocalizer != null)
-                                {
-                                    robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                                }
-                                if (wpCtxt.index == 1) {
-                                    // Intaking, set to lower speed
-                                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.6);
-                                    // Resetting rot limit to 0.5 after turning
-                                    robot.robotBase.purePursuitDrive.setRotOutputLimit(0.5);
-                                } else if (wpCtxt.index == 2) {
-                                    // End of intake, restore higher speed and disable intake
-                                    if (robot.intakeSubsystem != null) {
-                                        robot.intakeSubsystem.setIntakeEnabled(false);
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(driveEvent)
+                            .setOutputLimits(1.0, 0.8)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, returnPath))
+                            .setWaypointCallback(
+                                (ctxt, canceled) -> {
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
                                     }
-                                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.8);
-                                } else if (wpCtxt.index == 4) {
+                                    if (wpCtxt.index == 1) {
+                                        // Intaking, set to lower speed
+                                        // Resetting rot limit to 0.5 after turning
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.6, 0.5);
+                                    } else if (wpCtxt.index == 2) {
+                                        // End of intake, restore higher speed and disable intake
+                                        if (robot.intakeSubsystem != null) {
+                                            robot.intakeSubsystem.setIntakeEnabled(false);
+                                        }
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.8, null);
+                                    } else if (wpCtxt.index == 4) {
 
-                                    if (robot.intakeSubsystem != null) {
-                                        robot.intakeSubsystem.setIntakeEnabled(true, 0.2); // Just agitation
-                                    }
-                                    if (robot.autoShootTask != null) {
-                                        // Enable SOTM/Shoot in place
-                                        robot.autoShootTask.autoShoot(
-                                                null, autoChoices.doClimb ? null : shootEvent, true, true, false);
-                                    }
+                                        if (robot.intakeSubsystem != null) {
+                                            robot.intakeSubsystem.setIntakeEnabled(true, 0.2); // Just agitation
+                                        }
+                                        if (robot.autoShootTask != null) {
+                                            // Enable SOTM/Shoot in place
+                                            robot.autoShootTask.autoShoot(
+                                                    null, autoChoices.doClimb ? null : shootEvent, true, true, false);
+                                        }
 
-                                    if (!autoChoices.doClimb) {
-                                        // If we aren't climbing, exit and shoot in place
-                                        robot.robotBase.purePursuitDrive.cancel();
-                                    } else {
-                                        robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.1); // Slow down for SOTM
+                                        if (!autoChoices.doClimb) {
+                                            // If we aren't climbing, exit and shoot in place
+                                            robot.robotBase.purePursuitDrive.cancel();
+                                        } else {
+                                            // Slow down for SOTM
+                                            robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.1, null);
+                                        }
                                     }
-                                }
-                            },
-                            robot.adjustPathByAlliance(autoChoices.alliance, returnPath));
+                                }));
                     if (autoChoices.doClimb) {
                         sm.waitForEvents(State.AUTO_CLIMB, 6.0, driveEvent);
                     } else if (robot.autoShootTask != null) {

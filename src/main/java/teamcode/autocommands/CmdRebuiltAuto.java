@@ -121,10 +121,6 @@ public class CmdRebuiltAuto extends TrcCommand
         {
             robot.shooterSubsystem.disableGoalTracking();
         }
-        if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
-        {
-            robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
-        }
         sm.stop();
     }   //stopCommand
 
@@ -154,7 +150,6 @@ public class CmdRebuiltAuto extends TrcCommand
                 case START:
                     // Set robot location according to auto choices.
                     robot.setRobotStartPosition(autoChoices);
-                    robot.robotBase.purePursuitDrive.getTurnPidCtrl().setNoOscillation(true);
 
                     if (robot.shooterSubsystem != null)
                     {
@@ -235,29 +230,35 @@ public class CmdRebuiltAuto extends TrcCommand
                     intermediatePose.x += 18.0;
                     endPose.y -= 40.0;
 
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(1.0);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
-                            if (wpCtxt.index == 2)
-                            {
-                                // At depotPickupPose.
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.3);
-                                if (robot.intakeSubsystem != null)
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(1.0, null)
+                            .setNoOscillation(true)
+                            .setPath(
+                                false,
+                                robot.adjustPathByAlliance(autoChoices.alliance, intermediatePose, pickupPose, endPose))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
                                 {
-                                    // Turning on Intake will deploy hopper too.
-                                    robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
-                                }
-                            }
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, intermediatePose, pickupPose, endPose));
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
+                                    if (wpCtxt.index == 2)
+                                    {
+                                        // At depotPickupPose.
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.3, null);
+                                        if (robot.intakeSubsystem != null)
+                                        {
+                                            // Turning on Intake will deploy hopper too.
+                                            robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
+                                        }
+                                    }
+                                }));
                     robot.shooterSubsystem.enableGoalTracking(true, false, true, true);
                     sm.waitForEvents(State.FINISH_PICKUP, event);
                     break;
@@ -272,24 +273,29 @@ public class CmdRebuiltAuto extends TrcCommand
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
                     }
 
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.6);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
-                            if (wpCtxt.index == 1)
-                            {
-                                // At intermediatePose.
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.3);
-                            }
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, intermediatePose, pickupPose));
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(0.6, null)
+                            .setNoOscillation(true)
+                            .setPath(
+                                false, robot.adjustPathByAlliance(autoChoices.alliance, intermediatePose, pickupPose))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
+                                {
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
+                                    if (wpCtxt.index == 1)
+                                    {
+                                        // At intermediatePose.
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.3, null);
+                                    }
+                                }));
                     robot.shooterSubsystem.enableGoalTracking(true, false, true, true);    
                     sm.waitForEvents(State.OUTPOST_DELAY, event);
                     break;
@@ -397,34 +403,37 @@ public class CmdRebuiltAuto extends TrcCommand
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
                     }
 
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.65);
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
-                            if (wpCtxt.index == 2)
-                            {
-                                // At pickupPose.
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.4);
-                                if (autoChoices.passback == PassBack.PASS_BACK && robot.autoShootTask != null)
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(0.65, null)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, neutralZonePath))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
                                 {
-                                    robot.autoShootTask.autoShoot(null, null, false, false, false);
-                                }
-                            }
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, neutralZonePath));
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
+                                    if (wpCtxt.index == 2)
+                                    {
+                                        // At pickupPose.
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.4, null);
+                                        if (autoChoices.passback == PassBack.PASS_BACK && robot.autoShootTask != null)
+                                        {
+                                            robot.autoShootTask.autoShoot(null, null, false, false, false);
+                                        }
+                                    }
+                                }));
                     robot.shooterSubsystem.enableGoalTracking(true, false, true, true);
                     sm.waitForEvents(State.RETURN_TO_SCORE_POS, event);
                     break;
 
                 case RETURN_TO_SCORE_POS:
-                    robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.7);
                     if (robot.intakeSubsystem != null)
                     {
                         robot.intakeSubsystem.setIntakeEnabled(false);
@@ -437,27 +446,32 @@ public class CmdRebuiltAuto extends TrcCommand
 
                     // Going back the same route we came, just in reverse.
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false,
-                        (ctxt, canceled) ->
-                        {
-                            TrcPurePursuitDrive.WaypointContext wpCtxt = (TrcPurePursuitDrive.WaypointContext) ctxt;
-                            robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
-                            if (robot.visionLocalizer != null)
-                            {
-                                robot.visionLocalizer.setWaypointMode(wpCtxt.index);
-                            }
-                            if (wpCtxt.index == 4 || wpCtxt.index == -1)
-                            {
-                                //robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.5);
-                                robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
-                                robot.autoShootTask.autoShoot(null, null, false, true, false);
-                            } 
-                            else if ((wpCtxt.index == 5 || wpCtxt.index == -1) && atDepot)
-                            {
-                                robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.85);
-                            }
-                        },
-                        robot.adjustPathByAlliance(autoChoices.alliance, neutralZoneReturnPath));
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setOutputLimits(0.7, null)
+                            .setNoOscillation(true)
+                            .setPath(false, robot.adjustPathByAlliance(autoChoices.alliance, neutralZoneReturnPath))
+                            .setWaypointCallback(
+                                (ctxt, canceled) ->
+                                {
+                                    TrcPurePursuitDrive.WaypointContext wpCtxt =
+                                        (TrcPurePursuitDrive.WaypointContext) ctxt;
+                                    robot.globalTracer.traceInfo(moduleName, "WaypointHandler: index=" + wpCtxt.index);
+                                    if (robot.visionLocalizer != null)
+                                    {
+                                        robot.visionLocalizer.setWaypointMode(wpCtxt.index);
+                                    }
+                                    if (wpCtxt.index == 4 || wpCtxt.index == -1)
+                                    {
+                                        //robot.robotBase.purePursuitDrive.setMoveOutputLimit(0.5);
+                                        robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
+                                        robot.autoShootTask.autoShoot(null, null, false, true, false);
+                                    } 
+                                    else if ((wpCtxt.index == 5 || wpCtxt.index == -1) && atDepot)
+                                    {
+                                        robot.robotBase.purePursuitDrive.setCurrentOutputLimits(0.85, null);
+                                    }
+                                }));
                     sm.waitForEvents(State.SHOOT_DELAY, event);
                     break;
                 
@@ -492,8 +506,13 @@ public class CmdRebuiltAuto extends TrcCommand
                     // - From Outpost
                     // - From Depot
                     robot.robotBase.purePursuitDrive.start(
-                        null, event, 0.0, false, null,
-                        robot.adjustPoseByAlliance(autoChoices.alliance, RobotParams.Game.BLUE_CLIMB_LOOKOUT_POSE));
+                        new TrcPurePursuitDrive.PathParams()
+                            .setCompletionEvent(event)
+                            .setNoOscillation(true)
+                            .setPath(
+                                false,
+                                robot.adjustPoseByAlliance(
+                                    autoChoices.alliance, RobotParams.Game.BLUE_CLIMB_LOOKOUT_POSE)));
                     sm.waitForEvents(State.CLIMB, event);
                     break;
 
