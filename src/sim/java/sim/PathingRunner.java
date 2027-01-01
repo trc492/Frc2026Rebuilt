@@ -22,7 +22,6 @@
 
 package sim;
 
-import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -79,7 +78,8 @@ final class PathingRunner
         driveBase = robot.robotBase.driveBase;
         pathingMgr = DriveBase.createPathingMgr(
             "simPathingMgr", driveBase,
-            new TrajectoryDrive("simTrajectoryDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams));
+            new TrajectoryDrive("simTrajectoryDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams),
+            DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION));
     }   //PathingRunner
 
     /**
@@ -338,8 +338,12 @@ final class PathingRunner
                 getPose().distanceTo(TrcPose2d.fromPose2d(trajectory.end().pose)) < 12.0);
         }
 
-        // The hub is in the way, so the robot needs a route. It must not stop where the route ends.
+        // The hub is in the way, so the robot needs a route. It must not stop where the route ends. Missing the path
+        // costs a lot, otherwise the robot would drive straight to its end.
         ResumePoint behindHub = new ResumePoint(trajectory, List.of(), trajectory.duration()/2.0);
+        prepare(start);
+        pathingMgr.followTrajectory(null, trajectory, null, event, TIMEOUT, 0.05);
+        pathingMgr.cancel();
         prepare(IN_FRONT_OF_HUB);
         pathingMgr.resume(null, behindHub, event, TIMEOUT);
         int startTime = time;
@@ -388,19 +392,19 @@ final class PathingRunner
                 }   //getRoute
 
                 @Override
-                public boolean isFree(List<HolonomicSample> samples)
+                public boolean isBlocked(double x, double y)
                 {
                     try
                     {
                         // Much longer than a loop.
-                        if (isSlow.get()) TrcTimer.sleepThread(300);
+                        if (isSlow.getAndSet(false)) TrcTimer.sleepThread(300);
                     }
                     catch (InterruptedException e)
                     {
                         Thread.currentThread().interrupt();
                     }
-                    return false;
-                }   //isFree
+                    return true;
+                }   //isBlocked
             }, new PathingMgr.Params());
         deadMgr.pathfindToPose(null, BEHIND_HUB, event, 0.0);
         step(3000, true);
@@ -476,7 +480,8 @@ final class PathingRunner
         for (int i = 0; i < 3; i++)
         {
             step(1000, true);
-            push(i%2 == 0? -40.0: 40.0);
+            // The last push goes away from the hub, or the robot would be put into it.
+            push(i == 0? -40.0: 40.0);
         }
         step(50, true);
         check(
@@ -489,6 +494,19 @@ final class PathingRunner
         push(-40.0);
         waitUntilDone("push on a route");
         check("finds a new route after a push", isAt(BEHIND_HUB));
+
+        // The small push starts a new trajectory, and the large one comes right after that.
+        prepare(start);
+        pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);
+        step(1000, true);
+        push(-15.0);
+        step(100, true);
+        boolean corrected = pathingMgr.getTrajectory() != trajectory;
+        push(-30.0);
+        waitUntilDone("push right after a correction");
+        check(
+            "goes back after a push right after a correction",
+            corrected && pathingMgr.getResult() == PathingMgr.Result.COMPLETED);
 
         prepare(new TrcPose2d(start.x + 60.0, start.y + 60.0, start.angle));
         pathingMgr.followTrajectory(null, trajectory, markers, event, TIMEOUT);

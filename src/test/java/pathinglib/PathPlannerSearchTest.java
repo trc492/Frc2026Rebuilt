@@ -366,7 +366,11 @@ public class PathPlannerSearchTest
         assertEquals(RoutePlanner.Status.FOUND, find(middle, new TrcPose2d(120.0, 40.0, 0.0), behind));
         velocity = search.getRoute().start().velocity;
         assertEquals(0.0, Math.hypot(velocity.vx, velocity.vy), 1.0e-6);
-        assertTrue(search.isFree(search.getRoute().getSamples()));
+        for (HolonomicSample sample: search.getRoute().getSamples())
+        {
+            TrcPose2d pose = TrcPose2d.fromPose2d(sample.pose);
+            assertFalse(search.isBlocked(pose.x, pose.y));
+        }
     }   //startsWithRobotVelocity
 
     /**

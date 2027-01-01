@@ -170,6 +170,7 @@ public class TrajectoryDrive
     private boolean keepMarkers = false;
     // When the robot got too far away in the last drive, in seconds since its start. Negative if it didn't.
     private double offPathTime = -1.0;
+    private double positionError = 0.0;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -247,6 +248,7 @@ public class TrajectoryDrive
             if (event != null) event.clear();
             this.keepMarkers = keepMarkers;
             offPathTime = -1.0;
+            positionError = 0.0;
             startTime = TrcTimer.getCurrentTime();
             timedOutTime = timeout > 0.0? startTime + timeout: Double.POSITIVE_INFINITY;
             driveTaskObj.registerTask(TrcTaskMgr.TaskType.OUTPUT_TASK);
@@ -273,6 +275,30 @@ public class TrajectoryDrive
     {
         return offPathTime;
     }   //getOffPathTime
+
+    /**
+     * This method returns how far the robot is from where it should be now.
+     *
+     * @return distance in inches.
+     */
+    synchronized double getPositionError()
+    {
+        return positionError;
+    }   //getPositionError
+
+    /**
+     * This method takes the markers away that are left, so that another trajectory can signal them. The one that is
+     * being driven doesn't signal or cancel them anymore.
+     *
+     * @return markers that were not signaled.
+     */
+    synchronized List<Marker> takeMarkersLeft()
+    {
+        List<Marker> markersLeft = markers.subList(nextMarker, markers.size());
+
+        nextMarker = markers.size();
+        return markersLeft;
+    }   //takeMarkersLeft
 
     /**
      * This method cancels an event, also if it still has the result of its last use.
@@ -349,7 +375,7 @@ public class TrajectoryDrive
             double elapsedTime = currTime - startTime;
             TrcPose2d robotPose = driveBase.getFieldPosition();
             setpoint.update(trajectory.getSamples(), elapsedTime);
-            double positionError = setpoint.getPositionError(robotPose);
+            positionError = setpoint.getPositionError(robotPose);
             double headingError = Math.abs(setpoint.getHeadingError(robotPose));
             boolean timedOut = currTime >= timedOutTime;
             // A trajectory that ends while moving has nowhere to settle, driving on would leave its end.

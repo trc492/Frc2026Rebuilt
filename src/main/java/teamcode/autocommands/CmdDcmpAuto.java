@@ -83,6 +83,11 @@ public class CmdDcmpAuto extends TrcCommand
     private TrcPose2d[] depotBumpSweep = RobotParams.Game.blueDoubleSweepDepotBumpPath;
     private TrcPose2d[] outpostBumpSweep = RobotParams.Game.blueDoubleSweepOutpostBumpPath;
 
+    // How many seconds the robot may lose after a push to not miss an inch of the path. "gradlew run
+    // -PsimAuto=recovery" shows what other values do.
+    private static final double NEUTRAL_ZONE_MISSED_PATH_COST = 0.01;
+    private static final double HUB_MISSED_PATH_COST = 0.01;
+
     // The Choreo paths that replace the two pure pursuit paths, null to drive those.
     private ChoreoPath neutralZoneChoreoPath = null;
     private ChoreoPath hubChoreoPath = null;
@@ -158,15 +163,17 @@ public class CmdDcmpAuto extends TrcCommand
      * This method starts a Choreo path. If the robot is pushed off it, PathingMgr drives back by itself.
      *
      * @param path specifies the path with a marker at every waypoint.
+     * @param missedPathCost specifies how many seconds the robot may lose to not miss an inch of the path.
      */
-    private void startChoreoPath(ChoreoPath path)
+    private void startChoreoPath(ChoreoPath path, double missedPathCost)
     {
         double timeout = path.trajectory().duration() + choreoExtraTime;
 
         setMarkerCallbacks(path);
         if (robot.pathingMgr != null)
         {
-            robot.pathingMgr.followTrajectory(null, path.trajectory(), path.markers(), event, timeout);
+            robot.pathingMgr.followTrajectory(
+                null, path.trajectory(), path.markers(), event, timeout, missedPathCost);
         }
         else
         {
@@ -396,7 +403,7 @@ double[] timestamps = new double[8];
                         {
                             robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
                         }
-                        startChoreoPath(neutralZoneChoreoPath);
+                        startChoreoPath(neutralZoneChoreoPath, NEUTRAL_ZONE_MISSED_PATH_COST);
                         sm.waitForEvents(State.SHOOT_NEUTRAL_FUEL, event);
                         break;
                     }
@@ -656,7 +663,7 @@ robot.globalTracer.traceInfo("DEBUG_PERF", "NeutralZonePickupTimestamps=" + Arra
 
                     if (hubChoreoPath != null)
                     {
-                        startChoreoPath(hubChoreoPath);
+                        startChoreoPath(hubChoreoPath, HUB_MISSED_PATH_COST);
                         sm.waitForEvents(State.SHOOT_HUB_FUEL, event);
                         break;
                     }

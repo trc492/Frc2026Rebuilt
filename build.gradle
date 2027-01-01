@@ -28,6 +28,8 @@ check.dependsOn simClasses
 // faster than real time (see TrcSimAutoProgram). -PsimRuns=<number of runs>, -PsimAlliance=<Red or Blue> and
 // -PsimRev=<true or false> (the simulated firmware of REV) are optional.
 // With -PsimAuto=path, trajectory, pathing or log it checks PathingLib and the paths of this robot (see PathingMain).
+// With -PsimAuto=recovery it prints how much time and path pushes cost, to choose the balance for each path.
+// With -PsimAuto=web it opens a web page to push the robot off its path by hand (see PathingWeb).
 def simAuto = findProperty('simAuto')
 
 // Define my targets (Systemcore) and artifacts (deployable files)
@@ -115,9 +117,9 @@ wpi.java.configureTestTasks(test)
 run {
     classpath = sourceSets.sim.runtimeClasspath
     if (simAuto != null) {
-        mainClass = simAuto in ['path', 'trajectory', 'pathing', 'log']? 'sim.PathingMain': 'sim.SimMain'
+        mainClass = simAuto in ['path', 'trajectory', 'pathing', 'recovery', 'log', 'web']? 'sim.PathingMain': 'sim.SimMain'
         systemProperty 'simAuto', simAuto
-        ['simRuns', 'simAlliance', 'simRev', 'simTrajectory', 'simSeed', 'simResult'].each {
+        ['simRuns', 'simAlliance', 'simRev', 'simTrajectory', 'simSeed', 'simResult', 'simNoBrowser'].each {
             if (project.hasProperty(it)) systemProperty it, project.property(it)
         }
     }

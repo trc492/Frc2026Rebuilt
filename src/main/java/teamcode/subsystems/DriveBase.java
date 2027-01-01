@@ -108,7 +108,7 @@ public class DriveBase extends TrcDriveSubsystem
         private static final double MAX_ROUTE_TURN_VELOCITY     = 270.0;        // degrees per second
         private static final double MAX_ROUTE_TURN_ACCELERATION = 540.0;        // degrees per second squared
         // For the way of a moving robot back into its path. Tuned in simulation only.
-        private static final double JOIN_ACCELERATION           = 300.0;        // inches per second squared
+        public static final double JOIN_ACCELERATION            = 300.0;        // inches per second squared
         private static final double JOIN_TURN_VELOCITY          = 270.0;        // degrees per second
         private static final double JOIN_TURN_ACCELERATION      = 1000.0;       // degrees per second squared
         //0.368615
@@ -307,10 +307,11 @@ public class DriveBase extends TrcDriveSubsystem
      * @param instanceName specifies the instance name.
      * @param driveBase specifies the drive base.
      * @param trajectoryDrive specifies the object that drives the trajectories.
+     * @param params specifies the parameters, see createPathingParams.
      * @return created object.
      */
     public static PathingMgr createPathingMgr(
-        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive)
+        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive, PathingMgr.Params params)
     {
         PathPlannerSearch routePlanner = null;
 
@@ -325,13 +326,21 @@ public class DriveBase extends TrcDriveSubsystem
             TrcDbgTrace.globalTraceErr(instanceName, "Finding a way is turned off: " + e.getMessage());
         }
 
-        return new PathingMgr(
-            instanceName, driveBase, trajectoryDrive, routePlanner,
-            new PathingMgr.Params().setJoinLimits(
-                RebuiltRobotInfo.JOIN_ACCELERATION,
-                Math.hypot(RebuiltRobotInfo.WHEEL_BASE_WIDTH, RebuiltRobotInfo.WHEEL_BASE_LENGTH)/2.0,
-                RebuiltRobotInfo.JOIN_TURN_VELOCITY, RebuiltRobotInfo.JOIN_TURN_ACCELERATION));
+        return new PathingMgr(instanceName, driveBase, trajectoryDrive, routePlanner, params);
     }   //createPathingMgr
+
+    /**
+     * This method creates the parameters of a PathingMgr for this robot.
+     *
+     * @param joinAcceleration specifies how hard the robot turns back into its path in inches per second squared.
+     * @return created parameters.
+     */
+    public static PathingMgr.Params createPathingParams(double joinAcceleration)
+    {
+        return new PathingMgr.Params().setJoinLimits(
+            joinAcceleration, Math.hypot(RebuiltRobotInfo.WHEEL_BASE_WIDTH, RebuiltRobotInfo.WHEEL_BASE_LENGTH)/2.0,
+            RebuiltRobotInfo.JOIN_TURN_VELOCITY, RebuiltRobotInfo.JOIN_TURN_ACCELERATION);
+    }   //createPathingParams
 
     /**
      * This method returns the created RobotInfo object.

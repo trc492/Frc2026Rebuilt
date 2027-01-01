@@ -90,9 +90,29 @@ public class ResumePointTest
         TrcPose2d start = TrcPose2d.fromPose2d(trajectory.start().pose);
         TrcPose2d end = TrcPose2d.fromPose2d(trajectory.end().pose);
 
-        assertTrue(resumePoint.findRejoinTime(start, 0.0) >= 0.4);
-        assertEquals(trajectory.duration(), resumePoint.findRejoinTime(end, 0.5), 1.0e-9);
+        assertTrue(resumePoint.findRejoinTime(start, 175.0, 0.5, 0.0) >= 0.4);
+        assertEquals(trajectory.duration(), resumePoint.findRejoinTime(end, 175.0, 1000.0, 0.0), 1.0e-9);
+        assertEquals(0.4, resumePoint.findRejoinTime(end, 175.0, 0.0, 0.0), 1.0e-9);
     }   //neverGoesBack
+
+    /**
+     * This test checks that the robot doesn't leave out most of a path that comes back close to its start.
+     *
+     * @throws IOException if the file can't be loaded.
+     */
+    @Test
+    public void doesNotSkipToTheWayBack() throws IOException
+    {
+        ResumePoint point = new ResumePoint(
+            ChoreoPath.load(
+                Path.of("src/main/deploy/choreo/DcmpOutpostNeutral.traj").toAbsolutePath().toString()).trajectory(),
+            List.of(), 0.44);
+        TrcPose2d pose = TrcPose2d.fromPose2d(point.trajectory().sampleAt(0.44).pose);
+        pose.x -= 54.0;
+        pose.y += 9.0;
+
+        assertTrue(point.findRejoinTime(pose, 175.0, 2.0, 1.0) < 1.0);
+    }   //doesNotSkipToTheWayBack
 
     /**
      * This test checks that the rest starts at rest, has no jumps, stays on the planned way and ends like the plan.
@@ -134,7 +154,7 @@ public class ResumePointTest
         pose.x += 30.0;
         pose.angle += 350.0;
         ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(175.0, 300.0, 15.0, 270.0, 1000.0);
-        ResumePoint joined = resumePoint.join(pose, velocity, limits, 0.5, 0.0, way -> true);
+        ResumePoint joined = resumePoint.join(pose, velocity, limits, 0.5, 1.0, (x, y) -> false);
         List<HolonomicSample> samples = joined.trajectory().getSamples();
         HolonomicSample first = samples.get(0), last = samples.get(samples.size() - 1);
         TrajectoryDrive.Setpoint setpoint = new TrajectoryDrive.Setpoint();
@@ -162,7 +182,10 @@ public class ResumePointTest
         }
         assertEquals(List.of("middle", "end"), joined.markers().stream().map(TrajectoryDrive.Marker::name).toList());
         assertEquals(joined.trajectory().duration(), joined.markers().get(1).time(), 1.0e-6);
-        assertNull(resumePoint.join(pose, velocity, limits, 0.5, 0.0, way -> false));
+        // The robot is free at first, but can't get to the trajectory.
+        assertNull(
+            resumePoint.join(
+                pose, new TrcPose2d(), limits, 0.5, 1.0, (x, y) -> Math.hypot(x - pose.x, y - pose.y) > 1.0));
     }   //joinsWhileMoving
 
     /**
@@ -190,30 +213,31 @@ public class ResumePointTest
             pose.y += random.nextDouble()*200.0 - 100.0;
             pose.angle += random.nextDouble()*360.0;
             ResumePoint joined = point.join(
-                pose, new TrcPose2d(), limits, 0.5, 0.0,
-                way ->
-                {
-                    for (HolonomicSample sample: way)
-                    {
-                        double turnVelocity = Math.abs(sample.velocity.omega)*turnRadius;
-                        double turnAcceleration = Math.abs(sample.acceleration.alpha)*turnRadius;
-
-                        // It can be a bit too fast for a moment while the robot changes its direction.
-                        assertTrue(
-                            Math.hypot(sample.velocity.vx, sample.velocity.vy)/0.0254 + turnVelocity <=
-                            wheelVelocity + 10.0, "too fast at " + sample.time);
-                        assertTrue(
-                            Math.hypot(sample.acceleration.ax, sample.acceleration.ay)/0.0254 + turnAcceleration <=
-                            acceleration + 1.0e-6, "too much acceleration at " + sample.time);
-                    }
-                    return true;
-                });
+                pose, new TrcPose2d(), limits, 0.5, 1.0,
+                (x, y) -> false);
 
             if (joined != null)
             {
                 List<HolonomicSample> samples = joined.trajectory().getSamples();
 
                 found++;
+                // The rest is planned and comes last.
+                int wayEnd = samples.size() - 1;
+                for (int j = path.getSamples().size() - 1;
+                     j > 0 && samples.get(wayEnd).pose.equals(path.getSamples().get(j).pose); j--) wayEnd--;
+                for (HolonomicSample sample: samples.subList(0, wayEnd))
+                {
+                    double turnVelocity = Math.abs(sample.velocity.omega)*turnRadius;
+                    double turnAcceleration = Math.abs(sample.acceleration.alpha)*turnRadius;
+
+                    // It can be a bit too fast for a moment while the robot changes its direction.
+                    assertTrue(
+                        Math.hypot(sample.velocity.vx, sample.velocity.vy)/0.0254 + turnVelocity <=
+                        wheelVelocity + 10.0, "too fast at " + sample.time);
+                    assertTrue(
+                        Math.hypot(sample.acceleration.ax, sample.acceleration.ay)/0.0254 + turnAcceleration <=
+                        acceleration + 1.0e-6, "too much acceleration at " + sample.time);
+                }
                 // At the last sample the robot stops, so it may get there with any turn rate.
                 for (int j = 1; j < samples.size() - 1; j++)
                 {
@@ -245,9 +269,9 @@ public class ResumePointTest
         TrcPose2d pose = TrcPose2d.fromPose2d(path.sampleAt(1.8).pose);
         pose.x -= 30.0;
         double carefulTime = point.join(
-            pose, new TrcPose2d(), limits, 0.5, 0.0, way -> true).trajectory().duration();
+            pose, new TrcPose2d(), limits, 0.5, 1.0, (x, y) -> false).trajectory().duration();
         double fastTime = point.join(
-            pose, new TrcPose2d(), limits, 0.5, Double.POSITIVE_INFINITY, way -> true).trajectory().duration();
+            pose, new TrcPose2d(), limits, 0.5, 0.0, (x, y) -> false).trajectory().duration();
 
         assertTrue(fastTime < carefulTime - 0.1, fastTime + " is not faster than " + carefulTime);
     }   //isFasterIfItMayMissSomething

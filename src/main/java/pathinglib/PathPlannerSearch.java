@@ -35,6 +35,7 @@ import io.avaje.json.mapper.JsonMapper;
 
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -93,6 +94,17 @@ public class PathPlannerSearch implements RoutePlanner
     {
     }   //record Request
 
+    /**
+     * This record contains the origin of our field frame.
+     *
+     * @param field specifies the field it belongs to.
+     * @param origin specifies the origin as the field returned it.
+     * @param pathPlannerPose specifies the same origin in the frame of PathPlanner in meters.
+     */
+    private record FieldOrigin(Field field, Pose3d origin, Pose2d pathPlannerPose)
+    {
+    }   //record FieldOrigin
+
     private final TrcDbgTrace tracer = new TrcDbgTrace();
     private final String instanceName;
     private final RobotConfig robotConfig;
@@ -101,6 +113,7 @@ public class PathPlannerSearch implements RoutePlanner
     private final double cellSize;
     private final LocalADStar pathfinder;
     private final TrcDataLog.DoubleEntry durationEntry;
+    private volatile FieldOrigin lastOrigin = null;
     // Guarded by the lock of this object.
     private Request request = null;
     private Status status = Status.NO_ROUTE;
@@ -205,7 +218,7 @@ public class PathPlannerSearch implements RoutePlanner
             UnitConversions.inchesToMeters(startVelocity.x), UnitConversions.inchesToMeters(startVelocity.y));
 
         route = null;
-        if (isBlocked(target.getX(), target.getY()))
+        if (isCellBlocked(target.getX(), target.getY()))
         {
             request = null;
             status = Status.INVALID_TARGET;
@@ -240,22 +253,21 @@ public class PathPlannerSearch implements RoutePlanner
     }   //getRoute
 
     /**
-     * This method checks if the robot can drive samples without going into an obstacle of the map.
+     * This method checks if the center of the robot must not be at a place. Like in a route, it may cut a corner a bit.
      *
-     * @param samples specifies the samples with field poses in the units of WPILib.
-     * @return true if they are free, false otherwise. They may start in an obstacle and leave it.
+     * @param x specifies the field X position in inches.
+     * @param y specifies the field Y position in inches.
+     * @return true if it must not, false if the place is free.
      */
     @Override
-    public boolean isFree(List<HolonomicSample> samples)
+    public boolean isBlocked(double x, double y)
     {
         Pose2d fieldOrigin = getFieldOrigin();
+        Translation2d place = new Translation2d(UnitConversions.inchesToMeters(x), UnitConversions.inchesToMeters(y))
+            .rotateBy(fieldOrigin.getRotation()).plus(fieldOrigin.getTranslation());
 
-        return findObstacle(
-            samples.stream().map(
-                sample -> new HolonomicSample(
-                    sample.time, toPathPlannerFrame(fieldOrigin, TrcPose2d.fromPose2d(sample.pose)), sample.velocity,
-                    sample.acceleration)).toList()) == null;
-    }   //isFree
+        return isDeepInside(place.getX(), place.getY());
+    }   //isBlocked
 
     /**
      * This method returns our field origin in the frame of PathPlanner, which measures from the right corner of the
@@ -263,12 +275,23 @@ public class PathPlannerSearch implements RoutePlanner
      *
      * @return origin in meters.
      */
-    private static Pose2d getFieldOrigin()
+    private Pose2d getFieldOrigin()
     {
         Field field = TrcField.getField();
+        Pose3d origin = field.getOrigin();
+        FieldOrigin current = lastOrigin;
 
-        return field.getOrigin().toPose2d().relativeTo(
-            new Pose2d(field.getFieldLength()/2.0, field.getFieldWidth()/2.0, Rotation2d.PI));
+        // The search for a way back into a trajectory asks thousands of times, and the conversion is slow.
+        if (current == null || current.field != field || current.origin != origin)
+        {
+            current = new FieldOrigin(
+                field, origin,
+                origin.toPose2d().relativeTo(
+                    new Pose2d(field.getFieldLength()/2.0, field.getFieldWidth()/2.0, Rotation2d.PI)));
+            lastOrigin = current;
+        }
+
+        return current.pathPlannerPose;
     }   //getFieldOrigin
 
     /**
@@ -291,14 +314,14 @@ public class PathPlannerSearch implements RoutePlanner
      * @param y specifies the Y position in meters in the frame of PathPlanner.
      * @return true if it is blocked, false if it is free. An invalid position (NaN) is blocked.
      */
-    private boolean isBlocked(double x, double y)
+    private boolean isCellBlocked(double x, double y)
     {
         // A NaN would become cell 0.
         if (!Double.isFinite(x) || !Double.isFinite(y)) return true;
 
         int column = (int) Math.floor(x/cellSize), row = (int) Math.floor(y/cellSize);
         return row < 0 || row >= blocked.length || column < 0 || column >= blocked[row].length || blocked[row][column];
-    }   //isBlocked
+    }   //isCellBlocked
 
     /**
      * This method runs on the search thread. It works on one request until it is done, which can take longer than the
@@ -386,7 +409,7 @@ public class PathPlannerSearch implements RoutePlanner
             }
             if (!corners.isEmpty()) pathfinder.setDynamicObstacles(List.of(), currRequest.start.getTranslation());
             if (corner != null) samples = null;
-            if (samples == null && isBlocked(currRequest.start.getX(), currRequest.start.getY()))
+            if (samples == null && isCellBlocked(currRequest.start.getX(), currRequest.start.getY()))
             {
                 // The robot is so close to an obstacle that PathPlanner wants to drive through it.
                 return findRouteFromFreePlace(currRequest);
@@ -601,17 +624,8 @@ public class PathPlannerSearch implements RoutePlanner
 
         for (HolonomicSample sample: samples)
         {
-            double x = sample.pose.getX(), y = sample.pose.getY();
-            boolean isInside = true;
+            boolean isInside = isDeepInside(sample.pose.getX(), sample.pose.getY());
 
-            // It is too far inside if no free place is near.
-            for (int i = -1; i <= 1 && isInside; i++)
-            {
-                for (int j = -1; j <= 1 && isInside; j++)
-                {
-                    isInside = isBlocked(x + i*MAX_CORNER_CUT, y + j*MAX_CORNER_CUT);
-                }
-            }
             // A robot that touches an obstacle starts in a blocked cell and may drive out of it.
             if (isInside && wasFree) return sample.pose.getTranslation();
             if (!isInside) wasFree = true;
@@ -619,6 +633,28 @@ public class PathPlannerSearch implements RoutePlanner
 
         return null;
     }   //findObstacle
+
+    /**
+     * This method checks if a place is in an obstacle and no free place is near.
+     *
+     * @param x specifies the X position in the frame of PathPlanner in meters.
+     * @param y specifies the Y position in the frame of PathPlanner in meters.
+     * @return true if it is, false otherwise.
+     */
+    private boolean isDeepInside(double x, double y)
+    {
+        boolean isInside = true;
+
+        for (int i = -1; i <= 1 && isInside; i++)
+        {
+            for (int j = -1; j <= 1 && isInside; j++)
+            {
+                isInside = isCellBlocked(x + i*MAX_CORNER_CUT, y + j*MAX_CORNER_CUT);
+            }
+        }
+
+        return isInside;
+    }   //isDeepInside
 
     /**
      * This method creates a straight route from standing still, for a short distance or a turn in place.

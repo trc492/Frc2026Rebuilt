@@ -56,9 +56,9 @@ class JoinSearch
      * @param point specifies the trajectory and the time in it where the robot may come back.
      * @param startPose specifies the field pose where the way starts in inches and degrees.
      * @param startVelocity specifies the velocity there in field directions, in inches and degrees per second.
-     * @param maxMissed specifies how much of the trajectory the robot may miss to be faster in inches.
+     * @param missedPathCost specifies how many seconds the robot may lose to not miss an inch of the trajectory.
      */
-    private record Request(ResumePoint point, TrcPose2d startPose, TrcPose2d startVelocity, double maxMissed)
+    private record Request(ResumePoint point, TrcPose2d startPose, TrcPose2d startVelocity, double missedPathCost)
     {
     }   //record Request
 
@@ -116,7 +116,7 @@ class JoinSearch
         {
             point.join(
                 new TrcPose2d(0.0, 40.0, 60.0), new TrcPose2d(-80.0, 0.0, 0.0), limits, lookaheadTime, 0.0,
-                routePlanner::isFree);
+                routePlanner::isBlocked);
         }
     }   //warmUp
 
@@ -126,16 +126,16 @@ class JoinSearch
      * @param point specifies the trajectory and the time in it where the robot may come back.
      * @param robotPose specifies where the robot is now in inches and degrees.
      * @param robotVelocity specifies its velocity in field directions, in inches and degrees per second.
-     * @param maxMissed specifies how much of the trajectory the robot may miss to be faster in inches.
+     * @param missedPathCost specifies how many seconds the robot may lose to not miss an inch of the trajectory.
      */
-    synchronized void start(ResumePoint point, TrcPose2d robotPose, TrcPose2d robotVelocity, double maxMissed)
+    synchronized void start(ResumePoint point, TrcPose2d robotPose, TrcPose2d robotVelocity, double missedPathCost)
     {
         TrcPose2d startPose = new TrcPose2d(
             robotPose.x + robotVelocity.x*LEAD_TIME, robotPose.y + robotVelocity.y*LEAD_TIME,
             robotPose.angle + robotVelocity.angle*LEAD_TIME);
 
         result = null;
-        request = new Request(point, startPose, robotVelocity.clone(), maxMissed);
+        request = new Request(point, startPose, robotVelocity.clone(), missedPathCost);
     }   //start
 
     /**
@@ -179,8 +179,8 @@ class JoinSearch
         try
         {
             newResult = currRequest.point.join(
-                currRequest.startPose, currRequest.startVelocity, limits, lookaheadTime, currRequest.maxMissed,
-                routePlanner::isFree);
+                currRequest.startPose, currRequest.startVelocity, limits, lookaheadTime, currRequest.missedPathCost,
+                routePlanner::isBlocked);
         }
         catch (RuntimeException e)
         {

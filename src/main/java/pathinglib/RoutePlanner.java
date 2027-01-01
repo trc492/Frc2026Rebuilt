@@ -22,10 +22,7 @@
 
 package pathinglib;
 
-import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
-
-import java.util.List;
 
 import trclib.pathdrive.TrcPose2d;
 
@@ -71,12 +68,13 @@ public interface RoutePlanner
     HolonomicTrajectory getRoute();
 
     /**
-     * This method checks if the robot can drive samples without going into an obstacle. It is called on another
-     * thread than the other methods.
+     * This method checks if the center of the robot must not be at a place. It is called very often and from another
+     * thread, so it must be fast.
      *
-     * @param samples specifies the samples with field poses in the units of WPILib.
-     * @return true if they are free, false otherwise. They may start in an obstacle and leave it.
+     * @param x specifies the field X position in inches.
+     * @param y specifies the field Y position in inches.
+     * @return true if it must not, false if the place is free.
      */
-    boolean isFree(List<HolonomicSample> samples);
+    boolean isBlocked(double x, double y);
 
 }   //interface RoutePlanner

@@ -80,6 +80,7 @@ flowchart TD
 | `RoutePlanner` | Interface of `PathPlannerSearch`, so that another planner can replace it | New |
 | `ResumePoint` | Remembers where a path was left, creates the part to stop and the rest of the path | New |
 | `JoinSearch` | Calculates the way of a moving robot into a path on its own thread | New |
+| `JoinPlanner` | The calculation for `JoinSearch`: simulates many ways back and returns the best one | New |
 | `StartPoseCheck` | Tells people before a match how to move the robot to its start pose. Never drives | New |
 
 `PathingMgr` uses `TrajectoryDrive` without changing it. The robot's numbers for PathPlanner are in `DriveBase`.
@@ -94,8 +95,8 @@ flowchart TD
 | `JoinSearch` | Its own `TrcPeriodicThread` |
 | Reading files | Once at boot, or when the dashboard choices are submitted |
 
-A finished path never changes, so it can be handed to another thread. A search takes about 50 ms on a PC. It wasn't
-measured on the robot controller. The simulator can run faster than real time: it waits for the threads of `trclib`,
+A finished path never changes, so it can be handed to another thread. A route search takes about 50 ms on a PC, and
+the way back into a path up to 19 ms in 80 tries. Neither was measured on the robot controller. The simulator can run faster than real time: it waits for the threads of `trclib`,
 and so also for the search.
 
 ## 4. Using it from robot code
@@ -103,6 +104,8 @@ and so also for the search.
 ```java
 // Planned path. The robot must be at its start.
 pathingMgr.followTrajectory(owner, trajectory, markers, event, timeout);
+// The same, but after a push the robot may lose 0.02 s for each inch of this path that it doesn't miss.
+pathingMgr.followTrajectory(owner, trajectory, markers, event, timeout, 0.02);
 // Path made now, to any pose. It doesn't matter where the pose comes from.
 pathingMgr.pathfindToPose(owner, targetPose, event, timeout);
 // The target moves. Can be called in every loop.
@@ -314,29 +317,41 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
 | Continue at the time that would have been reached | No. The target jumps far ahead of the robot |
 | Start the path again | No. It repeats work already done |
 | Go to the closest point | Possible, but the robot may have to turn back |
-| **Go to a point a little ahead of the closest unfinished point** | **Yes** |
+| **Merge into the path at speed, close to the first unfinished point** | **Yes** |
 
 1. `interruptWith` remembers the time in the path, and searches from where the robot will be 0.1 s later. The robot
    drives on until the route is ready.
-2. A moving robot doesn't stop to turn into a route or back into a path. `ResumePoint.join` calculates how it drives
-   from the velocity it has: it always steers to a target on the path, with limited acceleration (idea from BLine). The
-   target waits while the robot is far away and gets to its planned speed as the robot gets closer. Several such ways
-   are calculated, and the fastest one is used. Moving and turning share the limits of the wheels.
-3. This way is checked with the map. If something is in the way, it tries to come back up to 0.5 s later in the path.
+2. A moving robot doesn't stop to turn into a route or back into a path. `JoinPlanner` simulates how it drives from
+   the velocity it has: it always steers to a target on the path, with limited acceleration (idea from BLine). The
+   target waits while the robot is far away and gets to its planned speed as the robot gets closer. It simulates
+   hundreds of such ways, and uses the one with the lowest cost (step 5). They differ in how close the target stays,
+   where on the path it starts (up to 2 s later), how much of the wheels turning gets, and whether the robot first brakes
+   or steers away, e.g. around a corner. Moving and turning share the limits of the wheels.
+3. All of these ways are checked with the map, and one that goes through a blocked place is thrown out. A robot that
+   starts at a blocked place may leave it, but not get deeper into it. If no way is free, e.g. because the robot moves
+   toward an obstacle, it brakes as hard as it can and looks for a free way again until it stands still.
 4. If a route can't be reached like that, the robot stops and searches again. During a path it stops on that path,
    because that way is known to be free.
-5. `resume` first tries the same from the remembered time. There the fastest way may miss at most 18 in of the path
-   (`setMaxMissedDistance`), because the robot picks up less if it cuts the corner. If there is no free way, it finds
-   the closest point that isn't behind the remembered time, goes 0.5 s further, and searches a route there.
+5. `resume` first tries the same from the remembered time. The cost of a way is its time, plus 0.12 s for
+   each radian that it turns, plus the cost of each inch of the path that it misses. The last one can be different for
+   each path (`followTrajectory`), otherwise it is 0.01 s (`setMissedPathCost`). With 0 the robot is as fast as
+   possible and can cut to the other side of a loop. With 0.02 it picks up almost everything. If there is no free way,
+   it chooses a point of the next 2 s of the path in a similar way, and searches a route there.
 6. If that point can't be reached, it tries later points. If none works, the result is `NO_ROUTE`.
 7. While the robot drives a route back, it tries step 2 again every 0.1 s and leaves the route as soon as that is free
    and faster. Otherwise it stops at the end of the route, and the rest of the Choreo path starts slowly.
 8. The ways of step 2 are calculated on another thread (`JoinSearch`), because that can take longer than a loop. They
    start where the robot will be 0.02 s later. If there is no answer after 0.1 s, the robot goes on as if there were
    no free way.
+9. The map keeps more distance from the hub than our paths do. A way back may go through a blocked place if the path
+   itself goes within 4 in of it.
 
 Limits:
-- **A route can skip a part of the path**, because the closest point can be much later in it.
+- **A way back can skip a part of the path**, more if missing it costs less (step 5).
+- All ways are checked with the center of the robot. The map is wide enough for the robot in every direction, but not
+  for a deployed intake.
+- A robot that is pushed past the end of a path, or toward an obstacle, has to brake and come back. In the simulator
+  that costs up to 1.4 s. A push through or into a wall can't be simulated.
 - The robot brakes while PathPlanner searches, about 0.05 s, if it isn't driving a path.
 - The events of skipped markers are canceled. Robot code decides if they matter.
 - A rejoined path takes longer than planned. The timeout given to `resume` must allow for it.
@@ -349,6 +364,10 @@ route it searches a new one to the same target. It doesn't go back:
 - if somebody canceled the drive, or if its position is invalid.
 
 `TrajectoryDrive` alone never goes back.
+
+**Small pushes:** with `setAutoRejoin`, a robot that is more than 8 in off a planned path (`setMaxCorrection`) turns back
+into it like in step 2, up to 10 times per second. `TrajectoryDrive` alone would pull it straight back, with sharp turns.
+This doesn't count as a try.
 
 **A target that moves:** `updateTarget` searches again, but only if the target moved more than 6 inches, not more often
 than every 0.25 s, and not in the last 0.5 s. The robot drives the old route until the new one is ready.
@@ -401,8 +420,10 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | --- | --- |
 | Compiled | Yes, with WPILib 2027.1-1.0-beta |
 | Unit tests | `PathPlannerSearchTest`, `ResumePointTest`, `ChoreoPathTest`, `TrajectoryDriveTest` pass |
-| Simulator, `.\gradlew run "-PsimAuto=pathing"` | 34 checks pass (`PathingRunner`) |
+| Simulator, `.\gradlew run "-PsimAuto=pathing"` | All checks pass (`PathingRunner`) |
 | Simulator, `.\gradlew run "-PsimAuto=trajectory"` | Checks of Noah's classes pass, with the switches on too |
+| Tuning, `.\gradlew run "-PsimAuto=recovery"` | Prints lost time and missed path for several costs, 40 pushes each. The costs of the DCMP paths are in `CmdDcmpAuto` |
+| Web page, `.\gradlew run "-PsimAuto=web"` | Push the robot off its path by hand and see how it comes back (`PathingWeb`) |
 | Test mode choice "Pathfind Drive" | Compiled only |
 | Robot | **Not tested** |
 

@@ -26,7 +26,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
-import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 
 import java.io.IOException;
@@ -92,7 +91,7 @@ public class JoinSearchTest
                 }   //getRoute
 
                 @Override
-                public boolean isFree(List<HolonomicSample> samples)
+                public boolean isBlocked(double x, double y)
                 {
                     if (fails) throw new IllegalStateException("test");
                     if (blocker.getCount() > 0) checking.countDown();
@@ -104,8 +103,8 @@ public class JoinSearchTest
                     {
                         Thread.currentThread().interrupt();
                     }
-                    return true;
-                }   //isFree
+                    return false;
+                }   //isBlocked
             });
     }   //setUp
 
@@ -190,7 +189,7 @@ public class JoinSearchTest
 
         pose.y += 30.0;
         search.start(
-            new ResumePoint(trajectory, List.of(), time), pose, new TrcPose2d(xVelocity, 0.0, 0.0), 18.0);
+            new ResumePoint(trajectory, List.of(), time), pose, new TrcPose2d(xVelocity, 0.0, 0.0), 0.005);
     }   //start
 
     /**

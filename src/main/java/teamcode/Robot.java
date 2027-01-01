@@ -190,7 +190,9 @@ public class Robot extends FrcRobot
                 "trajectoryDrive", robotBase.driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
             if (RobotParams.Preferences.usePathfinding)
             {
-                pathingMgr = DriveBase.createPathingMgr("pathingMgr", robotBase.driveBase, trajectoryDrive);
+                pathingMgr = DriveBase.createPathingMgr(
+                    "pathingMgr", robotBase.driveBase, trajectoryDrive,
+                    DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION));
                 pathingMgr.setAutoRejoin(MAX_REJOINS, REJOIN_EXTRA_TIME, this::relocalizeAfterPush);
             }
         }

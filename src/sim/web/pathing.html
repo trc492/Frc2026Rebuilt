@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Push the robot</title>
+<style>
+:root { --bg:#f3f5f4; --panel:#fff; --ink:#17201c; --muted:#5d6963; --line:#d3dad6; --carpet:#e3e8e5; --blocked:#c3ccc7;
+        --hub:#7e8c85; --plan:#c96a00; --adjusted:#0077a8; --driven:#1c8a45; --hit:#c22f2f; color-scheme:light dark; }
+@media (prefers-color-scheme:dark) {
+  :root { --bg:#111614; --panel:#1a211e; --ink:#e6ece9; --muted:#97a49d; --line:#303a35; --carpet:#202825;
+          --blocked:#36423c; --hub:#6d7c74; --plan:#ff9d3c; --adjusted:#4cc3f2; --driven:#53cf80; --hit:#ff7070; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Segoe UI",system-ui,sans-serif;
+       display:grid; grid-template-columns:minmax(0,1fr) 310px; min-height:100vh; }
+main { padding:18px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+aside { background:var(--panel); border-left:1px solid var(--line); padding:18px; display:flex; flex-direction:column;
+        gap:16px; }
+h1 { font-size:20px; margin:0; } p { margin:0; color:var(--muted); }
+canvas { width:100%; display:block; touch-action:none; cursor:grab; border:1px solid var(--line); border-radius:6px; }
+canvas.dragging { cursor:grabbing; }
+label { display:grid; grid-template-columns:1fr auto; gap:2px 8px; } label input, label select { grid-column:1/-1; width:100%; }
+output { font-variant-numeric:tabular-nums; color:var(--muted); }
+input[type=range] { accent-color:var(--adjusted); }
+button, select { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px;
+                 padding:6px 12px; } button { cursor:pointer; } button:hover { border-color:var(--muted); }
+:focus-visible { outline:2px solid var(--adjusted); outline-offset:2px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .row input[type=range] { flex:1; min-width:120px; }
+#late { font-size:32px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; }
+dl { margin:8px 0 0; display:grid; grid-template-columns:1fr auto; gap:4px 12px; } dt { color:var(--muted); }
+dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+.key { display:inline-flex; align-items:center; gap:6px; color:var(--muted); margin-right:12px; }
+.key i { width:18px; height:4px; border-radius:2px; }
+@media (max-width:850px) { body { grid-template-columns:1fr; } aside { border-left:0; border-top:1px solid var(--line); } }
+</style>
+</head>
+<body>
+<main>
+  <div><h1>Push the robot</h1><p>Drag the robot off its path and let go. Scroll over the field to turn it.</p></div>
+  <canvas id="field" aria-label="Field with the planned path and the robot"></canvas>
+  <div class="row">
+    <button id="play">Play</button><input id="clock" type="range" min="0" max="1" step="0.01" value="0" aria-label="Time">
+    <output id="clockText">0.00 s</output>
+    <select id="rate" aria-label="Playback speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option>
+      <option value="1" selected>Real time</option></select>
+  </div>
+  <div><span class="key"><i style="background:var(--plan)"></i>Choreo path</span>
+    <span class="key"><i style="background:var(--adjusted)"></i>Adjusted path</span>
+    <span class="key"><i style="background:var(--driven)"></i>Driven</span>
+    <span class="key"><i style="background:var(--hit)"></i>Push</span>
+    <span class="key"><i style="background:var(--blocked);height:12px"></i>Blocked in the map</span></div>
+</main>
+<aside>
+  <section aria-live="polite"><div id="late">–</div><p id="how">Starting</p>
+    <dl><dt>Path missed</dt><dd id="missed">–</dd><dt>Slowest after the push</dt><dd id="slowest">–</dd>
+      <dt>Closest to the hub</dt><dd id="hub">–</dd><dt>Longest calculation</dt><dd id="calculation">–</dd></dl></section>
+  <label>Path<select id="path"><option value="0">First pass (neutral zone)</option><option value="1">Second pass (hub)</option></select></label>
+  <label>Pushed at<output></output><input id="at" type="range" min="0.3" max="5" step="0.05" value="1.8" data-unit=" s"></label>
+  <label>Turned by<output></output><input id="turn" type="range" min="-180" max="180" step="5" value="0" data-unit="°"></label>
+  <label>Noticed after<output></output><input id="delay" type="range" min="0" max="1.5" step="0.05" value="0" data-unit=" s"></label>
+  <label>Missed path costs<output></output><input id="cost" type="range" min="0" max="0.03" step="0.001" value="0.01" data-unit=" s/in"></label>
+  <label>Acceleration<output></output><input id="accel" type="range" min="150" max="450" step="10" value="300" data-unit=" in/s²"></label>
+  <div class="row"><button id="random">Random push</button><button id="reset">Reset</button></div>
+</aside>
+<script>
+const $ = id => document.getElementById(id), canvas = $('field'), ctx = canvas.getContext('2d');
+const HALF = 17, HUB = 23.76;      // half of the robot and of the hub in inches
+const sliders = ['at', 'turn', 'delay', 'cost', 'accel'];
+let field, push = {dx: -30, dy: 0}, run = null, clock = 0, playing = false, last = 0, dragging = null, runs = 0, scale = 1;
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const path = () => field.paths[+$('path').value];
+const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
+function sample(list, t) {
+  let i = list.findIndex(p => p[0] >= t);
+  if (i < 0) return list[list.length - 1]; if (i === 0) return list[0];
+  const a = list[i - 1], b = list[i], f = (t - a[0])/(b[0] - a[0] || 1);
+  // A push is a jump, so nothing is between its two poses.
+  if (Math.hypot(a[1] - b[1], a[2] - b[2]) > 12 || Math.abs(wrap(b[3] - a[3])) > 30) return f < 1 ? a : b;
+  return [t, a[1] + f*(b[1] - a[1]), a[2] + f*(b[2] - a[2]), a[3] + f*wrap(b[3] - a[3])];
+}
+const toX = x => (x - field.low[0])*scale, toY = y => (field.high[1] - y)*scale;
+function line(points, color, width, dash = []) {
+  ctx.beginPath(); points.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](toX(p[1]), toY(p[2])));
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineJoin = 'round'; ctx.stroke(); ctx.setLineDash([]);
+}
+function robot(p, color, solid) {
+  ctx.save(); ctx.translate(toX(p[1]), toY(p[2])); ctx.rotate(-p[3]*Math.PI/180);
+  const h = HALF*scale; ctx.globalAlpha = solid ? 0.3 : 0.1; ctx.fillStyle = color; ctx.fillRect(-h, -h, 2*h, 2*h);
+  ctx.globalAlpha = solid ? 1 : 0.6; ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(-h, -h, 2*h, 2*h);
+  ctx.beginPath(); ctx.moveTo(h*0.2, -h*0.5); ctx.lineTo(h*0.8, 0); ctx.lineTo(h*0.2, h*0.5); ctx.stroke(); ctx.restore();
+}
+const hitPose = () => { const p = sample(path(), +$('at').value); return [p[0], p[1] + push.dx, p[2] + push.dy, p[3] + +$('turn').value]; };
+function draw() {
+  if (!field) return;
+  const dpr = devicePixelRatio || 1, high = field.high[1] - field.low[1];
+  // Only our half and the neutral zone, or the robot would be tiny. The controls below must stay visible.
+  const long = (field.high[0] - field.low[0])*0.62, room = Math.max(innerHeight - 190, 300);
+  scale = Math.min(canvas.parentElement.clientWidth - 38, room*long/high)/long; const wide = long*scale, tall = high*scale;
+  canvas.style.width = wide + 'px'; canvas.style.height = tall + 'px'; canvas.width = wide*dpr; canvas.height = tall*dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = css('--carpet'); ctx.fillRect(0, 0, wide, tall);
+  const node = field.map.nodeSizeMeters/0.0254; ctx.fillStyle = css('--blocked');
+  field.map.grid.forEach((r, j) => r.forEach((b, i) => { if (b) ctx.fillRect(i*node*scale, tall - (j + 1)*node*scale, node*scale + 0.5, node*scale + 0.5); }));
+  ctx.fillStyle = css('--hub'); ctx.fillRect(toX(field.hub[0] - HUB), toY(field.hub[1] + HUB), 2*HUB*scale, 2*HUB*scale);
+  line(path(), css('--plan'), 2.5);
+  const from = sample(path(), +$('at').value), to = hitPose();
+  if (run && !dragging) {
+    run.plans.filter(p => p.time <= clock).slice(-1).forEach(p => line(p.samples, css('--adjusted'), 4, [8, 5]));
+    line(run.poses.filter(p => p[0] <= clock), css('--driven'), 3);
+  }
+  line([from, to], css('--hit'), 2.5, [3, 4]);
+  if (dragging || !run) { robot(from, css('--plan'), false); robot(to, css('--hit'), true); }
+  else {
+    robot(sample(path(), clock), css('--plan'), false);
+    if (clock < +$('at').value) robot(to, css('--hit'), false);
+    robot(sample(run.poses, clock), css('--driven'), true);
+  }
+}
+function labels() { sliders.forEach(id => $(id).closest('label').querySelector('output').textContent = $(id).value + $(id).dataset.unit); }
+function setClock(t) { clock = t; $('clock').value = t; $('clockText').textContent = t.toFixed(2) + ' s'; draw(); }
+function setPlaying(on) { playing = on; $('play').textContent = on ? 'Pause' : 'Play'; last = 0; if (on) requestAnimationFrame(tick); }
+function tick(now) {
+  if (!playing || !run) return;
+  if (last) setClock(Math.min(clock + (now - last)/1000*$('rate').value, run.time));
+  last = now; if (clock >= run.time) setPlaying(false); else requestAnimationFrame(tick);
+}
+function measure() {
+  const at = +$('at').value, after = run.poses.filter(p => p[0] > at + 0.001), plan = path();
+  let missed = 0, slowest = Infinity, hub = Infinity;
+  plan.forEach((p, i) => {
+    if (i && p[0] >= at && !after.some(q => Math.hypot(q[1] - p[1], q[2] - p[2]) <= 12 && Math.abs(wrap(q[3] - p[3])) <= 45))
+      missed += Math.hypot(p[1] - plan[i - 1][1], p[2] - plan[i - 1][2]);
+  });
+  after.forEach((p, i) => {
+    hub = Math.min(hub, Math.hypot(Math.max(Math.abs(p[1] - field.hub[0]) - HUB, 0), Math.max(Math.abs(p[2] - field.hub[1]) - HUB, 0)));
+    // The end of the first path is a planned stop.
+    if (i > 4 && p[0] < run.time - 0.6) slowest = Math.min(slowest, Math.hypot(p[1] - after[i - 5][1], p[2] - after[i - 5][2])/(p[0] - after[i - 5][0]));
+  });
+  const late = run.time - run.planned;
+  $('late').textContent = run.result !== 'COMPLETED' ? run.result.toLowerCase().replaceAll('_', ' ') : Math.abs(late) < 0.05 ? 'On time' : Math.abs(late).toFixed(2) + (late > 0 ? ' s late' : ' s early');
+  $('how').textContent = !run.resumes ? 'Steered back without a new path' : run.searches ? 'Went around with PathPlanner' : 'Merged straight back into the path';
+  $('missed').textContent = missed.toFixed(0) + ' in'; $('slowest').textContent = isFinite(slowest) ? slowest.toFixed(0) + ' in/s' : '–';
+  $('hub').textContent = isFinite(hub) ? Math.max(hub - HALF, 0).toFixed(0) + ' in' : '–'; $('calculation').textContent = run.calculation.toFixed(1) + ' ms';
+}
+async function simulate() {
+  const id = ++runs; $('how').textContent = 'Simulating';
+  const q = new URLSearchParams({path: $('path').value, at: $('at').value, dx: push.dx, dy: push.dy, turn: $('turn').value,
+    delay: $('delay').value, cost: $('cost').value, accel: $('accel').value});
+  try {
+    const r = await fetch('/run?' + q); if (!r.ok) throw new Error(await r.text());
+    const answer = await r.json(); if (id !== runs) return;
+    run = answer; $('clock').max = run.time; measure(); setClock(Math.max(+$('at').value - 0.5, 0)); setPlaying(true);
+  } catch (e) { if (id === runs) { run = null; $('late').textContent = 'No answer'; $('how').textContent = 'Is the simulator still running? ' + e.message; draw(); } }
+}
+function place(e) {
+  const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left)/scale + field.low[0], y = field.high[1] - (e.clientY - b.top)/scale;
+  const p = sample(path(), +$('at').value); push = {dx: x - dragging.x - p[1], dy: y - dragging.y - p[2]}; draw();
+}
+canvas.onpointerdown = e => {
+  const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left)/scale + field.low[0], y = field.high[1] - (e.clientY - b.top)/scale, p = hitPose();
+  // Outside of the robot it jumps to the pointer.
+  dragging = Math.hypot(x - p[1], y - p[2]) < 1.5*HALF ? {x: x - p[1], y: y - p[2]} : {x: 0, y: 0};
+  setPlaying(false); canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); place(e);
+};
+canvas.onpointermove = e => { if (dragging) place(e); };
+canvas.onpointerup = canvas.onpointercancel = () => { if (!dragging) return; dragging = null; canvas.classList.remove('dragging'); simulate(); };
+let wheel; canvas.addEventListener('wheel', e => {
+  e.preventDefault(); $('turn').value = wrap(+$('turn').value - Math.sign(e.deltaY)*5); labels(); run = null; setPlaying(false); draw();
+  clearTimeout(wheel); wheel = setTimeout(simulate, 300);
+}, {passive: false});
+sliders.forEach(id => { $(id).oninput = () => { labels(); run = null; setPlaying(false); draw(); }; $(id).onchange = simulate; });
+$('path').onchange = () => { $('at').max = path()[path().length - 1][0].toFixed(2) - 0.2; labels(); simulate(); };
+$('play').onclick = () => { if (!run) return; if (!playing && clock >= run.time) setClock(0); setPlaying(!playing); };
+$('clock').oninput = () => { setPlaying(false); setClock(+$('clock').value); };
+$('random').onclick = () => {
+  const a = Math.random()*2*Math.PI, d = 26 + Math.random()*40; push = {dx: d*Math.cos(a), dy: d*Math.sin(a)};
+  $('at').value = 0.3 + Math.random()*4.5; $('turn').value = Math.random()*180 - 90; labels(); simulate();
+};
+$('reset').onclick = () => { push = {dx: -30, dy: 0}; for (const [id, v] of Object.entries({at: 1.8, turn: 0, delay: 0, cost: 0.01, accel: 300})) $(id).value = v; labels(); simulate(); };
+addEventListener('resize', draw); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw);
+fetch('/field').then(r => r.json()).then(f => { field = f; labels(); draw(); simulate(); });
+</script>
+</body>
+</html>

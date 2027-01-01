@@ -44,6 +44,7 @@ import trclib.simulation.TrcSimulator;
  * - -PsimAuto=path: moves the waypoints of the DCMP auto to make it faster (see PathOptimizer).
  * - -PsimAuto=trajectory: drives the Choreo trajectory -PsimTrajectory=<file> (see TrajectoryRunner).
  * - -PsimAuto=pathing: finds and drives routes, leaves trajectories and comes back (see PathingRunner).
+ * - -PsimAuto=recovery: compares how time and path are balanced after a push, for each path (see PathingWeb).
  * - -PsimAuto=log: writes the DCMP auto with and without Choreo to logs/ChoreoAuto.wpilog (see AutoLog).
  * It starts the robot like TrcSimAutoProgram, which has no way to add options.
  */
@@ -87,8 +88,10 @@ public final class PathingMain
                     System.getProperty("simTrajectory", "src/test/resources/pathinglib/turning_test.traj"));
                 case "pathing" -> new PathingRunner(robot).run();
                 case "log" -> new AutoLog(robot, runner).write("logs/ChoreoAuto.wpilog");
+                case "recovery" -> new PathingWeb(robot).printTable();
+                case "web" -> new PathingWeb(robot).run();
                 default -> throw new IllegalArgumentException(
-                    "simAuto must be path, trajectory, pathing or log: " + mode);
+                    "simAuto must be path, trajectory, pathing, recovery, log or web: " + mode);
             }
             out.printf("Sim took %.1f s.%n", (System.nanoTime() - startTime)/1e9);
             exitCode = 0;
