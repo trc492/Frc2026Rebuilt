@@ -98,9 +98,9 @@ public class TestModeProfile
         for (String operatorId: gamepad.getProfileIds())
         {
             gamepad.createProfile(operatorId + NO_STICKS, operatorId)
-                .registerAnalogControl(Shooter.AnalogAction.Pan)
-                .registerAnalogControl(Shooter.AnalogAction.Tilt)
-                .registerAnalogControl(Climber.AnalogAction.Climb);
+                .registerAnalogControl(Shooter.AnalogAction.Pan, Shooter.AnalogAction.ManualPan)
+                .registerAnalogControl(Shooter.AnalogAction.Tilt, Shooter.AnalogAction.ManualTilt)
+                .registerAnalogControl(Climber.AnalogAction.Climb, Climber.AnalogAction.ManualClimb);
             gamepad.createProfile(operatorId + TUNE_SUBSYSTEM, operatorId)
                 .setAnyButtonHandler((button, pressed) -> pressed && TrcSubsystem.stopCharacterization())
                 .registerButtonHandler(

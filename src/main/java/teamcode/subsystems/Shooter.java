@@ -77,9 +77,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
         SetFeederForward,
         SetFeederReverse,
         SetTransferIntake,
-        SetTransferEject,
-        // Move the turret and the tilt without position limits.
-        SetManualOverride
+        SetTransferEject
     }   //enum ButtonAction
 
     /**
@@ -87,10 +85,14 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
      */
     public enum AnalogAction
     {
-        // Input: turret power, positive turns it counter-clockwise (left).
+        // Input: turret power, positive turns it counter-clockwise (left). Uses PID control.
         Pan,
-        // Input: tilt power, positive tilts up.
-        Tilt
+        // Same as Pan without PID control.
+        ManualPan,
+        // Input: tilt power, positive tilts up. Uses PID control.
+        Tilt,
+        // Same as Tilt without PID control.
+        ManualTilt
     }   //enum AnalogAction
 
     public static final String SUBSYSTEM_NAME = "Shooter";
@@ -396,12 +398,11 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
     private final TrcEvent turretZeroCalCallbackEvent;
     private final TrcDbgTrace tracer;
     private boolean turretZeroCalibrated = Params.TURRET_HAS_ABS_ENC;
-    private boolean manualOverride = false;
-    // Last powers sent by subsystemControl, and whether they were sent without position limits.
+    // Last power sent by each analog action.
     private double prevPanPower = 0.0;
+    private double prevManualPanPower = 0.0;
     private double prevTiltPower = 0.0;
-    private boolean prevPanOverride = false;
-    private boolean prevTiltOverride = false;
+    private double prevManualTiltPower = 0.0;
     // Recent turret positions, only used on the main robot thread.
     private final TimeInterpolatableBuffer<Double> turretPosHistory =
         TimeInterpolatableBuffer.createDoubleBuffer(Params.TURRET_HISTORY_TIME);
@@ -1906,10 +1907,6 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                     cancelTransfers();
                 }
                 break;
-
-            case SetManualOverride:
-                manualOverride = pressed;
-                break;
         }
     }   //subsystemAction
 
@@ -1931,62 +1928,74 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
     @Override
     public void subsystemControl(AnalogAction action, double... inputs)
     {
-        // The power is also sent again when the manual override changes while the stick is held, or the motor would
-        // keep running without position limits.
+        // Only when the stick has moved, so a stick at rest doesn't stop goal tracking.
         switch (action)
         {
             case Pan:
                 double panPower = inputs[0]*Params.TURRET_POWER_LIMIT;
 
-                if (turret != null &&
-                    (panPower != prevPanPower || panPower != 0.0 && manualOverride != prevPanOverride))
+                if (turret != null && panPower != prevPanPower)
                 {
-                    if (manualOverride)
-                    {
-                        turret.setPower(panPower);
-                    }
-                    else
-                    {
-                        turret.setPidPower(
-                            panPower, Params.TURRET_POWER_LIMIT, Params.TURRET_MIN_POS, Params.TURRET_MAX_POS, true);
-                    }
+                    turret.setPidPower(
+                        panPower, Params.TURRET_POWER_LIMIT, Params.TURRET_MIN_POS, Params.TURRET_MAX_POS, true);
                     prevPanPower = panPower;
-                    prevPanOverride = manualOverride;
+                }
+                break;
+
+            case ManualPan:
+                double manualPanPower = inputs[0]*Params.TURRET_POWER_LIMIT;
+
+                if (turret != null && manualPanPower != prevManualPanPower)
+                {
+                    turret.setPower(manualPanPower);
+                    prevManualPanPower = manualPanPower;
                 }
                 break;
 
             case Tilt:
                 double tiltPower = inputs[0]*Params.TILT_POWER_LIMIT;
 
-                if (tiltPower != prevTiltPower || tiltPower != 0.0 && manualOverride != prevTiltOverride)
+                if (tiltPower != prevTiltPower)
                 {
-                    if (leftShooter != null) setTiltPower(leftShooter.tiltMotor, tiltPower);
-                    if (rightShooter != null) setTiltPower(rightShooter.tiltMotor, tiltPower);
+                    if (leftShooter != null) setTiltPower(leftShooter.tiltMotor, tiltPower, true);
+                    if (rightShooter != null) setTiltPower(rightShooter.tiltMotor, tiltPower, true);
                     prevTiltPower = tiltPower;
-                    prevTiltOverride = manualOverride;
+                }
+                break;
+
+            case ManualTilt:
+                double manualTiltPower = inputs[0]*Params.TILT_POWER_LIMIT;
+
+                if (manualTiltPower != prevManualTiltPower)
+                {
+                    if (leftShooter != null) setTiltPower(leftShooter.tiltMotor, manualTiltPower, false);
+                    if (rightShooter != null) setTiltPower(rightShooter.tiltMotor, manualTiltPower, false);
+                    prevManualTiltPower = manualTiltPower;
                 }
                 break;
         }
     }   //subsystemControl
 
     /**
-     * This method sets the power of a tilt motor, with position limits unless the manual override is on.
+     * This method sets the power of a tilt motor.
      *
      * @param tiltMotor specifies the tilt motor, can be null if the shooter has no tilt.
      * @param power specifies the motor power.
+     * @param usePidControl specifies true to use PID control, which stops the tilt at the ends of its range and holds
+     *        its position when the power is 0, false to only set the power.
      */
-    private void setTiltPower(TrcMotor tiltMotor, double power)
+    private void setTiltPower(TrcMotor tiltMotor, double power, boolean usePidControl)
     {
         if (tiltMotor != null)
         {
-            if (manualOverride)
-            {
-                tiltMotor.setPower(power);
-            }
-            else
+            if (usePidControl)
             {
                 tiltMotor.setPidPower(
                     power, Params.TILT_POWER_LIMIT, Params.TILT_MIN_POS, Params.TILT_MAX_POS, true);
+            }
+            else
+            {
+                tiltMotor.setPower(power);
             }
         }
     }   //setTiltPower

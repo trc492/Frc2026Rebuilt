@@ -109,12 +109,13 @@ public class DefaultProfile
     {
         gamepad.createProfile(ID)
             .setAltFuncButton(ButtonType.LeftBumper)
-            // With AltFunc, the sticks and the triggers move the subsystems without position limits.
-            .registerHoldAction(ButtonType.LeftBumper, Shooter.ButtonAction.SetManualOverride)
-            .registerHoldAction(ButtonType.LeftBumper, Climber.ButtonAction.SetManualOverride)
-            .registerAnalogControl(Shooter.AnalogAction.Pan, AnalogType.RightStickX)
-            .registerAnalogControl(Shooter.AnalogAction.Tilt, AnalogType.LeftStickY)
-            .registerAnalogControl(Climber.AnalogAction.Climb, AnalogType.Triggers)
+            // With AltFunc, the sticks and the triggers move the subsystems without PID control.
+            .registerAnalogControl(
+                Shooter.AnalogAction.Pan, Shooter.AnalogAction.ManualPan, AnalogType.RightStickX)
+            .registerAnalogControl(
+                Shooter.AnalogAction.Tilt, Shooter.AnalogAction.ManualTilt, AnalogType.LeftStickY)
+            .registerAnalogControl(
+                Climber.AnalogAction.Climb, Climber.AnalogAction.ManualClimb, AnalogType.Triggers)
             .registerButtonAction(ButtonType.A, Intake.ButtonAction.ToggleIntake)
             .registerButtonAction(ButtonType.B, Shooter.ButtonAction.ToggleGoalTracking)
             .registerHoldAction(ButtonType.X, Shooter.ButtonAction.SetUnjam)

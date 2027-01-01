@@ -48,9 +48,7 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
         Extend,
         Retract,
         AutoClimbDepot,
-        AutoClimbOutpost,
-        // Move the climber without position limits.
-        SetManualOverride
+        AutoClimbOutpost
     }   //enum ButtonAction
 
     /**
@@ -58,8 +56,10 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
      */
     public enum AnalogAction
     {
-        // Input: climber power, positive extends it.
-        Climb
+        // Input: climber power, positive extends it. Uses PID control.
+        Climb,
+        // Same as Climb without PID control.
+        ManualClimb
     }   //enum AnalogAction
 
     public static final String SUBSYSTEM_NAME = "Climber";
@@ -105,10 +105,9 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
 
     private final Robot robot;
     private final TrcMotor climber;
-    private boolean manualOverride = false;
-    // Last power sent by subsystemControl, and whether it was sent without position limits.
-    private double prevPower = 0.0;
-    private boolean prevOverride = false;
+    // Last power sent by each analog action.
+    private double prevClimbPower = 0.0;
+    private double prevManualClimbPower = 0.0;
 
     // Data log entries (see updateDataLog).
     private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
@@ -224,10 +223,6 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
                         action == ButtonAction.AutoClimbDepot? ClimbSide.DEPOT: ClimbSide.OUTPOST, 0.0);
                 }
                 break;
-
-            case SetManualOverride:
-                manualOverride = pressed;
-                break;
         }
     }   //subsystemAction
 
@@ -242,21 +237,25 @@ public class Climber extends TrcSubsystem<Climber.ButtonAction, Climber.AnalogAc
     {
         double power = inputs[0]*Params.CLIMBER_POWER_LIMIT;
 
-        // Also send it again when the manual override changes while the control is held, or the motor would keep
-        // running without position limits.
-        if (power != prevPower || power != 0.0 && manualOverride != prevOverride)
+        // Only when the control has moved, so a control at rest doesn't stop an auto climb.
+        switch (action)
         {
-            if (manualOverride)
-            {
-                climber.setPower(power);
-            }
-            else
-            {
-                climber.setPidPower(
-                    power, Params.CLIMBER_POWER_LIMIT, Params.CLIMBER_MIN_POS, Params.CLIMBER_MAX_POS, true);
-            }
-            prevPower = power;
-            prevOverride = manualOverride;
+            case Climb:
+                if (power != prevClimbPower)
+                {
+                    climber.setPidPower(
+                        power, Params.CLIMBER_POWER_LIMIT, Params.CLIMBER_MIN_POS, Params.CLIMBER_MAX_POS, true);
+                    prevClimbPower = power;
+                }
+                break;
+
+            case ManualClimb:
+                if (power != prevManualClimbPower)
+                {
+                    climber.setPower(power);
+                    prevManualClimbPower = power;
+                }
+                break;
         }
     }   //subsystemControl
 
