@@ -27,6 +27,7 @@ import org.wpilib.driverstation.Alliance;
 import frclib.motor.FrcMotorActuator;
 import teamcode.FrcAuto;
 import teamcode.Robot;
+import teamcode.Simulation;
 import trclibsim.TrcSimAutoProgram;
 
 /**
@@ -88,6 +89,8 @@ public final class SimMain
      */
     public static void main(String... args)
     {
+        // The noise of the cameras would hide small differences between the tuned values.
+        if ("tune".equals(System.getProperty("simAuto"))) Simulation.disableCameras();
         TrcSimAutoProgram.start(SimMain::createRobot, SimMain::fetchParams);
     }   //main
 

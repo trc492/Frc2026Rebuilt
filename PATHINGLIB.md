@@ -213,10 +213,11 @@ In AdvantageScope, choose the coordinate system of the robot that made the log: 
 center robot, and the blue wall one for the 2026 robot. The Javadoc of `TrcDataLog.Pose2dEntry` names only the first.
 
 ### Vision
-PhotonVision has no release for our WPILib version, so its tag map can't be assumed to use the field center. PathingLib
-doesn't depend on vision and doesn't change it.
+The default tag map of PhotonVision 2027 uses the field center, but a vision computer that was set up for 2026 can still
+have a blue wall map. PathingLib doesn't depend on vision and doesn't change it.
 
-- **2026 robot:** vision, odometry and paths all use the blue wall. Nothing to convert.
+- **2026 robot:** vision, odometry and paths all use the blue wall. Nothing to convert, but the vision computers need a
+  blue wall map, not the default one.
 - **2027 robot with a blue wall map on the vision computer:** the two kinds of vision poses are in different frames. A
   pose from one tag is already in the field center frame, and a pose from several tags is still in the blue wall frame.
   **Convert only the poses from several tags**, where `teamcode` reads them.
@@ -430,7 +431,9 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 `PathingRunner` drives around the hub, follows a moving target, leaves a Choreo path and finishes it, and checks cancel,
 timeout, bad targets, a wrong start, disabling, ownership, a big push, and a planner that never answers.
 
-- The simulator has no walls, game pieces, cameras or wheel slip. It can't show that a robot avoids a real obstacle.
+- In `web` and `recovery`, the odometry doesn't know about a push. Only the simulated cameras can correct it, with the
+  errors of real ones. The pushes in `trajectory` and `pathing` are told to the odometry, to test driving alone.
+- The simulator has no walls, game pieces or wheel slip. It can't show that a robot avoids a real obstacle.
 - **It can't show if Choreo or Pure Pursuit is faster either.** Without wheel slip, Pure Pursuit gets through turns that
   a real robot can't drive, and Choreo plans with real grip. Compare the time and error on the robot, several runs each.
 

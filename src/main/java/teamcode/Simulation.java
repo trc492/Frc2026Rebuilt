@@ -22,6 +22,11 @@
 
 package teamcode;
 
+import org.photonvision.PhotonCamera;
+import org.photonvision.simulation.PhotonCameraSim;
+import org.photonvision.simulation.SimCameraProperties;
+import org.photonvision.simulation.VisionSystemSim;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.system.DCMotor;
 
@@ -29,16 +34,20 @@ import teamcode.subsystems.Climber;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Intake;
 import teamcode.subsystems.Shooter;
+import teamcode.vision.Vision;
+import trclib.robotcore.TrcField;
 import trclib.simulation.TrcSimMechanism;
 import trclib.simulation.TrcSimRobotModel;
 import trclib.simulation.TrcSimRobotModel.Part;
 import trclib.simulation.TrcSimulator;
 import trclib.timer.TrcTimer;
+import trclib.vision.TrcVision;
 
 /**
  * This class describes the mechanisms of this robot for simulation: what each motor moves, its inertia, friction and
- * hard stops. It is not used on the real robot. The drive base is described by its robot info. The motors that are not
- * listed here (e.g. intake and transfers) spin freely.
+ * hard stops. It also simulates the shooter cameras with PhotonVision's own simulation. It is not used on the real
+ * robot. The drive base is described by its robot info. The motors that are not listed here (e.g. intake and transfers)
+ * spin freely.
  * <p>
  * It also describes the moving parts of the "Rebuilt 2026" robot model, for the 3D view of AdvantageScope.
  */
@@ -72,6 +81,19 @@ public final class Simulation
     private static final double SPINDEXER_RATIO     = 0.1;
     private static final double DEPLOY_TIME         = 0.5;      // in seconds
 
+    // Assumed, not measured: lens, frame rate, delay, how exactly the corners of an AprilTag are found, and how small it
+    // can be in the picture. To measure the last one, move away from a tag until the camera loses it.
+    private static final double CAMERA_DIAGONAL_FOV = 80.0;     // in degrees
+    private static final double CAMERA_FPS          = 30.0;
+    private static final double CAMERA_LATENCY      = 35.0;     // in msec
+    private static final double CAMERA_PIXEL_ERROR  = 0.1;      // in pixels, average
+    private static final double CAMERA_PIXEL_STDDEV = 0.05;     // in pixels
+    private static final double CAMERA_MIN_TAG_SIZE = 18.0;     // in pixels, side of a square with the same area
+
+    private static boolean camerasEnabled           = true;
+    private static VisionSystemSim visionSim        = null;
+    private static PhotonCameraSim leftCameraSim    = null;
+    private static PhotonCameraSim rightCameraSim   = null;
     private static double intakeAngle               = Intake.Params.DEPLOYER_RETRACT_POS;
     private static double prevTime                  = 0.0;
 
@@ -208,6 +230,93 @@ public final class Simulation
             .addPart(
                 new Part(-0.28255, -0.2826, 0.0507).setRotation(TrcSimRobotModel.UP, steerMotors[3], 1.0, 0.0)));
     }   //addRobotModel
+
+    /**
+     * This method turns the simulated cameras off for a program that tests driving alone: it may tell the robot a wrong
+     * position on purpose, which vision would correct. Call it before creating the robot.
+     */
+    public static void disableCameras()
+    {
+        camerasEnabled = false;
+        // PhotonLib would report the missing cameras again and again.
+        PhotonCamera.setVersionCheckEnabled(false);
+    }   //disableCameras
+
+    /**
+     * This method adds the shooter cameras to the simulation. They see the AprilTags of the field, but no fuel, and
+     * nothing blocks their view.
+     *
+     * @param vision specifies the vision subsystem that reads the cameras.
+     */
+    public static void addCameras(Vision vision)
+    {
+        if (camerasEnabled)
+        {
+            visionSim = new VisionSystemSim("Shooter");
+            visionSim.addAprilTags(TrcField.getField());
+            leftCameraSim = addCamera(vision.leftShooterVision, Vision.leftShooterCamInfo);
+            rightCameraSim = addCamera(vision.rightShooterVision, Vision.rightShooterCamInfo);
+        }
+    }   //addCameras
+
+    /**
+     * This method adds a shooter camera to the simulation.
+     *
+     * @param camera specifies the camera, null if it is not used.
+     * @param camInfo specifies the camera info.
+     * @return simulated camera, null if it is not used.
+     */
+    private static PhotonCameraSim addCamera(PhotonCamera camera, TrcVision.CameraInfo camInfo)
+    {
+        PhotonCameraSim cameraSim = null;
+
+        if (camera != null)
+        {
+            SimCameraProperties properties = new SimCameraProperties();
+            properties.setCalibration(
+                camInfo.camImageWidth, camInfo.camImageHeight, Rotation2d.fromDegrees(CAMERA_DIAGONAL_FOV));
+            properties.setCalibError(CAMERA_PIXEL_ERROR, CAMERA_PIXEL_STDDEV);
+            properties.setFPS(CAMERA_FPS);
+            properties.setAvgLatencyMs(CAMERA_LATENCY);
+            // The same noise in every run, so that runs can be compared.
+            properties.setRandomSeed(0);
+            // The coprocessor uses the same AprilTag map as the robot.
+            cameraSim = new PhotonCameraSim(camera, properties, TrcField.getField());
+            cameraSim.setMinTargetAreaPixels(CAMERA_MIN_TAG_SIZE*CAMERA_MIN_TAG_SIZE);
+            // Drawing the pictures takes time in the main loop.
+            cameraSim.enableRawStream(false);
+            cameraSim.enableProcessedStream(false);
+            visionSim.addCamera(cameraSim, Vision.getRobotToShooterCamera(camInfo, TURRET_START_ANGLE));
+        }
+
+        return cameraSim;
+    }   //addCamera
+
+    /**
+     * This method moves the simulated cameras with the robot and its turret, and lets them take their pictures. It must
+     * be called in every loop of the simulation.
+     */
+    public static void updateCameras()
+    {
+        if (visionSim != null && TrcSimulator.getDriveBase() != null)
+        {
+            // Where the turret really is, not where the robot code thinks it is.
+            double turretAngle = TrcSimulator.getMechanism(Shooter.Params.TURRET_MOTOR_NAME).getPosition();
+
+            if (leftCameraSim != null)
+            {
+                visionSim.adjustCamera(
+                    leftCameraSim, Vision.getRobotToShooterCamera(Vision.leftShooterCamInfo, turretAngle));
+            }
+
+            if (rightCameraSim != null)
+            {
+                visionSim.adjustCamera(
+                    rightCameraSim, Vision.getRobotToShooterCamera(Vision.rightShooterCamInfo, turretAngle));
+            }
+            visionSim.update(TrcSimulator.getDriveBase().getPose().toPose2d());
+        }
+    }   //updateCameras
 
     /**
      * This method calculates the angle of the intake. It has no motor or encoder that lowers it: spinning it inward

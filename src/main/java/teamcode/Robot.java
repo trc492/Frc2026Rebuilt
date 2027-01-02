@@ -210,6 +210,12 @@ public class Robot extends FrcRobot
         if (RobotParams.Preferences.useVision && robotInfo.camInfos != null)
         {
             vision = new Vision(this);
+            if (TrcSimulator.isHardwareSimulated() &&
+                RobotParams.Preferences.robotType == DriveBase.RobotType.RebuiltRobot)
+            {
+                // The simulated cameras ride on the turret of this robot.
+                Simulation.addCameras(vision);
+            }
 
             if (RobotParams.Preferences.visionLocalizationEnabled && robotBase != null)
             {
@@ -327,6 +333,16 @@ public class Robot extends FrcRobot
             ledIndicator.reset();
         }
     }   //onStopMode
+
+    /**
+     * This method is called in every loop of the simulation, never on the real robot.
+     */
+    @Override
+    public void simulationPeriodic()
+    {
+        super.simulationPeriodic();
+        Simulation.updateCameras();
+    }   //simulationPeriodic
 
     /**
      * This method is called periodically in the specified run mode. This is typically used to execute periodic tasks

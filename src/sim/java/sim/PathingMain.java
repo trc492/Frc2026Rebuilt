@@ -32,9 +32,11 @@ import org.wpilib.system.RobotController;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
+import java.util.List;
 
 import frclib.motor.FrcMotorActuator;
 import teamcode.Robot;
+import teamcode.Simulation;
 import trclib.simulation.TrcSimulator;
 
 /**
@@ -127,6 +129,11 @@ public final class PathingMain
         thread.setDaemon(true);
         thread.start();
         FrcMotorActuator.setRevFirmwareEnabled(Boolean.getBoolean("simRev"));
+        // These checks put the robot somewhere else and tell its odometry, so there is nothing to correct.
+        if (List.of("path", "trajectory", "pathing").contains(System.getProperty("simAuto")))
+        {
+            Simulation.disableCameras();
+        }
         RobotBase.startRobot(() -> robot = new Robot());
     }   //main
 

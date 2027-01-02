@@ -22,14 +22,19 @@
 
 package teamcode.vision;
 
+import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.targeting.PhotonTrackedTarget;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.util.UnitConversions;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StructArrayPublisher;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 
 import frclib.driverio.FrcDashboard;
 import frclib.vision.FrcPhotonVision;
@@ -75,6 +80,56 @@ public class Vision //implements TrcVision.ObjectInfo
         }   //PipelineType
     }   //enum PipelineType
 
+    /**
+     * This class is a camera that publishes which AprilTags it sees, for the "Vision Target" object of AdvantageScope.
+     * A frame can only be read once, so this is done where all frames pass through, whoever reads them.
+     */
+    private static class ReportingCamera extends FrcPhotonVision
+    {
+        private final StructArrayPublisher<Pose3d> targetsPublisher;
+
+        /**
+         * Constructor: Creates an instance of the object.
+         *
+         * @param camInfo specifies the camera info.
+         * @param targetGroundOffset specifies the method to call to get the target ground offset.
+         * @param cameraLocation specifies the method to call to get the robot to camera transform, null if the camera
+         *        is mounted fixed.
+         */
+        ReportingCamera(
+            CameraInfo camInfo, TrcVision.TargetGroundOffset targetGroundOffset, CameraLocation cameraLocation)
+        {
+            super(camInfo, targetGroundOffset, cameraLocation);
+            targetsPublisher = NetworkTableInstance.getDefault()
+                .getStructArrayTopic(getTargetsTopic(camInfo), Pose3d.struct).publish();
+        }   //ReportingCamera
+
+        /**
+         * This method returns the frames since the last call, and publishes the field poses of the AprilTags in the
+         * latest one in meters.
+         *
+         * @return unread frames, the latest one is the last.
+         */
+        @Override
+        public List<PhotonPipelineResult> getAllUnreadResults()
+        {
+            List<PhotonPipelineResult> results = super.getAllUnreadResults();
+
+            if (!results.isEmpty())
+            {
+                List<Pose3d> tagPoses = new ArrayList<>();
+                for (PhotonTrackedTarget target: results.get(results.size() - 1).getTargets())
+                {
+                    Pose3d tagPose = TrcField.getAprilTagFieldPose3d(target.getFiducialId());
+                    if (tagPose != null) tagPoses.add(tagPose);
+                }
+                targetsPublisher.set(tagPoses.toArray(Pose3d[]::new));
+            }
+
+            return results;
+        }   //getAllUnreadResults
+    }   //class ReportingCamera
+
     private final TrcDbgTrace tracer;
     private final FrcDashboard dashboard;
     private final Robot robot;
@@ -101,7 +156,7 @@ public class Vision //implements TrcVision.ObjectInfo
         {
             tracer.traceInfo(
                 moduleName, "Creating LeftShooterVision for camera %s.", robot.robotInfo.camInfos[0].camName);
-            leftShooterVision = new FrcPhotonVision(
+            leftShooterVision = new ReportingCamera(
                 robot.robotInfo.camInfos[0], this::getAprilTagGroundOffset,
                 RobotParams.Preferences.robotType == RobotType.RebuiltRobot? this::getLeftShooterRobotToCamera: null);
             dashboard.refreshKey("Vision/" + robot.robotInfo.camInfos[0].camName, "");
@@ -116,7 +171,7 @@ public class Vision //implements TrcVision.ObjectInfo
         {
             tracer.traceInfo(
                 moduleName, "Creating RightShooterVision for camera %s.", robot.robotInfo.camInfos[1].camName);
-            rightShooterVision = new FrcPhotonVision(
+            rightShooterVision = new ReportingCamera(
                 robot.robotInfo.camInfos[1], this::getAprilTagGroundOffset,
                 RobotParams.Preferences.robotType == RobotType.RebuiltRobot? this::getRightShooterRobotToCamera: null);
             dashboard.refreshKey("Vision/" + robot.robotInfo.camInfos[1].camName, "");
@@ -144,6 +199,41 @@ public class Vision //implements TrcVision.ObjectInfo
     }   //Vision
 
     /**
+     * This method returns the NetworkTables topic with the field poses of the AprilTags that a camera sees.
+     *
+     * @param camInfo specifies the camera info.
+     * @return name of the topic.
+     */
+    public static String getTargetsTopic(CameraInfo camInfo)
+    {
+        return "/VisionTargets/" + camInfo.camName;
+    }   //getTargetsTopic
+
+    /**
+     * This method returns the shooter camera position relative to robot center at the given turret angle.
+     *
+     * @param camInfo specifies the camera info.
+     * @param turretAngle specifies the turret angle in degrees, counter-clockwise positive from robot forward.
+     * @return robot to camera transform.
+     */
+    public static Transform3d getRobotToShooterCamera(CameraInfo camInfo, double turretAngle)
+    {
+        TrcPose3d camPose = camInfo.camPose;
+        double turretAngleRad = Math.toRadians(turretAngle);
+        // The camera sits CAM_ROTATE_RADIUS from the turret center in the direction the turret faces.
+        double camXOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.cos(turretAngleRad);
+        double camYOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.sin(turretAngleRad);
+
+        return new Transform3d(
+            new Translation3d(UnitConversions.inchesToMeters(camPose.x + camXOffset),
+                              UnitConversions.inchesToMeters(camPose.y + camYOffset),
+                              UnitConversions.inchesToMeters(camPose.z)),
+            new Rotation3d(UnitConversions.degreesToRadians(camPose.roll),
+                           UnitConversions.degreesToRadians(camPose.pitch),
+                           turretAngleRad));
+    }   //getRobotToShooterCamera
+
+    /**
      * This method returns the shooter camera position relative to robot center adjusted by turret angle.
      *
      * @param camInfo specifies the camera info.
@@ -152,28 +242,9 @@ public class Vision //implements TrcVision.ObjectInfo
      */
     private Transform3d getShooterRobotToCamera(CameraInfo camInfo, double timestamp)
     {
-        Transform3d robotToCam = null;
-
-        if (camInfo != null)
-        {
-            TrcPose3d camPose = camInfo.camPose;
-            double turretAngleRad =
-                robot.turret != null? Math.toRadians(robot.shooterSubsystem.getTurretPosition(timestamp)): 0.0;
-            // The camera sits CAM_ROTATE_RADIUS from the turret center in the direction the turret faces (turret
-            // angle is counter-clockwise positive from robot forward).
-            double camXOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.cos(turretAngleRad);
-            double camYOffset = Shooter.Params.CAM_ROTATE_RADIUS * Math.sin(turretAngleRad);
-
-            robotToCam = new Transform3d(
-                new Translation3d(UnitConversions.inchesToMeters(camPose.x + camXOffset),
-                                  UnitConversions.inchesToMeters(camPose.y + camYOffset),
-                                  UnitConversions.inchesToMeters(camPose.z)),
-                new Rotation3d(UnitConversions.degreesToRadians(camPose.roll),
-                               UnitConversions.degreesToRadians(camPose.pitch),
-                               turretAngleRad));
-        }
-
-        return robotToCam;
+        return camInfo != null?
+            getRobotToShooterCamera(
+                camInfo, robot.turret != null? robot.shooterSubsystem.getTurretPosition(timestamp): 0.0): null;
     }   //getShooterRobotToCamera
 
     /**

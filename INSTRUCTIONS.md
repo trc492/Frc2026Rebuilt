@@ -68,10 +68,14 @@ crashes like that, set `JAVA_HOME` in the terminal first:
 
 What works in this repo today:
 - Compile and unit tests: `trclib`, `frclib`, `teamcode` and your package.
-- `org/photonvision` has stand-ins for the PhotonVision library, which isn't released for our WPILib version yet. The
-  code compiles with them, but the cameras see nothing.
-- The simulator has a swerve drive base, a gyro and this robot's mechanisms (`teamcode/Simulation.java`). It has no
-  camera, no game pieces and no walls: the robot drives through everything, and its wheels never slip.
+- PhotonVision is a beta version. The vision computers need the same version as `vendordeps/photonlib.json`, and an
+  AprilTag map that is measured from the blue alliance wall. **The default map of PhotonVision 2027 is measured from the
+  field center**: poses from several tags would then be half a field away and turned by 180 degrees. Check the robot
+  pose on the dashboard before driving with vision.
+- The simulator has a swerve drive base, a gyro and this robot's mechanisms (`teamcode/Simulation.java`). Its
+  shooter cameras see the AprilTags with PhotonVision's own simulation, except in `tune`, `path`, `trajectory` and
+  `pathing`, which test driving alone. It has no game pieces and no walls: the robot drives through everything, the
+  cameras see through everything, and the wheels never slip.
 - `.\gradlew run "-PsimAuto=fast"` runs one auto without a window in a few seconds. `search` instead of `fast` runs it
   many times with different timings, to see if it depends on perfect timing. `tune` tunes the Pure Pursuit drive. The
   code is in `src/sim`: `trclibsim` does the work, `SimMain` tells it about this robot. More options are described in
@@ -82,6 +86,9 @@ What works in this repo today:
   parts at `/TrcSimulation/Components`.
 - `/TrcSimulation/RobotPose` in NetworkTables is where the simulated robot really is. Compare it with the pose that the
   robot code calculates, e.g. on the field view of AdvantageScope.
+- `/VisionTargets/<camera name>` has the AprilTags that a camera sees, on the real robot too. In the 3D field of
+  AdvantageScope, drag it onto the robot as "Vision Target" to draw a line to each of them. Choose the coordinate system
+  with the origin at the blue wall.
 
 ### What to test
 Write the tests together with the code, not at the end. For every feature:

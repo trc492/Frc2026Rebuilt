@@ -328,12 +328,15 @@ motors, steer encoders and a simulated gyro instead of the real ones. The rest o
 - The threads and timers of `trclib` wait in WPILib's simulated time, so the time can be paused and stepped with
   `SimHooks`, also faster than real time. `INSTRUCTIONS.md` shows how. A thread that doesn't use `TrcPeriodicThread` or
   `TrcTimer` still runs in real time.
-- There is no camera, no game piece, no wall and no wheel slip yet.
+- The shooter cameras are simulated by PhotonVision's own simulation (`Simulation.addCameras`). They turn with the
+  turret and see the AprilTags, so vision corrects the odometry as on the robot. There is no camera for fuel, and
+  nothing blocks the view. The corners of a tag are calculated, not found in a picture: a detector, its decimate and
+  its corner refinement only count through the corner error and the smallest tag size at the top of `Simulation`.
+- There is no game piece, no wall and no wheel slip yet.
 
 ## 11. What is still changing
 
 Don't build on these without asking:
-- Vision: a camera manager shared by all robots is planned. PhotonVision has no release for our WPILib version yet
-  (December 2026).
+- Vision: a camera manager shared by all robots is planned. PhotonVision is a beta version.
 - `trclib` as a whole: rarely used features will be removed, and some algorithms, path following included, will be
   improved. Use the methods that `teamcode` uses today, they are the safest choice.

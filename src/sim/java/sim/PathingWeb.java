@@ -65,6 +65,7 @@ import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcField;
 import trclib.simulation.TrcSimulator;
+import trclib.vision.TrcVisionLocalizer;
 
 /**
  * This class shows a web page where the robot can be pushed off its path. Every push runs the real PathingMgr on the
@@ -95,6 +96,7 @@ final class PathingWeb
     // The clock and the robot belong to one thread, so the threads of the web server only leave their work here.
     private final BlockingQueue<FutureTask<String>> requests = new LinkedBlockingQueue<>();
     private int time = 0;                           // in msec
+    private final Robot robot;
     private int rejoins = 0;
 
     /**
@@ -127,6 +129,12 @@ final class PathingWeb
      */
     PathingWeb(Robot robot) throws IOException
     {
+        if (robot.visionLocalizer == null)
+        {
+            throw new IllegalStateException("Turn on useVision and visionLocalizationEnabled in RobotParams first.");
+        }
+
+        this.robot = robot;
         driveBase = robot.robotBase.driveBase;
         for (String path: PATHS) trajectories.add(ChoreoPath.load(path).trajectory());
     }   //PathingWeb
@@ -290,7 +298,13 @@ final class PathingWeb
                 "simWebDrive" + acceleration, driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams),
             params);
 
-        pathingMgr.setAutoRejoin(MAX_REJOINS, 0.0, () -> rejoins++);
+        pathingMgr.setAutoRejoin(
+            MAX_REJOINS, 0.0,
+            () ->
+            {
+                rejoins++;
+                robot.visionLocalizer.setWaypointMode(0);
+            });
         return new WebMgr(pathingMgr, params);
     }   //createManager
 
@@ -318,6 +332,9 @@ final class PathingWeb
 
         rejoins = 0;
         step(1000, true);
+        // Only the cameras can find out about the push, and not before somebody notices it. Enabling the robot turns
+        // them on, so this must be done after that.
+        robot.visionLocalizer.setLocalizationMode(TrcVisionLocalizer.LocalizationMode.Disabled, false, false);
         TrcSimulator.getDriveBase().setPose(start);
         driveBase.setFieldPosition(start);
         step(100, true);
@@ -345,8 +362,8 @@ final class PathingWeb
                     driveBase.setFieldPosition(odometry);
                 }
             }
-            // A camera tells where the robot is.
-            if (runTime == noticeTime) driveBase.setFieldPosition(TrcSimulator.getDriveBase().getPose());
+            // The cameras tell once where the robot is, as at a waypoint of an auto.
+            if (runTime == noticeTime) robot.visionLocalizer.setWaypointMode(0);
             if (runTime%LOG_PERIOD == 0)
             {
                 drivenPoses.add(TrcSimulator.getDriveBase().getPose());

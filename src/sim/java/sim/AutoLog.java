@@ -47,6 +47,7 @@ import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStrategy;
 import teamcode.Robot;
 import teamcode.RobotParams;
+import teamcode.vision.Vision;
 import trclib.pathdrive.TrcPath;
 import trclib.pathdrive.TrcPose2d;
 import trclib.simulation.TrcSimulator;
@@ -69,6 +70,14 @@ final class AutoLog
     private final AutoRunner runner;
     private final StructArraySubscriber<Pose3d> components =
         NetworkTableInstance.getDefault().getStructArrayTopic("/TrcSimulation/Components", Pose3d.struct)
+            .subscribe(new Pose3d[0]);
+    private final StructArraySubscriber<Pose3d> leftTargets =
+        NetworkTableInstance.getDefault()
+            .getStructArrayTopic(Vision.getTargetsTopic(Vision.leftShooterCamInfo), Pose3d.struct)
+            .subscribe(new Pose3d[0]);
+    private final StructArraySubscriber<Pose3d> rightTargets =
+        NetworkTableInstance.getDefault()
+            .getStructArrayTopic(Vision.getTargetsTopic(Vision.rightShooterCamInfo), Pose3d.struct)
             .subscribe(new Pose3d[0]);
 
     /**
@@ -154,6 +163,10 @@ final class AutoLog
         StructArrayLogEntry<Pose3d> driven = StructArrayLogEntry.create(log, name + "/DrivenPath", Pose3d.struct);
         List<Pose3d> drivenPoses = new ArrayList<>();
         StructArrayLogEntry<Pose3d> parts = StructArrayLogEntry.create(log, name + "/Components", Pose3d.struct);
+        StructArrayLogEntry<Pose3d> leftTags = StructArrayLogEntry.create(
+            log, name + "/LeftVisionTargets", Pose3d.struct);
+        StructArrayLogEntry<Pose3d> rightTags = StructArrayLogEntry.create(
+            log, name + "/RightVisionTargets", Pose3d.struct);
         DoubleLogEntry speed = new DoubleLogEntry(log, name + "/SpeedInPerSec");
         DoubleLogEntry error = new DoubleLogEntry(log, name + "/PositionErrorIn");
         DoubleLogEntry headingError = new DoubleLogEntry(log, name + "/HeadingErrorDeg");
@@ -240,6 +253,8 @@ final class AutoLog
                         pose.append(toPose3d(robotPose.toPose2d(), 0.0), timestamp);
                         if (time%DRIVEN_PERIOD == 0) drivenPoses.add(toPose3d(robotPose.toPose2d(), pathHeight));
                         parts.append(components.get(), timestamp);
+                        leftTags.append(leftTargets.get(), timestamp);
+                        rightTags.append(rightTargets.get(), timestamp);
                         battery.append(TrcSimulator.getBatteryVoltage(), timestamp);
                         if (prevPose != null)
                         {
