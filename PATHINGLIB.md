@@ -81,6 +81,7 @@ flowchart TD
 | `ResumePoint` | Remembers where a path was left, creates the part to stop and the rest of the path | New |
 | `JoinSearch` | Calculates the way of a moving robot into a path on its own thread | New |
 | `JoinPlanner` | The calculation for `JoinSearch`: simulates many ways back and returns the best one | New |
+| `Approach` | The slow straight drive to a target next to an obstacle, for `alignToPose` | New |
 | `StartPoseCheck` | Tells people before a match how to move the robot to its start pose. Never drives | New |
 
 `PathingMgr` uses `TrajectoryDrive` without changing it. The robot's numbers for PathPlanner are in `DriveBase`.
@@ -108,6 +109,8 @@ pathingMgr.followTrajectory(owner, trajectory, markers, event, timeout);
 pathingMgr.followTrajectory(owner, trajectory, markers, event, timeout, 0.02);
 // Path made now, to any pose. It doesn't matter where the pose comes from.
 pathingMgr.pathfindToPose(owner, targetPose, event, timeout);
+// Path made now, to a pose right next to an obstacle. The last 24 in are slow and straight, driving forward.
+pathingMgr.alignToPose(owner, scorePose, new TrcPose2d(-24.0, 0.0, 0.0), event, timeout);
 // The target moves. Can be called in every loop.
 pathingMgr.updateTarget(newTargetPose);
 // Leave the planned path for a target, then come back to it.
@@ -373,6 +376,32 @@ This doesn't count as a try.
 **A target that moves:** `updateTarget` searches again, but only if the target moved more than 6 inches, not more often
 than every 0.25 s, and not in the last 0.5 s. The robot drives the old route until the new one is ready.
 
+### Aligning to a target next to an obstacle
+`pathfindToPose` can't get to a scoring place, because the map keeps the robot away from everything. `alignToPose` does
+it in two parts, in TeleOp from any place or in Auto:
+
+1. **A route to the start of the straight part.** The caller says where that is, seen from the robot at the target. The
+   map must be free there. A robot that is in front of the target already skips this part.
+2. **A slow straight drive to the target** (`Approach`), at most 30 in/s (`setApproach`). Three motion profiles of WPILib
+   (`TrapezoidProfile`) plan the distance, the error to the side and the turn. `TrajectoryDrive` drives them and
+   corrects the error, like a `ProfiledPIDController`. It is done within 0.5 in and 1 degree, almost at rest.
+
+- The closer the robot is to the target, the less it may be off to the side, or it could hit what is next to it. If it
+  is pushed too far, it backs out and tries again. This counts as a try of `setAutoRejoin`. Without that, the result is
+  `OFF_PATH`.
+- `updateTarget` also works here, with the same target pose as `alignToPose`. It uses the average of about 0.25 s,
+  because a camera measures a bit differently each time.
+- Nothing checks if the straight part is free.
+- The robot can't be closer to the target than its position is right, so **the cameras must see AprilTags on the way**.
+  In the simulator, with a position that was up to 3 in wrong in each direction at the start, it ended at most 0.3 in
+  off if the cameras faced the tags at the target. If the turret looked somewhere else, it was up to 4 in off.
+- A correction by the cameras during the straight part can look like a push. In 2 of 263 tries with a wrong position, the
+  robot used up its tries and stopped with `OFF_PATH`.
+
+On this robot, the driver holds A to drive to the closer climb position, if `usePathfinding` is on. Releasing A ends it.
+Moving a stick ends it too, but the stick must have been released once since A was pressed. The climb poses in
+`RobotParams` are still estimates.
+
 ## 9. When something goes wrong
 
 | Problem | What happens |
@@ -420,7 +449,7 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | Level | Result |
 | --- | --- |
 | Compiled | Yes, with WPILib 2027.1-1.0-beta |
-| Unit tests | `PathPlannerSearchTest`, `ResumePointTest`, `ChoreoPathTest`, `TrajectoryDriveTest` pass |
+| Unit tests | `ApproachTest`, `PathPlannerSearchTest`, `ResumePointTest`, `ChoreoPathTest`, `TrajectoryDriveTest` pass |
 | Simulator, `.\gradlew run "-PsimAuto=pathing"` | All checks pass (`PathingRunner`) |
 | Simulator, `.\gradlew run "-PsimAuto=trajectory"` | Checks of Noah's classes pass, with the switches on too |
 | Tuning, `.\gradlew run "-PsimAuto=recovery"` | Prints lost time and missed path for several costs, 40 pushes each. The costs of the DCMP paths are in `CmdDcmpAuto` |
@@ -428,8 +457,9 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | Test mode choice "Pathfind Drive" | Compiled only |
 | Robot | **Not tested** |
 
-`PathingRunner` drives around the hub, follows a moving target, leaves a Choreo path and finishes it, and checks cancel,
-timeout, bad targets, a wrong start, disabling, ownership, a big push, and a planner that never answers.
+`PathingRunner` drives around the hub, aligns to a place next to it, follows a moving target, leaves a Choreo path and
+finishes it, and checks cancel, timeout, bad targets, a wrong start, disabling, ownership, a big push, and a planner
+that never answers.
 
 - In `web` and `recovery`, the odometry doesn't know about a push. Only the simulated cameras can correct it, with the
   errors of real ones. The pushes in `trajectory` and `pathing` are told to the odometry, to test driving alone.

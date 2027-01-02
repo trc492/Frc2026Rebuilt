@@ -168,6 +168,9 @@ public class TrajectoryDrive
     private double startTime = 0.0;
     private double timedOutTime = 0.0;
     private boolean keepMarkers = false;
+    private double positionTolerance = 0.0;
+    private double headingTolerance = 0.0;
+    private double maxEndVelocity = 0.0;
     // When the robot got too far away in the last drive, in seconds since its start. Negative if it didn't.
     private double offPathTime = -1.0;
     private double positionError = 0.0;
@@ -217,7 +220,9 @@ public class TrajectoryDrive
     public void start(
         String owner, HolonomicTrajectory trajectory, List<Marker> markers, TrcEvent event, double timeout)
     {
-        start(owner, trajectory, markers, event, timeout, false);
+        start(
+            owner, trajectory, markers, event, timeout, false, params.positionTolerance, params.headingTolerance,
+            Double.POSITIVE_INFINITY);
     }   //start
 
     /**
@@ -230,10 +235,14 @@ public class TrajectoryDrive
      * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
      * @param keepMarkers specifies true to leave the events of the markers that are left alone if the robot gets too
      *        far away. Then the caller must signal or cancel them.
+     * @param positionTolerance specifies how close to the end the robot must get in inches.
+     * @param headingTolerance specifies how close to the heading at the end it must get in degrees.
+     * @param maxEndVelocity specifies how fast the robot may still be there in inches per second. Otherwise it could
+     *        be done while it slides past the end.
      */
     synchronized void start(
         String owner, HolonomicTrajectory trajectory, List<Marker> markers, TrcEvent event, double timeout,
-        boolean keepMarkers)
+        boolean keepMarkers, double positionTolerance, double headingTolerance, double maxEndVelocity)
     {
         if (driveBase.validateOwnership(owner))
         {
@@ -247,6 +256,9 @@ public class TrajectoryDrive
             completionEvent = event;
             if (event != null) event.clear();
             this.keepMarkers = keepMarkers;
+            this.maxEndVelocity = maxEndVelocity;
+            this.positionTolerance = positionTolerance;
+            this.headingTolerance = headingTolerance;
             offPathTime = -1.0;
             positionError = 0.0;
             startTime = TrcTimer.getCurrentTime();
@@ -275,6 +287,26 @@ public class TrajectoryDrive
     {
         return offPathTime;
     }   //getOffPathTime
+
+    /**
+     * This method returns the position tolerance of a normal drive.
+     *
+     * @return position tolerance in inches.
+     */
+    double getPositionTolerance()
+    {
+        return params.positionTolerance;
+    }   //getPositionTolerance
+
+    /**
+     * This method returns the heading tolerance of a normal drive.
+     *
+     * @return heading tolerance in degrees.
+     */
+    double getHeadingTolerance()
+    {
+        return params.headingTolerance;
+    }   //getHeadingTolerance
 
     /**
      * This method returns how far the robot is from where it should be now.
@@ -382,7 +414,8 @@ public class TrajectoryDrive
             boolean done =
                 elapsedTime >= trajectory.duration() &&
                 (setpoint.isMoving() ||
-                 positionError <= params.positionTolerance && headingError <= params.headingTolerance);
+                 positionError <= positionTolerance && headingError <= headingTolerance &&
+                 isSlowerThan(maxEndVelocity));
 
             targetPose.x = setpoint.x;
             targetPose.y = setpoint.y;
@@ -422,6 +455,19 @@ public class TrajectoryDrive
             }
         }
     }   //driveTask
+
+    /**
+     * This method checks how fast the robot is.
+     *
+     * @param maxVelocity specifies the velocity in inches per second.
+     * @return true if the robot is not faster, false if it is.
+     */
+    private boolean isSlowerThan(double maxVelocity)
+    {
+        TrcPose2d robotVelocity = driveBase.getFieldVelocity();
+
+        return Math.hypot(robotVelocity.x, robotVelocity.y) <= maxVelocity;
+    }   //isSlowerThan
 
     /**
      * This method signals the events of the markers whose time has come. The caller must hold the lock.

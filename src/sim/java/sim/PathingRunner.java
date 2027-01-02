@@ -22,12 +22,14 @@
 
 package sim;
 
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -44,6 +46,7 @@ import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcEvent;
 import trclib.simulation.TrcSimulator;
+import trclib.subsystem.TrcDriveSubsystem;
 import trclib.timer.TrcTimer;
 
 /**
@@ -62,6 +65,11 @@ final class PathingRunner
     private static final TrcPose2d IN_FRONT_OF_HUB = new TrcPose2d(100.0, BLUE_HUB.y, 0.0);
     private static final TrcPose2d BEHIND_HUB = new TrcPose2d(280.0, BLUE_HUB.y, 90.0);
 
+    // The front bumper almost touches the hub, no route can go there.
+    private static final TrcPose2d AT_HUB = new TrcPose2d(141.0, BLUE_HUB.y, 0.0);
+    private static final TrcPose2d APPROACH_OFFSET = new TrcPose2d(-30.0, 0.0, 0.0);
+
+    private final Robot robot;
     private final TrcDriveBase driveBase;
     private final PathingMgr pathingMgr;
     private final TrcEvent event = new TrcEvent("simPathingEvent");
@@ -75,6 +83,7 @@ final class PathingRunner
      */
     PathingRunner(Robot robot)
     {
+        this.robot = robot;
         driveBase = robot.robotBase.driveBase;
         pathingMgr = DriveBase.createPathingMgr(
             "simPathingMgr", driveBase,
@@ -107,6 +116,9 @@ final class PathingRunner
         checkAutoRejoin(trajectory);
         PathingMain.out.printf("SimPathing: center of the robot at least %.1f in from a hub%n", minHubDistance);
         check("stays away from the hubs", minHubDistance >= MIN_HUB_DISTANCE);
+        // These go to the hub, so they come last.
+        checkAlign();
+        if (robot.pathingMgr != null) checkDriverAlign();
     }   //run
 
     /**
@@ -525,6 +537,202 @@ final class PathingRunner
             pathingMgr.getResumePoint() != null && isStopped());
         pathingMgr.setAutoRejoin(0, 0.0, null);
     }   //checkAutoRejoin
+
+    /**
+     * This method drives to a target next to the hub, where no route can go.
+     */
+    private void checkAlign()
+    {
+        prepare(BEHIND_HUB);
+        pathingMgr.pathfindToPose(null, AT_HUB, event, TIMEOUT);
+        step(20, true);
+        check("no route goes to the hub", isRejected(PathingMgr.Result.INVALID_TARGET));
+        for (TrcPose2d start: new TrcPose2d[] {
+                BEHIND_HUB, new TrcPose2d(70.0, 60.0, 90.0), new TrcPose2d(120.0, 156.0, 8.0)})
+        {
+            prepare(start);
+            pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+            check("aligns from " + start, waitUntilAligned("align", AT_HUB));
+        }
+
+        // The driver is still moving. A robot that is too fast to stop must not go straight to the target.
+        for (double speed: new double[] {0.2, 1.0})
+        {
+            prepare(new TrcPose2d(speed < 1.0? 95.0: 60.0, AT_HUB.y, 0.0));
+            for (int i = 0; i < 40; i++)
+            {
+                driveBase.holonomicDrive(null, speed, 0.0, 0.0, 0.0);
+                step(10, true);
+            }
+            pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+            check("aligns while rolling at power " + speed, waitUntilAligned("rolling align", AT_HUB));
+        }
+
+        // The target is measured again during the approach, and it isn't where it was.
+        TrcPose2d movedTarget = new TrcPose2d(AT_HUB.x - 2.0, AT_HUB.y + 2.0, 2.0);
+        prepare(new TrcPose2d(111.0, AT_HUB.y, 0.0));
+        pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+        step(500, true);
+        for (int i = 0; i < 100 && pathingMgr.isActive(); i++)
+        {
+            pathingMgr.updateTarget(movedTarget);
+            step(10, true);
+        }
+        check("follows a target that moves a bit", waitUntilAligned("moved target", movedTarget));
+
+        // A camera measures the target a bit differently in every frame. The robot must still get done.
+        Random random = new Random(1);
+        int startTime = time;
+        prepare(new TrcPose2d(70.0, 60.0, 90.0));
+        pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+        while (pathingMgr.isActive() && time - startTime < 20000)
+        {
+            pathingMgr.updateTarget(
+                new TrcPose2d(
+                    AT_HUB.x + 0.3*random.nextGaussian(), AT_HUB.y + 0.3*random.nextGaussian(),
+                    AT_HUB.angle + 0.5*random.nextGaussian()));
+            step(10, true);
+        }
+        pathingMgr.updateTarget(new TrcPose2d(Double.NaN, 0.0, 0.0));
+        check("aligns to a target with noise", event.isSignaled() && waitUntilAligned("noisy target", AT_HUB));
+
+        // A camera corrects the position of the robot by several inches.
+        prepare(new TrcPose2d(111.0, AT_HUB.y, 0.0));
+        pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+        step(300, true);
+        TrcPose2d odometry = driveBase.getFieldPosition(), pose = getPose();
+        pose.y += 4.0;
+        odometry.y += 4.0;
+        TrcSimulator.getDriveBase().setPose(pose);
+        driveBase.setFieldPosition(odometry);
+        check("corrects an error to the side", waitUntilAligned("corrected position", AT_HUB));
+
+        // A push to the side close to the hub: the robot must back out instead of sliding along the hub.
+        for (int rejoins = 0; rejoins <= 1; rejoins++)
+        {
+            pathingMgr.setAutoRejoin(rejoins, 3.0, null);
+            prepare(new TrcPose2d(111.0, AT_HUB.y, 0.0));
+            pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+            while (pathingMgr.isActive() && getPose().x < AT_HUB.x - 5.0) step(1, true);
+            pose = getPose();
+            odometry = driveBase.getFieldPosition();
+            pose.y += 10.0;
+            odometry.y += 10.0;
+            TrcSimulator.getDriveBase().setPose(pose);
+            driveBase.setFieldPosition(odometry);
+            if (rejoins == 0)
+            {
+                step(150, true);
+                check("a push during the approach is off path", isRejected(PathingMgr.Result.OFF_PATH) && isStopped());
+            }
+            else
+            {
+                double minX = Double.POSITIVE_INFINITY;
+                startTime = time;
+                while (pathingMgr.isActive() && time - startTime < 1500)
+                {
+                    step(1, true);
+                    minX = Math.min(minX, getPose().x);
+                }
+                check("backs out after a push", waitUntilAligned("push", AT_HUB) && minX < AT_HUB.x - 15.0);
+            }
+        }
+        pathingMgr.setAutoRejoin(0, 0.0, null);
+
+        prepare(new TrcPose2d(111.0, AT_HUB.y, 0.0));
+        pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+        step(600, true);
+        pathingMgr.cancel();
+        check("cancel during the approach", isRejected(PathingMgr.Result.CANCELED) && isStopped());
+        pathingMgr.alignToPose(null, null, APPROACH_OFFSET, event, TIMEOUT);
+        check("no target to align to is rejected", isRejected(PathingMgr.Result.INVALID_TARGET));
+        pathingMgr.alignToPose(null, new TrcPose2d(Double.NaN, 0.0, 0.0), APPROACH_OFFSET, event, TIMEOUT);
+        step(20, true);
+        check("invalid target to align to is rejected", isRejected(PathingMgr.Result.INVALID_TARGET) && isStopped());
+    }   //checkAlign
+
+    /**
+     * This method checks how the driver starts and ends the drive to the climb position, for both alliances.
+     */
+    private void checkDriverAlign()
+    {
+        for (Alliance alliance: new Alliance[] {Alliance.BLUE, Alliance.RED})
+        {
+            TrcPose2d start = robot.adjustPoseByAlliance(alliance, new TrcPose2d(100.0, 250.0, 0.0));
+            TrcPose2d target = robot.adjustPoseByAlliance(alliance, RobotParams.Game.BLUE_DEPOT_CLIMB_POSE);
+
+            FrcAuto.autoChoices.alliance = alliance;
+            prepare(start);
+            robot.robotDriveBase.startClimbAlign();
+            int startTime = time;
+            while (robot.pathingMgr.isActive() && time - startTime < 10000) step(1, true);
+            check(
+                alliance + " driver aligns to climb",
+                robot.pathingMgr.getResult() == PathingMgr.Result.COMPLETED && getPose().distanceTo(target) < 1.0 &&
+                driveBase.getCurrentOwner() == null);
+            robot.robotDriveBase.cancelClimbAlign();
+        }
+
+        // The stick is still moved when the driver presses the button.
+        prepare(IN_FRONT_OF_HUB);
+        robot.robotDriveBase.startClimbAlign();
+        moveStick(1.0);
+        boolean ignored = robot.pathingMgr.isActive();
+        moveStick(0.0);
+        boolean continues = robot.pathingMgr.isActive();
+        moveStick(1.0);
+        check(
+            "moving the stick again ends the alignment",
+            ignored && continues && !robot.pathingMgr.isActive() && driveBase.getCurrentOwner() == null);
+
+        prepare(IN_FRONT_OF_HUB);
+        robot.robotDriveBase.startClimbAlign();
+        step(500, true);
+        robot.robotDriveBase.cancelClimbAlign();
+        check("releasing the button ends the alignment", !robot.pathingMgr.isActive() && isStopped());
+    }   //checkDriverAlign
+
+    /**
+     * This method moves the stick of the driver for a moment.
+     *
+     * @param power specifies how far forward, 0.0 to release it.
+     */
+    private void moveStick(double power)
+    {
+        robot.robotDriveBase.subsystemControl(TrcDriveSubsystem.AnalogAction.DriveXYTurn, power, 0.0, 0.0);
+        step(100, true);
+    }   //moveStick
+
+    /**
+     * This method moves the clock until the robot is aligned and watches that it doesn't drive into the hub.
+     *
+     * @param name specifies what is printed.
+     * @param target specifies where the robot must be.
+     * @return true if it is there and was never too far, false otherwise.
+     */
+    private boolean waitUntilAligned(String name, TrcPose2d target)
+    {
+        double maxX = Double.NEGATIVE_INFINITY;
+        int startTime = time;
+
+        while (pathingMgr.isActive() && time - startTime < 20000)
+        {
+            step(1, true);
+            TrcPose2d pose = getPose();
+            // On its way around the hub the robot is not next to it.
+            if (Math.abs(pose.y - BLUE_HUB.y) < 30.0 && pose.x < BLUE_HUB.x) maxX = Math.max(maxX, pose.x);
+        }
+        int duration = time - startTime;
+        step(300, true);
+        TrcPose2d pose = getPose();
+        double turn = Math.IEEEremainder(pose.angle - target.angle, 360.0);
+        PathingMain.out.printf(
+            "SimPathing %s: %s after %.2f s, %.2f in and %.2f deg off, %.2f in too far on the way%n", name,
+            pathingMgr.getResult(), duration/1000.0, pose.distanceTo(target), turn, maxX - target.x);
+
+        return pathingMgr.getResult() == PathingMgr.Result.COMPLETED && pose.distanceTo(target) < 1.0 &&
+               Math.abs(turn) < 1.5 && maxX < target.x + 1.0;
+    }   //waitUntilAligned
 
     /**
      * This method pushes the robot along the field. Its odometry knows about it.

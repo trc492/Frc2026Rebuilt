@@ -56,6 +56,7 @@ import trclib.drivebase.TrcDriveBase.DriveOrientation;
 import trclib.drivebase.TrcSwerveDrive;
 import trclib.drivebase.TrcWheelOdometry;
 import trclib.motor.TrcMotor;
+import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.sensor.TrcEncoder;
@@ -256,9 +257,15 @@ public class DriveBase extends TrcDriveSubsystem
         }   //VisionOnlyInfo
     }   //class VisionOnlyInfo
 
+    // The climber is at the back of the robot, so it backs up to the tower.
+    private static final TrcPose2d CLIMB_APPROACH_OFFSET = new TrcPose2d(24.0, 0.0, 0.0);
+    private static final double ALIGN_TIMEOUT = 10.0;       // in seconds
+
     private final Robot robot;
     private final FrcRobotBase.RobotInfo robotInfo;
     private final FrcRobotBase robotBase;
+    private boolean aligning = false;
+    private boolean sticksReleased = false;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -341,6 +348,36 @@ public class DriveBase extends TrcDriveSubsystem
             joinAcceleration, Math.hypot(RebuiltRobotInfo.WHEEL_BASE_WIDTH, RebuiltRobotInfo.WHEEL_BASE_LENGTH)/2.0,
             RebuiltRobotInfo.JOIN_TURN_VELOCITY, RebuiltRobotInfo.JOIN_TURN_ACCELERATION);
     }   //createPathingParams
+
+    /**
+     * This method drives to the closer climb position of our alliance while the driver holds a button. It ends when the
+     * robot is there. It needs a PathingMgr.
+     */
+    public void startClimbAlign()
+    {
+        TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
+        TrcPose2d depotPose = robot.adjustPoseByAlliance(
+            FrcAuto.autoChoices.alliance, RobotParams.Game.BLUE_DEPOT_CLIMB_POSE);
+        TrcPose2d outpostPose = robot.adjustPoseByAlliance(
+            FrcAuto.autoChoices.alliance, RobotParams.Game.BLUE_OUTPOST_CLIMB_POSE);
+
+        sticksReleased = false;
+        aligning = robot.pathingMgr.alignToPose(
+            null, robotPose.distanceTo(depotPose) < robotPose.distanceTo(outpostPose)? depotPose: outpostPose,
+            CLIMB_APPROACH_OFFSET, null, ALIGN_TIMEOUT);
+    }   //startClimbAlign
+
+    /**
+     * This method ends what startClimbAlign is doing, so that the driver can drive again.
+     */
+    public void cancelClimbAlign()
+    {
+        if (aligning)
+        {
+            aligning = false;
+            robot.pathingMgr.cancel();
+        }
+    }   //cancelClimbAlign
 
     /**
      * This method returns the created RobotInfo object.
@@ -473,6 +510,33 @@ public class DriveBase extends TrcDriveSubsystem
             robot.ledIndicator.setDriveOrientation(orientation);
         }
     }   //onDriveOrientationSet
+
+    /**
+     * This method is called to drive the robot with the sticks. A driver who moves them gets the control back from
+     * startClimbAlign. They may still be moved from before when it starts, so they must have been released once.
+     *
+     * @param action specifies the analog action.
+     * @param inputs specifies the values of the sticks.
+     */
+    @Override
+    public void subsystemControl(AnalogAction action, double... inputs)
+    {
+        if (aligning)
+        {
+            boolean moved = false;
+
+            for (double input: inputs) moved |= input != 0.0;
+            if (!moved)
+            {
+                sticksReleased = true;
+            }
+            else if (sticksReleased)
+            {
+                cancelClimbAlign();
+            }
+        }
+        super.subsystemControl(action, inputs);
+    }   //subsystemControl
 
     //
     // Implements TrcSubsystem abstract methods.

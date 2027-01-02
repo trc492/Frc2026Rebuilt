@@ -24,6 +24,7 @@ package pathinglib;
 
 import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
+import org.wpilib.math.trajectory.TrapezoidProfile;
 import org.wpilib.math.util.UnitConversions;
 
 import java.util.List;
@@ -89,6 +90,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         STOP,
         // Driving a route to a target.
         DRIVE_ROUTE,
+        // Driving slowly and straight to a target that is close to an obstacle.
+        APPROACH,
         // Driving a planned trajectory, or the rest of it.
         DRIVE_TRAJECTORY
     }   //enum State
@@ -111,6 +114,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         private double minTargetChange = 6.0;
         private double minSearchInterval = 0.25;
         private double minTimeLeft = 0.5;
+        private double approachVelocity = 30.0;
+        private double approachAcceleration = 60.0;
+        private double approachPositionTolerance = 0.5;
+        private double approachHeadingTolerance = 1.0;
 
         /**
          * This method sets how long a search is expected to take. A robot that is driving will be this much further
@@ -217,6 +224,25 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
             return this;
         }   //setTargetUpdate
 
+        /**
+         * This method sets how alignToPose drives the last part to its target.
+         *
+         * @param velocity specifies the highest velocity in inches per second.
+         * @param acceleration specifies the highest acceleration in inches per second squared.
+         * @param positionTolerance specifies how close to the target the robot must get in inches.
+         * @param headingTolerance specifies how close to the target heading it must get in degrees.
+         * @return this object for chaining.
+         */
+        public Params setApproach(
+            double velocity, double acceleration, double positionTolerance, double headingTolerance)
+        {
+            this.approachVelocity = velocity;
+            this.approachAcceleration = acceleration;
+            this.approachPositionTolerance = positionTolerance;
+            this.approachHeadingTolerance = headingTolerance;
+            return this;
+        }   //setApproach
+
     }   //class Params
 
     // A planner that works needs much less.
@@ -235,6 +261,15 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // How often a robot that was pushed a bit looks for a better way back.
     private static final double CORRECTION_INTERVAL = 0.1;  // in seconds
     private static final double MAX_CORRECTION_TIME = 0.25; // in seconds
+    // A robot that is further off during an approach was pushed, or its position was corrected. TrajectoryDrive would
+    // pull it back too fast for a place next to an obstacle.
+    private static final double MAX_APPROACH_ERROR = 3.0;   // in inches
+    private static final double APPROACH_INTERVAL = 0.1;    // in seconds
+    // A camera measures the target of an approach a bit differently each time. The robot drives to the average of about
+    // this time, or it would never settle.
+    private static final double TARGET_FILTER_TIME = 0.25;  // in seconds
+    private static final double MIN_APPROACH_CHANGE = 0.25; // in inches
+    private static final double MIN_APPROACH_TURN = 0.5;    // in degrees
     // Slower than this counts as standing still.
     private static final double MAX_REST_VELOCITY = 5.0;    // in inches per second
     private static final double MAX_REST_TURN_RATE = 15.0;  // in degrees per second
@@ -246,6 +281,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private final Params params;
     // Null if there is no planner, because then nothing knows the obstacles.
     private final JoinSearch joinSearch;
+    private final TrapezoidProfile.Constraints approachLimits;
     private final TrcEvent driveEvent;
     // Going back without the caller (see setAutoRejoin).
     private int maxRejoins = 0;
@@ -276,6 +312,12 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     private double joinStartTime = 0.0;
     // True if the robot is driving to the target already, so it can keep its route if there is no new one.
     private boolean updatingTarget = false;
+    // The last part to the target of alignToPose and where it starts, null for the other requests.
+    private Approach approach = null;
+    private TrcPose2d approachOffset = null;
+    // Average of the measured targets.
+    private TrcPose2d averageTargetPose = null;
+    private double averageTime = 0.0;
     // The trajectory to come back to, null if none.
     private ResumePoint resumePoint = null;
     private double rejoinTime = 0.0;
@@ -308,10 +350,13 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         super(instanceName);
         if (!(params.stopAcceleration > 0.0 && params.joinAcceleration > 0.0 && params.joinTurnRadius > 0.0 &&
               params.joinTurnVelocity > 0.0 && params.joinTurnAcceleration > 0.0 &&
-              params.rejoinAcceleration > 0.0 && params.rejoinLookaheadTime > 0.0))
+              params.rejoinAcceleration > 0.0 && params.rejoinLookaheadTime > 0.0 &&
+              params.approachVelocity > 0.0 && params.approachAcceleration > 0.0 &&
+              params.approachPositionTolerance > 0.0 && params.approachHeadingTolerance > 0.0))
         {
             throw new IllegalArgumentException(
-                instanceName + ": the accelerations, the join limits and the lookahead time must be positive.");
+                instanceName +
+                ": the accelerations, the join and approach limits and the lookahead time must be positive.");
         }
 
         this.instanceName = instanceName;
@@ -320,6 +365,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         this.routePlanner = routePlanner;
         this.params = params;
         missedPathCost = params.missedPathCost;
+        approachLimits = new TrapezoidProfile.Constraints(params.approachVelocity, params.approachAcceleration);
         driveEvent = new TrcEvent(instanceName + ".driveEvent");
         stateEntry = new TrcDataLog.StringEntry(instanceName + "/state");
         resultEntry = new TrcDataLog.StringEntry(instanceName + "/result");
@@ -423,6 +469,41 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     }   //pathfindToPose
 
     /**
+     * This method drives to a pose that is close to an obstacle, e.g. to score, and returns right away. It finds a way
+     * to a place away from the obstacle first, and then drives slowly and straight to the target. A robot that is
+     * already in front of the target only does the last part. Nothing checks if the straight part is free.
+     *
+     * @param owner specifies the owner of the drive base, null to let this object own it during the drive.
+     * @param targetPose specifies the target field pose in inches and degrees. Null is rejected, e.g. if vision sees
+     *        nothing.
+     * @param approachOffset specifies where the straight part starts, seen from the robot at the target. E.g.
+     *        (-24, 0, 0) starts 24 inches behind it, so the robot drives forward to the target. The map must be free
+     *        there.
+     * @param event specifies the event to signal when done, can be null if not provided.
+     * @param timeout specifies the maximum time in seconds, 0.0 for no timeout.
+     * @return true if it was started, false if it was rejected.
+     */
+    public boolean alignToPose(
+        String owner, TrcPose2d targetPose, TrcPose2d approachOffset, TrcEvent event, double timeout)
+    {
+        boolean started = startRequest(
+            owner, State.SEARCH, targetPose != null && approachOffset != null? null: Result.INVALID_TARGET, event,
+            timeout);
+
+        if (started)
+        {
+            this.approachOffset = approachOffset.clone();
+            approach = new Approach(targetPose, approachOffset, approachLimits);
+            averageTargetPose = targetPose.clone();
+            averageTime = TrcTimer.getCurrentTime();
+            // The driver may have been driving until now.
+            driveBase.stop(driveOwner);
+            startApproach();
+        }
+        return started;
+    }   //alignToPose
+
+    /**
      * This method leaves the planned trajectory that is being driven, and drives to a pose. The robot keeps driving
      * the trajectory until the way is found. The event of the trajectory is canceled, and the events of the markers
      * that are left too.
@@ -455,6 +536,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
             newResumePoint = getCurrentPoint();
             leftPoint = newResumePoint;
             rejoinCount = 0;
+            approach = null;
             requestStartTime = TrcTimer.getCurrentTime();
             replacing = true;
             stopAutoTask(false);
@@ -525,17 +607,80 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     }   //resume
 
     /**
-     * This method changes the target of pathfindToPose or interruptWith while the robot is driving there. It can be
-     * called in every loop: it only searches again if the target has moved enough (see Params.setTargetUpdate).
+     * This method changes the target of pathfindToPose, alignToPose or interruptWith while the robot is driving there.
+     * It can be called in every loop: it only searches again if the target has moved enough (see
+     * Params.setTargetUpdate). The last part of alignToPose also follows small changes.
      *
      * @param newTargetPose specifies the new target field pose in inches and degrees, null if it isn't known now.
      * @return true if it searches a new route, false if the robot keeps the one it has.
      */
     public boolean updateTarget(TrcPose2d newTargetPose)
     {
+        return newTargetPose != null && isActive() &&
+               (approach != null? updateApproach(newTargetPose): updateRoute(newTargetPose));
+    }   //updateTarget
+
+    /**
+     * This method changes the target of alignToPose. An invalid target (NaN) is ignored.
+     *
+     * @param newTargetPose specifies the new target field pose in inches and degrees.
+     * @return true if it searches a new route, false otherwise.
+     */
+    private boolean updateApproach(TrcPose2d newTargetPose)
+    {
+        TrcPose2d oldTargetPose = approach.getTargetPose();
+        boolean approaching = sm.getState() == State.APPROACH;
+        double currTime = TrcTimer.getCurrentTime(), elapsedTime = currTime - driveStartTime;
+        double distance = newTargetPose.distanceTo(averageTargetPose);
+        double turn = Math.IEEEremainder(newTargetPose.angle - averageTargetPose.angle, 360.0);
+        boolean searching = false;
+
+        if (Double.isFinite(distance) && Double.isFinite(turn))
+        {
+            // A target that is somewhere else has moved, that is no noise.
+            double weight = distance > MAX_APPROACH_ERROR?
+                1.0: Math.min((currTime - averageTime)/TARGET_FILTER_TIME, 1.0);
+
+            averageTargetPose.x += weight*(newTargetPose.x - averageTargetPose.x);
+            averageTargetPose.y += weight*(newTargetPose.y - averageTargetPose.y);
+            averageTargetPose.angle += weight*turn;
+            averageTime = currTime;
+        }
+
+        if ((averageTargetPose.distanceTo(oldTargetPose) >= MIN_APPROACH_CHANGE ||
+             Math.abs(Math.IEEEremainder(averageTargetPose.angle - oldTargetPose.angle, 360.0)) >=
+                MIN_APPROACH_TURN) &&
+            (!approaching || elapsedTime >= APPROACH_INTERVAL))
+        {
+            approach = new Approach(averageTargetPose, approachOffset, approachLimits);
+            if (approaching)
+            {
+                // Go on from where the robot should be now, so that it doesn't jerk.
+                HolonomicSample sample = trajectory.sampleAt(elapsedTime);
+                TrcPose2d velocity = new TrcPose2d(
+                    UnitConversions.metersToInches(sample.velocity.vx),
+                    UnitConversions.metersToInches(sample.velocity.vy), Math.toDegrees(sample.velocity.omega));
+
+                searching = !driveApproach(TrcPose2d.fromPose2d(sample.pose), velocity);
+                if (searching) searchApproach();
+            }
+        }
+
+        // The route only has to get to the start of the approach.
+        return searching || updateRoute(approach.getStartPose());
+    }   //updateApproach
+
+    /**
+     * This method searches a new route if its target has moved enough.
+     *
+     * @param newTargetPose specifies the new target field pose in inches and degrees.
+     * @return true if it searches a new route, false if the robot keeps the one it has.
+     */
+    private boolean updateRoute(TrcPose2d newTargetPose)
+    {
         double currTime = TrcTimer.getCurrentTime();
         boolean update =
-            newTargetPose != null && isActive() && sm.getState() == State.DRIVE_ROUTE && resumePoint == null &&
+            sm.getState() == State.DRIVE_ROUTE && resumePoint == null &&
             newTargetPose.distanceTo(targetPose) >= params.minTargetChange &&
             currTime - searchStartTime >= params.minSearchInterval &&
             trajectory.duration() - (currTime - driveStartTime) >= params.minTimeLeft;
@@ -548,7 +693,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         }
 
         return update;
-    }   //updateTarget
+    }   //updateRoute
 
     /**
      * This method cancels the active request, if there is one, and stops the robot.
@@ -605,6 +750,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 result = null;
                 resumePoint = null;
                 leftPoint = null;
+                approach = null;
                 updatingTarget = false;
                 rejoinCount = 0;
                 requestStartTime = TrcTimer.getCurrentTime();
@@ -714,8 +860,68 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         correctionPoint = null;
         driveStartTime = TrcTimer.getCurrentTime();
         // No timeout, because the one of the request includes the search.
-        trajectoryDrive.start(driveOwner, trajectory, markers, driveEvent, 0.0, maxRejoins > 0);
+        boolean approaching = sm.getState() == State.APPROACH;
+        trajectoryDrive.start(
+            driveOwner, trajectory, markers, driveEvent, 0.0, maxRejoins > 0,
+            approaching? params.approachPositionTolerance: trajectoryDrive.getPositionTolerance(),
+            approaching? params.approachHeadingTolerance: trajectoryDrive.getHeadingTolerance(),
+            approaching? MAX_REST_VELOCITY: Double.POSITIVE_INFINITY);
     }   //drive
+
+    /**
+     * This method drives the last part of alignToPose, or searches a route to its start if the robot isn't there.
+     */
+    private void startApproach()
+    {
+        if (!driveApproach(driveBase.getFieldPosition(), driveBase.getFieldVelocity())) searchApproach();
+    }   //startApproach
+
+    /**
+     * This method drives the last part of alignToPose, if the robot can do that from where it is.
+     *
+     * @param pose specifies the field pose where it starts in inches and degrees.
+     * @param velocity specifies the velocity there in field directions, in inches and degrees per second.
+     * @return true if it is driving, false if the robot must go to the start of the approach first.
+     */
+    private boolean driveApproach(TrcPose2d pose, TrcPose2d velocity)
+    {
+        boolean canStart = approach.canStartFrom(pose, velocity);
+
+        if (canStart)
+        {
+            sm.setState(State.APPROACH);
+            drive(approach.createTrajectory(pose, velocity), List.of());
+        }
+
+        return canStart;
+    }   //driveApproach
+
+    /**
+     * This method stops the robot and searches a route to the start of the approach.
+     */
+    private void searchApproach()
+    {
+        // The search must start where the robot is, it may not be where the trajectory is.
+        trajectoryDrive.cancel(driveOwner);
+        sm.setState(State.SEARCH);
+        startSearch(approach.getStartPose());
+    }   //searchApproach
+
+    /**
+     * This method checks if the robot was pushed during the approach. It goes on slowly from where it is now, or backs
+     * out if it can't get to the target from there.
+     */
+    private void checkApproach()
+    {
+        double elapsedTime = TrcTimer.getCurrentTime() - driveStartTime;
+
+        if (elapsedTime >= APPROACH_INTERVAL && trajectoryDrive.getPositionError() > MAX_APPROACH_ERROR &&
+            !driveApproach(driveBase.getFieldPosition(), driveBase.getFieldVelocity()))
+        {
+            trajectoryDrive.cancel(driveOwner);
+            if (!startAutoRejoin(elapsedTime)) finish(Result.OFF_PATH);
+        }
+    }   //checkApproach
 
     /**
      * This method starts the search for a way to a target.
@@ -969,11 +1175,12 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     /**
      * This method lets the robot go back by itself after it was pushed too far away (see setAutoRejoin).
      *
+     * @param offPathTime specifies when it was too far away in seconds since the start of its trajectory, negative if
+     *        it wasn't.
      * @return true if it goes back, false if it must not.
      */
-    private boolean startAutoRejoin()
+    private boolean startAutoRejoin(double offPathTime)
     {
-        double offPathTime = trajectoryDrive.getOffPathTime();
         boolean following = sm.getState() == State.DRIVE_TRAJECTORY;
         TrcPose2d robotPose = driveBase.getFieldPosition();
         boolean goBack =
@@ -1017,7 +1224,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         }
         else if (driveEvent.isCanceled())
         {
-            if (!startAutoRejoin()) finish(Result.OFF_PATH);
+            if (!startAutoRejoin(trajectoryDrive.getOffPathTime())) finish(Result.OFF_PATH);
         }
         else if (driveEvent.isSignaled())
         {
@@ -1041,6 +1248,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 sm.setState(State.DRIVE_TRAJECTORY);
                 drive(rest, restMarkers);
             }
+            else if (sm.getState() == State.DRIVE_ROUTE && approach != null)
+            {
+                startApproach();
+            }
             else
             {
                 finish(Result.COMPLETED);
@@ -1049,6 +1260,10 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         else if (sm.getState() == State.DRIVE_ROUTE && resumePoint != null)
         {
             checkEarlyJoin();
+        }
+        else if (sm.getState() == State.APPROACH)
+        {
+            checkApproach();
         }
         else if (sm.getState() == State.DRIVE_TRAJECTORY && joinSearch != null && maxRejoins > 0)
         {

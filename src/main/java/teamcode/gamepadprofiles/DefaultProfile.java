@@ -98,7 +98,28 @@ public class DefaultProfile
             .registerButtonAction(ButtonType.DpadRight, DriveBase.ButtonAction.LockHeadingRight)
             .registerButtonHandler(ButtonType.Back, this::cancelAllAndZeroCalibrate)
             .registerButtonAction(ButtonType.Start, Shooter.ButtonAction.ToggleGoalTracking);
+        if (robot.pathingMgr != null)
+        {
+            gamepad.getProfile(ID).setAnyButtonHandler(this::alignButtonEvent);
+        }
     }   //createDriverProfile
+
+    /**
+     * This method drives to the climb position while the driver holds the A button.
+     *
+     * @param button specifies the button.
+     * @param pressed specifies true if the button is pressed, false if it is released.
+     * @return false to let the other buttons do their actions.
+     */
+    private boolean alignButtonEvent(ButtonType button, boolean pressed)
+    {
+        if (button == ButtonType.A)
+        {
+            if (pressed) robot.robotDriveBase.startClimbAlign(); else robot.robotDriveBase.cancelClimbAlign();
+        }
+
+        return false;
+    }   //alignButtonEvent
 
     /**
      * This method creates the operator profile.
