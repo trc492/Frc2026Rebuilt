@@ -314,17 +314,23 @@ final class TrajectoryRunner
         PathingMain.out.printf("SimTrajectory DCMP Choreo auto %s: rolled %.2f in past the end%n", alliance, distance);
         // The path doesn't stop at its end, the robot rolls on.
         check(alliance + " DCMP Choreo auto drives to the end", isStopped() && distance < 40.0);
-        if (robot.pathingMgr != null)
+        // The robot only goes back by itself if it can find a way.
+        if (robot.driverAlign != null)
         {
+            // Somebody pushes the robot back to its own wall.
+            double push = alliance == Alliance.BLUE? -48.0: 48.0;
+
+            chooseAuto(alliance, FrcAuto.AutoStrategy.TRAJECTORY_DRIVE, file);
+            step(700, true);
+            push(push);
+            step(8000, true);
+            distance = TrcSimulator.getDriveBase().getPose().distanceTo(end);
+            PathingMain.out.printf("SimTrajectory auto %s: ended %.2f in off after a push%n", alliance, distance);
+            check(alliance + " auto drives to the end after a push", isStopped() && distance < 2.0);
+
             chooseAuto(alliance, FrcAuto.AutoStrategy.DCMP_CHOREO_AUTO, file);
             step(1800, true);
-            // Somebody pushes the robot 48 inches back to its own wall.
-            TrcPose2d pose = TrcSimulator.getDriveBase().getPose(), odometry = driveBase.getFieldPosition();
-            double push = alliance == Alliance.BLUE? -48.0: 48.0;
-            pose.x += push;
-            odometry.x += push;
-            TrcSimulator.getDriveBase().setPose(pose);
-            driveBase.setFieldPosition(odometry);
+            push(push);
             step(18000, true);
             distance = TrcSimulator.getDriveBase().getPose().distanceTo(TrcPose2d.fromPose2d(hub.end().pose));
             PathingMain.out.printf(
@@ -480,6 +486,19 @@ final class TrajectoryRunner
         TrcSimulator.getDriveBase().setPose(pose);
         driveBase.setFieldPosition(pose);
     }   //setPose
+
+    /**
+     * This method pushes the robot along the field. Its odometry knows about it.
+     *
+     * @param distance specifies the distance in X direction in inches.
+     */
+    private void push(double distance)
+    {
+        TrcPose2d pose = TrcSimulator.getDriveBase().getPose();
+
+        pose.x += distance;
+        setPose(pose);
+    }   //push
 
     /**
      * This method moves the clock.

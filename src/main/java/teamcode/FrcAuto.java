@@ -344,8 +344,8 @@ public class FrcAuto implements TrcRobot.RobotMode
                 moduleName + ".pathAuto", robot.robotBase.driveBase,
                 robot.robotInfo.baseParams.xDrivePidCoeffs, robot.robotInfo.baseParams.yDrivePidCoeffs,
                 robot.robotInfo.baseParams.turnPidCoeffs, robot.robotInfo.baseParams.pathVelPidCoeffs): null;
-        trajectoryAuto = robot.trajectoryDrive != null?
-            new CmdTrajectoryDrive(moduleName + ".trajectoryAuto", robot.trajectoryDrive): null;
+        trajectoryAuto = robot.pathingMgr != null?
+            new CmdTrajectoryDrive(moduleName + ".trajectoryAuto", robot.pathingMgr): null;
     }   //FrcAuto
 
     /**
@@ -373,7 +373,7 @@ public class FrcAuto implements TrcRobot.RobotMode
                 robot.globalTracer.traceErr(moduleName, "Can't read the Choreo file: %s", e);
             }
         }
-        else if (robot.trajectoryDrive != null && autoChoices.strategy == AutoStrategy.DCMP_CHOREO_AUTO)
+        else if (robot.pathingMgr != null && autoChoices.strategy == AutoStrategy.DCMP_CHOREO_AUTO)
         {
             loadDcmpChoreoPaths();
         }

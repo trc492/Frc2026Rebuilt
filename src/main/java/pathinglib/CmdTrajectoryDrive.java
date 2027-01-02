@@ -32,10 +32,11 @@ import trclib.timer.TrcTimer;
 
 /**
  * This class implements a command that drives one trajectory. The caller sets it with setTrajectory, then calls start.
+ * If the robot is pushed away, it goes back like PathingMgr was set up to do.
  */
 public class CmdTrajectoryDrive extends TrcCommand
 {
-    private final TrajectoryDrive trajectoryDrive;
+    private final PathingMgr pathingMgr;
     private final TrcEvent event;
     private final TrcTimer delayTimer;
     private final TrcEvent delayEvent;
@@ -43,17 +44,19 @@ public class CmdTrajectoryDrive extends TrcCommand
     private List<TrajectoryDrive.Marker> markers = null;
     private double startDelay = 0.0;
     private double timeout = 0.0;
+    // PathingMgr may refuse because it is driving for somebody else, who must not be canceled.
+    private boolean driving = false;
 
     /**
      * Constructor: Creates an instance of the object.
      *
      * @param instanceName specifies the instance name.
-     * @param trajectoryDrive specifies the object that drives the trajectory.
+     * @param pathingMgr specifies the object that drives the trajectory.
      */
-    public CmdTrajectoryDrive(String instanceName, TrajectoryDrive trajectoryDrive)
+    public CmdTrajectoryDrive(String instanceName, PathingMgr pathingMgr)
     {
         super(instanceName);
-        this.trajectoryDrive = trajectoryDrive;
+        this.pathingMgr = pathingMgr;
         event = new TrcEvent(instanceName);
         delayTimer = new TrcTimer(instanceName + ".delay");
         delayEvent = new TrcEvent(instanceName + ".delay");
@@ -114,7 +117,8 @@ public class CmdTrajectoryDrive extends TrcCommand
     protected void stopCommand(boolean completed)
     {
         delayTimer.cancel();
-        trajectoryDrive.cancel(null);
+        if (driving) pathingMgr.cancel();
+        driving = false;
     }   //stopCommand
 
     /**
@@ -130,7 +134,7 @@ public class CmdTrajectoryDrive extends TrcCommand
         if (delayEvent.isSignaled())
         {
             delayEvent.clear();
-            trajectoryDrive.start(null, trajectory, markers, event, timeout);
+            driving = pathingMgr.followTrajectory(null, trajectory, markers, event, timeout);
         }
 
         return event.isSignaled() || event.isCanceled();

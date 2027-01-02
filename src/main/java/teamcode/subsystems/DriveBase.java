@@ -282,14 +282,18 @@ public class DriveBase extends TrcDriveSubsystem
      * @param driveBase specifies the drive base.
      * @param trajectoryDrive specifies the object that drives the trajectories.
      * @param params specifies the parameters, see createPathingParams.
+     * @param findRoutes specifies true to also find a way during the match, false to only drive planned trajectories.
      * @return created object.
      */
     public static PathingMgr createPathingMgr(
-        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive, PathingMgr.Params params)
+        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive, PathingMgr.Params params,
+        boolean findRoutes)
     {
         return new PathingMgr(
             instanceName, driveBase, trajectoryDrive,
-            PathPlannerSearch.createOrNull(instanceName + ".search", RebuiltRobotInfo.createRouteParams()), params);
+            findRoutes?
+                PathPlannerSearch.createOrNull(instanceName + ".search", RebuiltRobotInfo.createRouteParams()): null,
+            params);
     }   //createPathingMgr
 
     /**

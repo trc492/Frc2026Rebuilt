@@ -194,19 +194,20 @@ public class Robot extends FrcRobot
                 "trajectoryDrive", robotBase.driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
             trajectoryTuner = DriveBase.createTrajectoryTuner(
                 "TrajectoryDrive", robotBase.driveBase, trajectoryDrive);
+            pathingMgr = DriveBase.createPathingMgr(
+                "pathingMgr", robotBase.driveBase, trajectoryDrive,
+                DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION),
+                RobotParams.Preferences.usePathfinding);
             if (RobotParams.Preferences.usePathfinding)
             {
-                pathingMgr = DriveBase.createPathingMgr(
-                    "pathingMgr", robotBase.driveBase, trajectoryDrive,
-                    DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION));
                 pathingMgr.setAutoRejoin(MAX_REJOINS, REJOIN_EXTRA_TIME, this::relocalizeAfterPush);
                 driverAlign = new DriverAlign(robotBase.driveBase, pathingMgr);
             }
         }
 
-        if (RobotParams.Preferences.usePathfinding && pathingMgr == null)
+        if (RobotParams.Preferences.usePathfinding && driverAlign == null)
         {
-            globalTracer.traceWarn(moduleName, "There is no PathingMgr, it needs useChoreoPaths and a drive base.");
+            globalTracer.traceWarn(moduleName, "Finding a way is off, it needs useChoreoPaths and a drive base.");
         }
 
         // Create and initialize sensors and indicators.

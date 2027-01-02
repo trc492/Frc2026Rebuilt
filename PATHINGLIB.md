@@ -74,7 +74,7 @@ flowchart TD
 | --- | --- | --- |
 | `ChoreoPath` | A Choreo path with its markers. Converts the field frame and the alliance | Noah, now with ChoreoLib |
 | `TrajectoryDrive` | Follows a timed path. The only class that drives | Noah |
-| `CmdTrajectoryDrive` | Command that drives one path | Noah |
+| `CmdTrajectoryDrive` | Command that drives one path with `PathingMgr` | Noah |
 | `PathingMgr` | The public API: requests, ownership, timeout, result. Extends `TrcAutoTask` | New |
 | `PathPlannerSearch` | Finds a route on the map. The only library class that uses PathPlanner | New |
 | `RoutePlanner` | Interface of `PathPlannerSearch`, so that another planner can replace it | New |
@@ -425,8 +425,13 @@ are still estimates.
    used for all paths until the robot program restarts, so copy good ones to `trajectoryDriveParams`.
 
 ### Using it on another robot
-Copy the `pathinglib` folder and the map in `deploy/pathplanner`. `teamcode` only needs the numbers of the robot and a
-few lines. `DriveBase` and `Robot` of this robot show all of it:
+Copy these to the new repo:
+- the `pathinglib` folder. Nothing in it belongs to one robot or game,
+- `ChoreoLib` and `PathplannerLib` from `vendordeps`, in versions for the WPILib of that repo,
+- the map in `deploy/pathplanner`. Each game needs its own.
+
+It needs `trclib` and a swerve drive. `teamcode` only needs the numbers of the robot and a few lines. `DriveBase` and
+`Robot` of this robot show all of it:
 
 | What | Where it is set |
 | --- | --- |
@@ -435,6 +440,11 @@ few lines. `DriveBase` and `Robot` of this robot show all of it:
 | How hard it turns back into a path, speed of an approach | `PathingMgr.Params` |
 | What to create once at boot | `TrajectoryDrive`, `TrajectoryTuner`, `PathPlannerSearch`, `PathingMgr`, `DriverAlign` |
 | Target poses and buttons | Robot code, they are different in each season |
+| What to do at the markers of a path | `ChoreoPath.setMarkerHandler`, before each drive |
+
+Without a planner (`PathingMgr` with null), only planned paths work, and the robot doesn't go back after a big push.
+`src/sim/java/sim` has the checks for the simulator. They use the field and the paths of this robot, so they are only a
+starting point for another one.
 
 ## 9. When something goes wrong
 

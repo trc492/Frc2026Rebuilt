@@ -24,6 +24,7 @@ package pathinglib;
 
 import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2d;
+import trclib.robotcore.TrcEvent;
 
 /**
  * This class lines the robot up with a target for the driver in TeleOp. Call start when a button is pressed, cancel when
@@ -34,7 +35,8 @@ public class DriverAlign
 {
     private final TrcDriveBase driveBase;
     private final PathingMgr pathingMgr;
-    private boolean aligning = false;
+    // Ends with our request. PathingMgr may be driving for somebody else after that.
+    private TrcEvent event = null;
     private boolean sticksReleased = false;
 
     /**
@@ -70,21 +72,27 @@ public class DriverAlign
             }
         }
         sticksReleased = false;
-        aligning = pathingMgr.alignToPose(null, closestPose, approachOffset, null, timeout);
+        event = new TrcEvent("DriverAlign");
 
-        return aligning;
+        return pathingMgr.alignToPose(null, closestPose, approachOffset, event, timeout);
     }   //start
+
+    /**
+     * This method checks if the robot is lining up.
+     *
+     * @return true if it is, false if it is done or was never started.
+     */
+    public boolean isActive()
+    {
+        return event != null && !event.isSignaled() && !event.isCanceled();
+    }   //isActive
 
     /**
      * This method ends what start is doing, so that the driver can drive again. It does nothing if it isn't active.
      */
     public void cancel()
     {
-        if (aligning)
-        {
-            aligning = false;
-            pathingMgr.cancel();
-        }
+        if (isActive()) pathingMgr.cancel();
     }   //cancel
 
     /**
@@ -95,7 +103,7 @@ public class DriverAlign
      */
     public void updateSticks(double... inputs)
     {
-        if (aligning)
+        if (isActive())
         {
             boolean moved = false;
 

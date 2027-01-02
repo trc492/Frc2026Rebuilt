@@ -296,7 +296,7 @@ final class PathingWeb
             "simWebMgr" + acceleration, driveBase,
             new TrajectoryDrive(
                 "simWebDrive" + acceleration, driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams),
-            params);
+            params, true);
 
         pathingMgr.setAutoRejoin(
             MAX_REJOINS, 0.0,

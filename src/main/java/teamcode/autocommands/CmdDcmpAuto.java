@@ -24,10 +24,8 @@ package teamcode.autocommands;
 
 
 import java.util.Arrays;
-import java.util.List;
 
 import pathinglib.ChoreoPath;
-import pathinglib.TrajectoryDrive;
 import teamcode.FrcAuto;
 import teamcode.FrcAuto.AutoStartPos;
 import teamcode.FrcAuto.SweepDistance;
@@ -167,47 +165,28 @@ public class CmdDcmpAuto extends TrcCommand
      */
     private void startChoreoPath(ChoreoPath path, double missedPathCost)
     {
-        double timeout = path.trajectory().duration() + choreoExtraTime;
-
-        setMarkerCallbacks(path);
-        if (robot.pathingMgr != null)
-        {
-            robot.pathingMgr.followTrajectory(
-                null, path.trajectory(), path.markers(), event, timeout, missedPathCost);
-        }
-        else
-        {
-            robot.trajectoryDrive.start(null, path.trajectory(), path.markers(), event, timeout);
-        }
+        path.setMarkerHandler((index, name) -> waypointReached(index));
+        robot.pathingMgr.followTrajectory(
+            null, path.trajectory(), path.markers(), event, path.trajectory().duration() + choreoExtraTime,
+            missedPathCost);
     }   //startChoreoPath
 
     /**
-     * This method makes the markers of a Choreo path do the same as the waypoints of the pure pursuit paths.
+     * This method does the same at a marker of a Choreo path as at a waypoint of the pure pursuit paths.
      *
-     * @param path specifies the path with a marker at every waypoint.
+     * @param index specifies the index of the marker.
      */
-    private void setMarkerCallbacks(ChoreoPath path)
+    private void waypointReached(int index)
     {
-        List<TrajectoryDrive.Marker> markers = path.markers();
-
-        for (int i = 0; i < markers.size(); i++)
+        if (robot.visionLocalizer != null)
         {
-            int index = i;
-            markers.get(i).event().setCallback(
-                (ctxt, canceled) ->
-                {
-                    if (canceled) return;
-                    if (robot.visionLocalizer != null)
-                    {
-                        robot.visionLocalizer.setWaypointMode(index);
-                    }
-                    if (index == 1 && robot.shooterSubsystem != null)
-                    {
-                        robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
-                    }
-                }, null);
+            robot.visionLocalizer.setWaypointMode(index);
         }
-    }   //setMarkerCallbacks
+        if (index == 1 && robot.shooterSubsystem != null)
+        {
+            robot.shooterSubsystem.enableGoalTracking(false, false, true, true);
+        }
+    }   //waypointReached
 
     //
     // Implements the TrcCommand abstract methods.
@@ -234,10 +213,6 @@ public class CmdDcmpAuto extends TrcCommand
         if (robot.pathingMgr != null)
         {
             robot.pathingMgr.cancel();
-        }
-        if (robot.trajectoryDrive != null)
-        {
-            robot.trajectoryDrive.cancel(null);
         }
         if (robot.shooterSubsystem != null)
         {

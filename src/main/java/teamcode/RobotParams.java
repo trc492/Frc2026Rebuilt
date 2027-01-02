@@ -87,7 +87,7 @@ public class RobotParams
         public static final boolean showDriveGraph              = false;
         public static final boolean showDrivePower              = false;
         public static final boolean useGyroAssist               = false;
-        // Adds the auto that drives a Choreo trajectory. Not tested on a robot yet.
+        // Adds PathingMgr and the autos that drive Choreo trajectories. Not tested on a robot yet.
         public static final boolean useChoreoPaths              = false;
         // Adds finding a way during the match. Needs useChoreoPaths. Not tested on a robot yet.
         public static final boolean usePathfinding              = false;

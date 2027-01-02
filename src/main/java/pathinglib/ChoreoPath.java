@@ -64,6 +64,21 @@ import trclib.robotcore.TrcField;
  */
 public record ChoreoPath(HolonomicTrajectory trajectory, List<TrajectoryDrive.Marker> markers)
 {
+    /**
+     * This interface is called when the robot gets to a marker.
+     */
+    @FunctionalInterface
+    public interface MarkerHandler
+    {
+        /**
+         * This method does what has to be done at a marker. It must return right away.
+         *
+         * @param index specifies the index of the marker, 0 for the first one.
+         * @param name specifies the name of the marker in Choreo.
+         */
+        void markerReached(int index, String name);
+    }   //interface MarkerHandler
+
     // How much further than planned a sample may be from the one before, in meters.
     private static final double MAX_JUMP = 0.1;
 
@@ -183,6 +198,28 @@ public record ChoreoPath(HolonomicTrajectory trajectory, List<TrajectoryDrive.Ma
     {
         return TrcPose2d.fromPose2d(trajectory.start().pose);
     }   //getStartPose
+
+    /**
+     * This method sets what to do at the markers of the path. It isn't called for markers that the robot doesn't get to.
+     * Call it before each drive, because it is used up by the drive. Call it on the main robot thread, the handler is
+     * called there too.
+     *
+     * @param handler specifies the method to call at each marker.
+     */
+    public void setMarkerHandler(MarkerHandler handler)
+    {
+        for (int i = 0; i < markers.size(); i++)
+        {
+            int index = i;
+            String name = markers.get(i).name();
+
+            markers.get(i).event().setCallback(
+                (context, canceled) ->
+                {
+                    if (!canceled) handler.markerReached(index, name);
+                }, null);
+        }
+    }   //setMarkerHandler
 
     /**
      * This method converts the path to the other alliance. Call it when the alliance is chosen, not in a loop.

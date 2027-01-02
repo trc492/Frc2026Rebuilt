@@ -46,6 +46,7 @@ import trclib.drivebase.TrcDriveBase;
 import trclib.driverio.TrcDashboard;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcEvent;
+import trclib.robotcore.TrcTaskMgr;
 import trclib.simulation.TrcSimulator;
 import trclib.subsystem.TrcDriveSubsystem;
 import trclib.subsystem.TrcSubsystem;
@@ -92,7 +93,7 @@ final class PathingRunner
         pathingMgr = DriveBase.createPathingMgr(
             "simPathingMgr", driveBase,
             new TrajectoryDrive("simTrajectoryDrive", driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams),
-            DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION));
+            DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION), true);
     }   //PathingRunner
 
     /**
@@ -114,6 +115,7 @@ final class PathingRunner
         if (robot.trajectoryTuner != null) checkTuning();
         checkRoutes();
         checkMovingStart();
+        checkMarkers();
         checkRejoin(trajectory);
         checkEnds(trajectory);
         checkOwnership(trajectory);
@@ -281,6 +283,51 @@ final class PathingRunner
             check("starts while rolling in direction " + direction, isAt(target));
         }
     }   //checkMovingStart
+
+    /**
+     * This method checks that the marker handler of a path is called for each marker that the robot gets to.
+     *
+     * @throws IOException if the path can't be loaded.
+     */
+    private void checkMarkers() throws IOException
+    {
+        ChoreoPath path = ChoreoPath.load("DcmpOutpostNeutral");
+        StringBuilder reached = new StringBuilder(), expected = new StringBuilder();
+
+        for (int i = 0; i < path.markers().size(); i++) expected.append(i).append(path.markers().get(i).name());
+        prepare(path.getStartPose());
+        setMarkerHandler(path, (index, name) -> reached.append(index).append(name));
+        pathingMgr.followTrajectory(null, path.trajectory(), path.markers(), event, TIMEOUT);
+        waitUntilDone("path with markers " + expected);
+        step(50, true);
+        check("the handler is called at each marker", path.markers().size() > 1 && reached.compareTo(expected) == 0);
+
+        reached.setLength(0);
+        prepare(path.getStartPose());
+        setMarkerHandler(path, (index, name) -> reached.append(index));
+        pathingMgr.followTrajectory(null, path.trajectory(), path.markers(), event, TIMEOUT);
+        step(300, true);
+        pathingMgr.cancel();
+        step(50, true);
+        check("the handler isn't called for markers that are canceled", reached.toString().equals("0"));
+    }   //checkMarkers
+
+    /**
+     * This method sets the marker handler of a path on the main robot thread, where robot code does it.
+     *
+     * @param path specifies the path.
+     * @param handler specifies the handler.
+     */
+    private void setMarkerHandler(ChoreoPath path, ChoreoPath.MarkerHandler handler)
+    {
+        TrcTaskMgr.TaskObject taskObj = TrcTaskMgr.createTask(
+            "simMarkerTask", (taskType, runMode, slowPeriodicLoop) -> path.setMarkerHandler(handler));
+
+        taskObj.registerTask(TrcTaskMgr.TaskType.POST_PERIODIC_TASK);
+        step(50, true);
+        taskObj.unregisterTask();
+        step(50, true);
+    }   //setMarkerHandler
 
     /**
      * This method leaves a Choreo trajectory for a target, and finishes it afterwards.
@@ -798,6 +845,19 @@ final class PathingRunner
         step(500, true);
         robot.driverAlign.cancel();
         check("releasing the button ends the alignment", !robot.pathingMgr.isActive() && isStopped());
+
+        // Something else uses PathingMgr after the robot has lined up, e.g. an auto-assist task.
+        robot.robotDriveBase.startClimbAlign();
+        for (int i = 0; i < 10000 && robot.pathingMgr.isActive(); i++) step(1, true);
+        robot.pathingMgr.pathfindToPose(null, BEHIND_HUB, event, TIMEOUT);
+        moveStick(0.0);
+        moveStick(1.0);
+        robot.driverAlign.cancel();
+        check("a finished alignment doesn't cancel others", robot.pathingMgr.isActive());
+        robot.robotDriveBase.startClimbAlign();
+        robot.driverAlign.cancel();
+        check("a rejected alignment doesn't cancel others", robot.pathingMgr.isActive());
+        robot.pathingMgr.cancel();
     }   //checkDriverAlign
 
     /**
