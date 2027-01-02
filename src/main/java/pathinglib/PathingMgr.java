@@ -264,6 +264,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // A robot that is further off during an approach was pushed, or its position was corrected. TrajectoryDrive would
     // pull it back too fast for a place next to an obstacle.
     private static final double MAX_APPROACH_ERROR = 3.0;   // in inches
+    private static final double MAX_APPROACH_TURN = 10.0;   // in degrees
     private static final double APPROACH_INTERVAL = 0.1;    // in seconds
     private static final TrapezoidProfile.Constraints APPROACH_TURN_LIMITS =
         new TrapezoidProfile.Constraints(90.0, 270.0);      // in degrees and seconds
@@ -917,7 +918,9 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     {
         double elapsedTime = TrcTimer.getCurrentTime() - driveStartTime;
 
-        if (elapsedTime >= APPROACH_INTERVAL && trajectoryDrive.getPositionError() > MAX_APPROACH_ERROR &&
+        if (elapsedTime >= APPROACH_INTERVAL &&
+            (trajectoryDrive.getPositionError() > MAX_APPROACH_ERROR ||
+             trajectoryDrive.getHeadingError() > MAX_APPROACH_TURN) &&
             !driveApproach(driveBase.getFieldPosition(), driveBase.getFieldVelocity()))
         {
             trajectoryDrive.cancel(driveOwner);

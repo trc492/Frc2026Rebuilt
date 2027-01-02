@@ -126,7 +126,17 @@ public record ChoreoPath(HolonomicTrajectory trajectory, List<TrajectoryDrive.Ma
     {
         // ChoreoLib only knows names in its own folder.
         Path folder = Filesystem.getDeployDirectory().toPath().toAbsolutePath().resolve("choreo").normalize();
-        String fileName = folder.relativize(folder.resolve(name).normalize()).toString();
+        String fileName;
+
+        try
+        {
+            fileName = folder.relativize(folder.resolve(name).normalize()).toString();
+        }
+        catch (IllegalArgumentException e)
+        {
+            // The name may come from a dashboard. It isn't a file name, or the file is on another drive of a PC.
+            throw new IOException(name + ": not a file that ChoreoLib can read.", e);
+        }
 
         return Choreo.<SwerveSample>loadTrajectory(fileName).orElseThrow(
             () -> new IOException(
@@ -200,7 +210,8 @@ public record ChoreoPath(HolonomicTrajectory trajectory, List<TrajectoryDrive.Ma
     }   //getStartPose
 
     /**
-     * This method sets what to do at the markers of the path. It isn't called for markers that the robot doesn't get to.
+     * This method sets what to do at the markers of the path. The handler is called once for each marker, in the order
+     * of the path. It isn't called for markers that the robot doesn't get to.
      * Call it before each drive, because it is used up by the drive. Call it on the main robot thread, the handler is
      * called there too.
      *
@@ -208,15 +219,25 @@ public record ChoreoPath(HolonomicTrajectory trajectory, List<TrajectoryDrive.Ma
      */
     public void setMarkerHandler(MarkerHandler handler)
     {
+        boolean[] handled = new boolean[markers.size()];
+
         for (int i = 0; i < markers.size(); i++)
         {
             int index = i;
-            String name = markers.get(i).name();
 
             markers.get(i).event().setCallback(
                 (context, canceled) ->
                 {
-                    if (!canceled) handler.markerReached(index, name);
+                    // If the robot comes back late in the path, several markers come at once, and their callbacks in
+                    // any order. Handle the earlier ones first.
+                    for (int j = 0; j <= index && !canceled; j++)
+                    {
+                        if (!handled[j] && markers.get(j).event().isSignaled())
+                        {
+                            handled[j] = true;
+                            handler.markerReached(j, markers.get(j).name());
+                        }
+                    }
                 }, null);
         }
     }   //setMarkerHandler

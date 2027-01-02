@@ -27,7 +27,6 @@ import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
 
 import java.io.IOException;
-import java.nio.file.InvalidPathException;
 
 import frclib.driverio.FrcChoiceMenu;
 import frclib.driverio.FrcDashboard;
@@ -368,7 +367,7 @@ public class FrcAuto implements TrcRobot.RobotMode
                     path.trajectory().duration() + TRAJECTORY_EXTRA_TIME);
                 trajectoryStartPose = path.getStartPose();
             }
-            catch (IOException | InvalidPathException e)
+            catch (IOException e)
             {
                 robot.globalTracer.traceErr(moduleName, "Can't read the Choreo file: %s", e);
             }

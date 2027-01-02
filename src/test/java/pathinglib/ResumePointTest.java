@@ -31,11 +31,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.kinematics.ChassisAccelerations;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -317,5 +320,50 @@ public class ResumePointTest
                 trajectory.sampleAt(0.7).pose.getTranslation()), 0.005);
         assertEquals(rest.duration(), markers.get(1).time(), 1.0e-6);
     }   //markersStayInPlace
+
+    /**
+     * This test checks a path that runs through a blocked part of the map, because the map keeps more distance than the
+     * path. The robot may only be there where the path is, and turned like there, or a corner could hit the obstacle.
+     */
+    @Test
+    public void staysCloseToThePathInBlockedPlaces()
+    {
+        ResumePoint.JoinLimits limits = new ResumePoint.JoinLimits(175.0, 300.0, 15.0, 270.0, 1000.0);
+        ChassisVelocities velocity = new ChassisVelocities(80.0*0.0254, 0.0, 0.0);
+        List<HolonomicSample> path = new ArrayList<>();
+        Random random = new Random(1);
+        int found = 0;
+
+        // 240 inches along X, heading 0.
+        for (int i = 0; i <= 150; i++)
+        {
+            path.add(
+                new HolonomicSample(
+                    0.02*i, new TrcPose2d(1.6*i, 0.0, 0.0).toPose2d(), velocity, new ChassisAccelerations()));
+        }
+        ResumePoint point = new ResumePoint(new HolonomicTrajectory(path), List.of(), 0.2);
+
+        for (int i = 0; i < 200; i++)
+        {
+            TrcPose2d start = new TrcPose2d(
+                random.nextDouble()*60.0, random.nextDouble()*60.0 - 30.0, random.nextDouble()*180.0 - 90.0);
+            ResumePoint joined = point.join(
+                start, new TrcPose2d(80.0, 0.0, 0.0), limits, 2.0, 0.01, (x, y) -> x > 70.0 && Math.abs(y) < 50.0);
+
+            if (joined != null)
+            {
+                found++;
+                for (HolonomicSample sample: joined.trajectory().getSamples())
+                {
+                    TrcPose2d pose = TrcPose2d.fromPose2d(sample.pose);
+
+                    assertTrue(
+                        pose.x <= 70.0 || Math.abs(pose.y) <= 2.5 && Math.abs(pose.angle) <= 15.5,
+                        "blocked place from " + start + ": " + pose);
+                }
+            }
+        }
+        assertTrue(found > 50, "found " + found);
+    }   //staysCloseToThePathInBlockedPlaces
 
 }   //class ResumePointTest

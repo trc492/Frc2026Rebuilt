@@ -560,15 +560,22 @@ public class PathPlannerSearch implements RoutePlanner
 
             samples = searchRoute(currRequest);
             Translation2d corner = samples != null? findObstacle(samples): null;
-            while (corner != null && corners.size() < MAX_BLOCKED_CORNERS)
+            try
             {
-                // Block the place where the route cuts the corner, so that PathPlanner goes around it.
-                corners.add(Pair.of(corner.minus(size), corner.plus(size)));
-                pathfinder.setDynamicObstacles(corners, currRequest.start.getTranslation());
-                samples = searchRoute(currRequest);
-                corner = samples != null? findObstacle(samples): null;
+                while (corner != null && corners.size() < MAX_BLOCKED_CORNERS)
+                {
+                    // Block the place where the route cuts the corner, so that PathPlanner goes around it.
+                    corners.add(Pair.of(corner.minus(size), corner.plus(size)));
+                    pathfinder.setDynamicObstacles(corners, currRequest.start.getTranslation());
+                    samples = searchRoute(currRequest);
+                    corner = samples != null? findObstacle(samples): null;
+                }
             }
-            if (!corners.isEmpty()) pathfinder.setDynamicObstacles(List.of(), currRequest.start.getTranslation());
+            finally
+            {
+                // Also if PathPlanner fails, or the corners would be blocked for all searches after this one.
+                if (!corners.isEmpty()) pathfinder.setDynamicObstacles(List.of(), currRequest.start.getTranslation());
+            }
             if (corner != null) samples = null;
             if (samples == null && isCellBlocked(currRequest.start.getX(), currRequest.start.getY()))
             {

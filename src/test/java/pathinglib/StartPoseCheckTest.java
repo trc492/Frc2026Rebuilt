@@ -141,4 +141,18 @@ public class StartPoseCheckTest
             new TrcPose2d(x, y, angle), new TrcPose2d(startX, startY, startAngle));
     }   //checkOnce
 
+    /**
+     * This test checks that there is always a text with very small tolerances.
+     */
+    @Test
+    public void showsSmallMoves()
+    {
+        StartPoseCheck check = new StartPoseCheck(0.5, 0.2, 36.0);
+
+        assertEquals(
+            "Move 0.4 in forward, Move 0.4 in right",
+            check.check(new TrcPose2d(0.0, 0.0, 0.0), new TrcPose2d(0.4, -0.4, 0.0)));
+        assertEquals("Turn 0.3 deg left", check.check(new TrcPose2d(0.0, 0.0, 0.0), new TrcPose2d(0.0, 0.0, 0.3)));
+    }   //showsSmallMoves
+
 }   //class StartPoseCheckTest

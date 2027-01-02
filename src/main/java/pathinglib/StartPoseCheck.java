@@ -105,9 +105,12 @@ public class StartPoseCheck
             {
                 StringBuilder steps = new StringBuilder();
 
-                addStep(steps, move.x, MIN_MOVE, "Move", "in forward", "in back");
-                addStep(steps, move.y, MIN_MOVE, "Move", "in left", "in right");
-                addStep(steps, turn, MIN_TURN, "Turn", "deg left", "deg right");
+                // At least one of them must be shown, also if the tolerances are very small.
+                double minMove = Math.min(MIN_MOVE, positionTolerance/2.0);
+                double minTurn = Math.min(MIN_TURN, headingTolerance);
+                addStep(steps, move.x, minMove, "Move", "in forward", "in back");
+                addStep(steps, move.y, minMove, "Move", "in left", "in right");
+                addStep(steps, turn, minTurn, "Turn", "deg left", "deg right");
                 text = distance > maxDistance? "Wrong auto or alliance? " + steps: steps.toString();
             }
         }

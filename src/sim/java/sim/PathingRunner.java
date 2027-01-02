@@ -310,6 +310,21 @@ final class PathingRunner
         pathingMgr.cancel();
         step(50, true);
         check("the handler isn't called for markers that are canceled", reached.toString().equals("0"));
+
+        // A small push is corrected with a new trajectory, a big one with a way back. Both must keep the handler.
+        reached.setLength(0);
+        pathingMgr.setAutoRejoin(2, 3.0, null);
+        prepare(path.getStartPose());
+        setMarkerHandler(path, (index, name) -> reached.append(index).append(name));
+        pathingMgr.followTrajectory(null, path.trajectory(), path.markers(), event, TIMEOUT);
+        step(1000, true);
+        push(-15.0);
+        step(600, true);
+        push(-40.0);
+        waitUntilDone("path with markers and two pushes");
+        step(50, true);
+        check("the handler is called once at each marker after pushes", reached.compareTo(expected) == 0);
+        pathingMgr.setAutoRejoin(0, 0.0, null);
     }   //checkMarkers
 
     /**
@@ -792,6 +807,25 @@ final class PathingRunner
                 check("backs out after a push", waitUntilAligned("push", AT_HUB) && minX < AT_HUB.x - 15.0);
             }
         }
+        // A push that only turns the robot close to the hub: it must not turn there, a corner would hit the hub.
+        pathingMgr.setAutoRejoin(1, 3.0, null);
+        prepare(new TrcPose2d(111.0, AT_HUB.y, 0.0));
+        pathingMgr.alignToPose(null, AT_HUB, APPROACH_OFFSET, event, TIMEOUT);
+        while (pathingMgr.isActive() && getPose().x < AT_HUB.x - 5.0) step(1, true);
+        pose = getPose();
+        odometry = driveBase.getFieldPosition();
+        pose.angle += 30.0;
+        odometry.angle += 30.0;
+        TrcSimulator.getDriveBase().setPose(pose);
+        driveBase.setFieldPosition(odometry);
+        double turnedMinX = Double.POSITIVE_INFINITY;
+        startTime = time;
+        while (pathingMgr.isActive() && time - startTime < 1500)
+        {
+            step(1, true);
+            turnedMinX = Math.min(turnedMinX, getPose().x);
+        }
+        check("backs out after it was turned", waitUntilAligned("turned", AT_HUB) && turnedMinX < AT_HUB.x - 15.0);
         pathingMgr.setAutoRejoin(0, 0.0, null);
 
         prepare(new TrcPose2d(111.0, AT_HUB.y, 0.0));

@@ -434,4 +434,17 @@ public class ChoreoPathTest
             sampleType + ",\"splits\":[0],\"samples\":[" + samples + "]}}");
     }   //write
 
+    /**
+     * This test checks that a name that can't be a file is reported like a missing file. Some are only wrong on
+     * Windows.
+     *
+     * @param name specifies the name.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "a|b", "Q:\\missing.traj", "\0"})
+    public void rejectsBadNames(String name)
+    {
+        assertThrows(IOException.class, () -> ChoreoPath.load(name));
+    }   //rejectsBadNames
+
 }   //class ChoreoPathTest

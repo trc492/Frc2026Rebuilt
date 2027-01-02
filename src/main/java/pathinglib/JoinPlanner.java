@@ -75,8 +75,9 @@ class JoinPlanner
     private static final double MAX_MISS_DISTANCE = 12.0;   // in inches
     private static final double MAX_MISS_TURN = 45.0;       // in degrees
     // The map keeps a distance from the obstacles that the trajectory may not keep. This close to the trajectory the
-    // robot may drive anyway.
-    private static final double MAX_PLANNED_DISTANCE = 4.0; // in inches
+    // robot may drive anyway, but only if it is turned like there. Otherwise a corner could hit the obstacle.
+    private static final double MAX_PLANNED_DISTANCE = 2.0; // in inches
+    private static final double MAX_PLANNED_TURN = 15.0;    // in degrees
     // How much of the acceleration of a wheel a turn can get while the robot wants to drive faster too. With a small
     // part the robot is faster, with a large one it is better at turning in time.
     private static final double[] TURN_SHARES = {0.15, 0.5};
@@ -146,15 +147,21 @@ class JoinPlanner
          *
          * @param otherX specifies the X position of the other place.
          * @param otherY specifies the Y position of the other place.
+         * @param otherHeading specifies the heading there.
          * @param maxDistance specifies the distance that is close.
+         * @param maxTurn specifies how different the heading may be.
          * @return true if one is, false otherwise.
          */
-        boolean isNear(double otherX, double otherY, double maxDistance)
+        boolean isNear(double otherX, double otherY, double otherHeading, double maxDistance, double maxTurn)
         {
             for (int i = 0; i < size; i++)
             {
                 double dx = x[i] - otherX, dy = y[i] - otherY;
-                if (dx*dx + dy*dy <= maxDistance*maxDistance) return true;
+                if (dx*dx + dy*dy <= maxDistance*maxDistance &&
+                    Math.abs(wrapAngle(heading[i] - otherHeading)) <= maxTurn)
+                {
+                    return true;
+                }
             }
             return false;
         }   //isNear
@@ -392,7 +399,7 @@ class JoinPlanner
                 wasFree = true;
             }
             else if ((wasFree || !isFreePlaceNear(x, y, startDepth)) &&
-                     !planned.isNear(x, y, MAX_PLANNED_DISTANCE))
+                     !planned.isNear(x, y, heading, MAX_PLANNED_DISTANCE, MAX_PLANNED_TURN))
             {
                 return;
             }

@@ -350,7 +350,7 @@ ChoreoLib only has the WPILib version changed. Replace both when there are build
    start where the robot will be 0.02 s later. If there is no answer after 0.1 s, the robot goes on as if there were
    no free way.
 9. The map keeps more distance from the hub than our paths do. A way back may go through a blocked place if the path
-   itself goes within 4 in of it.
+   itself goes within 2 in of it with about the same heading (15 degrees).
 
 Limits:
 - **A way back can skip a part of the path**, more if missing it costs less (step 5).
