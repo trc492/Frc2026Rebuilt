@@ -98,7 +98,7 @@ public class DefaultProfile
             .registerButtonAction(ButtonType.DpadRight, DriveBase.ButtonAction.LockHeadingRight)
             .registerButtonHandler(ButtonType.Back, this::cancelAllAndZeroCalibrate)
             .registerButtonAction(ButtonType.Start, Shooter.ButtonAction.ToggleGoalTracking);
-        if (robot.pathingMgr != null)
+        if (robot.driverAlign != null)
         {
             gamepad.getProfile(ID).setAnyButtonHandler(this::alignButtonEvent);
         }
@@ -115,7 +115,7 @@ public class DefaultProfile
     {
         if (button == ButtonType.A)
         {
-            if (pressed) robot.robotDriveBase.startClimbAlign(); else robot.robotDriveBase.cancelClimbAlign();
+            if (pressed) robot.robotDriveBase.startClimbAlign(); else robot.driverAlign.cancel();
         }
 
         return false;

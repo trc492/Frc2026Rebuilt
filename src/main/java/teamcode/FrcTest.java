@@ -444,6 +444,7 @@ public class FrcTest extends FrcTeleOp
             {
                 case TUNE_SUBSYSTEM:
                     lineNum = robot.robotDriveBase.displayTuneStatus(lineNum);
+                    if (robot.trajectoryTuner != null) lineNum = robot.trajectoryTuner.displayTuneStatus(lineNum);
                     lineNum = TrcSubsystem.displayCharacterizationStatus(lineNum);
                     break;
 

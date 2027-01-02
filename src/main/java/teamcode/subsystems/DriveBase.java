@@ -23,16 +23,9 @@
 package teamcode.subsystems;
 
 import com.ctre.phoenix6.StatusCode;
-import com.pathplanner.lib.config.ModuleConfig;
-import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.path.PathConstraints;
 
 import org.wpilib.driverstation.Alliance;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.system.DCMotor;
-import org.wpilib.math.util.UnitConversions;
-
-import java.io.IOException;
 
 import frclib.drivebase.FrcRobotBase;
 import frclib.drivebase.FrcRobotBase.LEDInfo;
@@ -45,6 +38,7 @@ import frclib.sensor.FrcEncoder.EncoderType;
 import pathinglib.PathPlannerSearch;
 import pathinglib.PathingMgr;
 import pathinglib.TrajectoryDrive;
+import pathinglib.TrajectoryTuner;
 import teamcode.FrcAuto;
 import teamcode.Robot;
 import teamcode.RobotParams;
@@ -204,44 +198,19 @@ public class DriveBase extends TrcDriveSubsystem
         }   //RebuiltRobotInfo
 
         /**
-         * This method creates the description of the robot for PathPlanner. It is a method, so that PathPlanner is not
-         * needed when it isn't used.
+         * This method describes the robot for the routes that are found during the match.
          *
-         * @return robot configuration.
+         * @return created parameters.
          */
-        private static RobotConfig createPathPlannerConfig()
+        private static PathPlannerSearch.Params createRouteParams()
         {
-            double x = UnitConversions.inchesToMeters(WHEEL_BASE_LENGTH/2.0);
-            double y = UnitConversions.inchesToMeters(WHEEL_BASE_WIDTH/2.0);
-            // Of a plate with the size of the robot and evenly spread mass.
-            double inertia = ROBOT_MASS/12.0*(
-                Math.pow(UnitConversions.inchesToMeters(ROBOT_LENGTH), 2.0) +
-                Math.pow(UnitConversions.inchesToMeters(ROBOT_WIDTH), 2.0));
-            double wheelRadius = UnitConversions.inchesToMeters(DRIVE_WHEEL_DIAMETER/2.0);
-            DCMotor motor = DCMotor.getKrakenX60Foc(1).withReduction(DRIVE_MOTOR_GEAR_RATIO);
-
-            return new RobotConfig(
-                ROBOT_MASS, inertia,
-                // Not MAX_WHEEL_VELOCITY: PathPlanner calculates the friction from this velocity and a full battery,
-                // which would leave nothing for acceleration. MAX_ROUTE_VELOCITY limits the routes.
-                new ModuleConfig(
-                    wheelRadius, motor.freeSpeed*wheelRadius, WHEEL_FRICTION, motor, DRIVE_STATOR_CURRENT_LIMIT, 1),
-                new Translation2d(x, y), new Translation2d(x, -y), new Translation2d(-x, y),
-                new Translation2d(-x, -y));
-        }   //createPathPlannerConfig
-
-        /**
-         * This method creates the limits of the routes that PathPlanner finds.
-         *
-         * @return limits for PathPlanner.
-         */
-        private static PathConstraints createPathPlannerConstraints()
-        {
-            return new PathConstraints(
-                UnitConversions.inchesToMeters(MAX_ROUTE_VELOCITY),
-                UnitConversions.inchesToMeters(MAX_ROUTE_ACCELERATION),
-                Math.toRadians(MAX_ROUTE_TURN_VELOCITY), Math.toRadians(MAX_ROUTE_TURN_ACCELERATION));
-        }   //createPathPlannerConstraints
+            return new PathPlannerSearch.Params()
+                .setRobot(ROBOT_MASS, ROBOT_LENGTH, ROBOT_WIDTH)
+                .setWheels(WHEEL_BASE_LENGTH, WHEEL_BASE_WIDTH, DRIVE_WHEEL_DIAMETER, WHEEL_FRICTION)
+                .setDriveMotor(DCMotor.getKrakenX60Foc(1), DRIVE_MOTOR_GEAR_RATIO, DRIVE_STATOR_CURRENT_LIMIT)
+                .setLimits(
+                    MAX_ROUTE_VELOCITY, MAX_ROUTE_ACCELERATION, MAX_ROUTE_TURN_VELOCITY, MAX_ROUTE_TURN_ACCELERATION);
+        }   //createRouteParams
 
     }   //class RebuiltRobotInfo
 
@@ -264,8 +233,6 @@ public class DriveBase extends TrcDriveSubsystem
     private final Robot robot;
     private final FrcRobotBase.RobotInfo robotInfo;
     private final FrcRobotBase robotBase;
-    private boolean aligning = false;
-    private boolean sticksReleased = false;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -320,20 +287,9 @@ public class DriveBase extends TrcDriveSubsystem
     public static PathingMgr createPathingMgr(
         String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive, PathingMgr.Params params)
     {
-        PathPlannerSearch routePlanner = null;
-
-        try
-        {
-            routePlanner = new PathPlannerSearch(
-                instanceName + ".search", RebuiltRobotInfo.createPathPlannerConfig(),
-                RebuiltRobotInfo.createPathPlannerConstraints());
-        }
-        catch (IOException e)
-        {
-            TrcDbgTrace.globalTraceErr(instanceName, "Finding a way is turned off: " + e.getMessage());
-        }
-
-        return new PathingMgr(instanceName, driveBase, trajectoryDrive, routePlanner, params);
+        return new PathingMgr(
+            instanceName, driveBase, trajectoryDrive,
+            PathPlannerSearch.createOrNull(instanceName + ".search", RebuiltRobotInfo.createRouteParams()), params);
     }   //createPathingMgr
 
     /**
@@ -350,34 +306,33 @@ public class DriveBase extends TrcDriveSubsystem
     }   //createPathingParams
 
     /**
-     * This method drives to the closer climb position of our alliance while the driver holds a button. It ends when the
-     * robot is there. It needs a PathingMgr.
+     * This method creates the object that tunes the gains of a TrajectoryDrive with the speeds of this robot.
+     *
+     * @param instanceName specifies the instance name, the names of the tune items start with it.
+     * @param driveBase specifies the drive base.
+     * @param trajectoryDrive specifies the object to tune.
+     * @return created object.
+     */
+    public static TrajectoryTuner createTrajectoryTuner(
+        String instanceName, TrcDriveBase driveBase, TrajectoryDrive trajectoryDrive)
+    {
+        return new TrajectoryTuner(
+            instanceName, driveBase, trajectoryDrive, RebuiltRobotInfo.MAX_ROUTE_VELOCITY,
+            RebuiltRobotInfo.MAX_ROUTE_ACCELERATION, RebuiltRobotInfo.MAX_ROUTE_TURN_VELOCITY,
+            RebuiltRobotInfo.MAX_ROUTE_TURN_ACCELERATION);
+    }   //createTrajectoryTuner
+
+    /**
+     * This method drives to the closer climb position of our alliance until the robot is there or the driver ends it
+     * (see DriverAlign).
      */
     public void startClimbAlign()
     {
-        TrcPose2d robotPose = robotBase.driveBase.getFieldPosition();
-        TrcPose2d depotPose = robot.adjustPoseByAlliance(
-            FrcAuto.autoChoices.alliance, RobotParams.Game.BLUE_DEPOT_CLIMB_POSE);
-        TrcPose2d outpostPose = robot.adjustPoseByAlliance(
-            FrcAuto.autoChoices.alliance, RobotParams.Game.BLUE_OUTPOST_CLIMB_POSE);
-
-        sticksReleased = false;
-        aligning = robot.pathingMgr.alignToPose(
-            null, robotPose.distanceTo(depotPose) < robotPose.distanceTo(outpostPose)? depotPose: outpostPose,
-            CLIMB_APPROACH_OFFSET, null, ALIGN_TIMEOUT);
+        robot.driverAlign.start(
+            CLIMB_APPROACH_OFFSET, ALIGN_TIMEOUT,
+            robot.adjustPoseByAlliance(FrcAuto.autoChoices.alliance, RobotParams.Game.BLUE_DEPOT_CLIMB_POSE),
+            robot.adjustPoseByAlliance(FrcAuto.autoChoices.alliance, RobotParams.Game.BLUE_OUTPOST_CLIMB_POSE));
     }   //startClimbAlign
-
-    /**
-     * This method ends what startClimbAlign is doing, so that the driver can drive again.
-     */
-    public void cancelClimbAlign()
-    {
-        if (aligning)
-        {
-            aligning = false;
-            robot.pathingMgr.cancel();
-        }
-    }   //cancelClimbAlign
 
     /**
      * This method returns the created RobotInfo object.
@@ -512,8 +467,7 @@ public class DriveBase extends TrcDriveSubsystem
     }   //onDriveOrientationSet
 
     /**
-     * This method is called to drive the robot with the sticks. A driver who moves them gets the control back from
-     * startClimbAlign. They may still be moved from before when it starts, so they must have been released once.
+     * This method is called to drive the robot with the sticks. Moving them also ends the alignment.
      *
      * @param action specifies the analog action.
      * @param inputs specifies the values of the sticks.
@@ -521,22 +475,22 @@ public class DriveBase extends TrcDriveSubsystem
     @Override
     public void subsystemControl(AnalogAction action, double... inputs)
     {
-        if (aligning)
-        {
-            boolean moved = false;
-
-            for (double input: inputs) moved |= input != 0.0;
-            if (!moved)
-            {
-                sticksReleased = true;
-            }
-            else if (sticksReleased)
-            {
-                cancelClimbAlign();
-            }
-        }
+        if (robot.driverAlign != null) robot.driverAlign.updateSticks(inputs);
         super.subsystemControl(action, inputs);
     }   //subsystemControl
+
+    /**
+     * This method stops the robot if it is driving by itself for a tune item, also one of the TrajectoryDrive.
+     *
+     * @return true if the robot was driving for a tune item, false otherwise.
+     */
+    @Override
+    public boolean stopTuneDriving()
+    {
+        boolean stopped = robot.trajectoryTuner != null && robot.trajectoryTuner.stop();
+
+        return super.stopTuneDriving() || stopped;
+    }   //stopTuneDriving
 
     //
     // Implements TrcSubsystem abstract methods.

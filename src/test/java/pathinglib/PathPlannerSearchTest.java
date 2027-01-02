@@ -29,10 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.pathplanner.lib.config.ModuleConfig;
-import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.path.PathConstraints;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,27 +78,25 @@ public class PathPlannerSearchTest
     public static void setUpAll() throws IOException
     {
         TrcPeriodicThread.setRobotInitialized(true);
-        search = createSearch(5.4);
+        search = createSearch(55.0);
     }   //setUpAll
 
     /**
      * This method creates the object to test.
      *
-     * @param maxDriveVelocity specifies the max drive velocity for PathPlanner in meters per second.
+     * @param statorCurrentLimit specifies the current limit of the drive motors in amps.
      * @return created object.
      * @throws IOException if the map can't be read.
      */
-    private static PathPlannerSearch createSearch(double maxDriveVelocity) throws IOException
+    private static PathPlannerSearch createSearch(double statorCurrentLimit) throws IOException
     {
         return new PathPlannerSearch(
             "testSearch",
-            new RobotConfig(
-                60.0, 7.5,
-                new ModuleConfig(
-                    0.0493, maxDriveVelocity, 1.0, DCMotor.getKrakenX60Foc(1).withReduction(5.51), 55.0, 1),
-                new Translation2d(0.28, 0.28), new Translation2d(0.28, -0.28), new Translation2d(-0.28, 0.28),
-                new Translation2d(-0.28, -0.28)),
-            new PathConstraints(MAX_VELOCITY*0.0254, MAX_VELOCITY*0.0254, 5.0, 10.0));
+            new PathPlannerSearch.Params()
+                .setRobot(60.0, 34.0, 34.0)
+                .setWheels(22.0, 22.0, 3.88, 1.0)
+                .setDriveMotor(DCMotor.getKrakenX60Foc(1), 5.51, statorCurrentLimit)
+                .setLimits(MAX_VELOCITY, MAX_VELOCITY, 286.0, 573.0));
     }   //createSearch
 
     /**
@@ -420,7 +414,10 @@ public class PathPlannerSearchTest
     @Test
     public void rejectsWeakRobot()
     {
-        assertThrows(IllegalArgumentException.class, () -> createSearch(4.4));
+        assertThrows(IllegalArgumentException.class, () -> createSearch(1.0));
+        // Nothing was set.
+        assertThrows(
+            IllegalArgumentException.class, () -> new PathPlannerSearch("testSearch", new PathPlannerSearch.Params()));
     }   //rejectsWeakRobot
 
     /**

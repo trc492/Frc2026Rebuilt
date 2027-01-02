@@ -39,10 +39,11 @@ import trclib.pathdrive.TrcPose2d;
 public class ApproachTest
 {
     private static final TrcPose2d STOPPED = new TrcPose2d();
+    private static final TrapezoidProfile.Constraints TURN_LIMITS = new TrapezoidProfile.Constraints(90.0, 270.0);
     // The robot faces +Y at the target, and drives there from 24 inches behind.
     private final Approach approach = new Approach(
         new TrcPose2d(100.0, 50.0, 90.0), new TrcPose2d(-24.0, 0.0, 0.0),
-        new TrapezoidProfile.Constraints(30.0, 60.0));
+        new TrapezoidProfile.Constraints(30.0, 60.0), TURN_LIMITS);
 
     /**
      * This test checks where the approach starts.
@@ -124,7 +125,8 @@ public class ApproachTest
         HolonomicTrajectory trajectory =
             approach.createTrajectory(new TrcPose2d(100.0, 50.0, 90.0), STOPPED);
         Approach noLength = new Approach(
-            new TrcPose2d(100.0, 50.0, 90.0), STOPPED, new TrapezoidProfile.Constraints(30.0, 60.0));
+            new TrcPose2d(100.0, 50.0, 90.0), STOPPED, new TrapezoidProfile.Constraints(30.0, 60.0),
+            TURN_LIMITS);
 
         assertTrue(trajectory.duration() > 0.0 && trajectory.duration() < 0.1);
         assertTrue(noLength.canStartFrom(new TrcPose2d(100.5, 50.5, 90.0), STOPPED));

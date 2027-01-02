@@ -300,7 +300,8 @@ point isn't better.
   `TrcSubsystem` describes the steps. `DriveBase.X`, `.Y` and `.Turn` tune the Pure Pursuit drive: the robot moves!
   `DriveBase.Characterize` measures the drive velocity gains, `.SteerZero` calibrates the steer zeros and
   `.SteerManualTunePid` tunes the steering while the robot rolls. `TrcDriveSubsystem` describes them. While the robot
-  drives by itself, any button of the driver stops it.
+  drives by itself, any button of the driver stops it. `TrajectoryDrive.X`, `.Y` and `.Turn` tune the Choreo follower,
+  see section 8 of `PATHINGLIB.md`.
 - **Characterization:** a tune item with `.Characterize` at the end (e.g. `Shooter.TurretMotor.Characterize`) lets the
   robot measure the gains of a mechanism. Load it, then press Start: the mechanism moves by itself! Any button of either
   gamepad stops it. When it is done, the dashboard shows the item of the motor with the new gains, and Start tries them.

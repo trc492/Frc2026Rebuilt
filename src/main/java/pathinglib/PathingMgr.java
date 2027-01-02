@@ -265,6 +265,8 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
     // pull it back too fast for a place next to an obstacle.
     private static final double MAX_APPROACH_ERROR = 3.0;   // in inches
     private static final double APPROACH_INTERVAL = 0.1;    // in seconds
+    private static final TrapezoidProfile.Constraints APPROACH_TURN_LIMITS =
+        new TrapezoidProfile.Constraints(90.0, 270.0);      // in degrees and seconds
     // A camera measures the target of an approach a bit differently each time. The robot drives to the average of about
     // this time, or it would never settle.
     private static final double TARGET_FILTER_TIME = 0.25;  // in seconds
@@ -493,7 +495,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
         if (started)
         {
             this.approachOffset = approachOffset.clone();
-            approach = new Approach(targetPose, approachOffset, approachLimits);
+            approach = new Approach(targetPose, approachOffset, approachLimits, APPROACH_TURN_LIMITS);
             averageTargetPose = targetPose.clone();
             averageTime = TrcTimer.getCurrentTime();
             // The driver may have been driving until now.
@@ -652,7 +654,7 @@ public class PathingMgr extends TrcAutoTask<PathingMgr.State>
                 MIN_APPROACH_TURN) &&
             (!approaching || elapsedTime >= APPROACH_INTERVAL))
         {
-            approach = new Approach(averageTargetPose, approachOffset, approachLimits);
+            approach = new Approach(averageTargetPose, approachOffset, approachLimits, APPROACH_TURN_LIMITS);
             if (approaching)
             {
                 // Go on from where the robot should be now, so that it doesn't jerk.

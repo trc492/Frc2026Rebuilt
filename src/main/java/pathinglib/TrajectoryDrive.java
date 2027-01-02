@@ -174,6 +174,10 @@ public class TrajectoryDrive
     // When the robot got too far away in the last drive, in seconds since its start. Negative if it didn't.
     private double offPathTime = -1.0;
     private double positionError = 0.0;
+    private double headingError = 0.0;
+    // The largest errors of the last drive.
+    private double largestPositionError = 0.0;
+    private double largestHeadingError = 0.0;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -261,6 +265,9 @@ public class TrajectoryDrive
             this.headingTolerance = headingTolerance;
             offPathTime = -1.0;
             positionError = 0.0;
+            headingError = 0.0;
+            largestPositionError = 0.0;
+            largestHeadingError = 0.0;
             startTime = TrcTimer.getCurrentTime();
             timedOutTime = timeout > 0.0? startTime + timeout: Double.POSITIVE_INFINITY;
             driveTaskObj.registerTask(TrcTaskMgr.TaskType.OUTPUT_TASK);
@@ -289,11 +296,41 @@ public class TrajectoryDrive
     }   //getOffPathTime
 
     /**
+     * This method returns how strongly a position error is corrected.
+     *
+     * @return velocity in inches per second for each inch of error.
+     */
+    synchronized double getPositionKp()
+    {
+        return params.positionKp;
+    }   //getPositionKp
+
+    /**
+     * This method returns how strongly a heading error is corrected.
+     *
+     * @return turn rate in degrees per second for each degree of error.
+     */
+    synchronized double getHeadingKp()
+    {
+        return params.headingKp;
+    }   //getHeadingKp
+
+    /**
+     * This method returns how far ahead of the planned velocity the robot is told to drive.
+     *
+     * @return time in seconds.
+     */
+    synchronized double getAccelerationTime()
+    {
+        return params.accelerationTime;
+    }   //getAccelerationTime
+
+    /**
      * This method returns the position tolerance of a normal drive.
      *
      * @return position tolerance in inches.
      */
-    double getPositionTolerance()
+    synchronized double getPositionTolerance()
     {
         return params.positionTolerance;
     }   //getPositionTolerance
@@ -303,10 +340,96 @@ public class TrajectoryDrive
      *
      * @return heading tolerance in degrees.
      */
-    double getHeadingTolerance()
+    synchronized double getHeadingTolerance()
     {
         return params.headingTolerance;
     }   //getHeadingTolerance
+
+    /**
+     * This method changes how the position is corrected until the robot program restarts, for tuning.
+     *
+     * @param positionKp specifies the velocity in inches per second for each inch of position error.
+     * @param accelerationTime specifies the time in seconds that the wheels are behind.
+     * @param positionTolerance specifies the position tolerance in inches.
+     * @return true if the values are used, false if one of them is invalid and nothing changed.
+     */
+    synchronized boolean tunePosition(double positionKp, double accelerationTime, double positionTolerance)
+    {
+        boolean valid =
+            Double.isFinite(positionKp) && positionKp > 0.0 && Double.isFinite(accelerationTime) &&
+            accelerationTime >= 0.0 && Double.isFinite(positionTolerance) && positionTolerance > 0.0;
+
+        if (valid)
+        {
+            params.positionKp = positionKp;
+            params.accelerationTime = accelerationTime;
+            params.positionTolerance = positionTolerance;
+        }
+
+        return valid;
+    }   //tunePosition
+
+    /**
+     * This method changes how the heading is corrected until the robot program restarts, for tuning.
+     *
+     * @param headingKp specifies the turn rate in degrees per second for each degree of heading error.
+     * @param headingTolerance specifies the heading tolerance in degrees.
+     * @return true if the values are used, false if one of them is invalid and nothing changed.
+     */
+    synchronized boolean tuneHeading(double headingKp, double headingTolerance)
+    {
+        boolean valid =
+            Double.isFinite(headingKp) && headingKp > 0.0 && Double.isFinite(headingTolerance) &&
+            headingTolerance > 0.0;
+
+        if (valid)
+        {
+            params.headingKp = headingKp;
+            params.headingTolerance = headingTolerance;
+        }
+
+        return valid;
+    }   //tuneHeading
+
+    /**
+     * This method returns where the robot should be now, or where it should have been at the end of the last drive.
+     *
+     * @return field pose in inches and degrees.
+     */
+    synchronized TrcPose2d getTargetPose()
+    {
+        return targetPose.clone();
+    }   //getTargetPose
+
+    /**
+     * This method returns how far the heading of the robot is from where it should be now.
+     *
+     * @return difference in degrees, never negative.
+     */
+    synchronized double getHeadingError()
+    {
+        return headingError;
+    }   //getHeadingError
+
+    /**
+     * This method returns how far the robot was from where it should be at most in the last drive.
+     *
+     * @return distance in inches.
+     */
+    synchronized double getLargestPositionError()
+    {
+        return largestPositionError;
+    }   //getLargestPositionError
+
+    /**
+     * This method returns how far the heading was from where it should be at most in the last drive.
+     *
+     * @return difference in degrees.
+     */
+    synchronized double getLargestHeadingError()
+    {
+        return largestHeadingError;
+    }   //getLargestHeadingError
 
     /**
      * This method returns how far the robot is from where it should be now.
@@ -408,7 +531,9 @@ public class TrajectoryDrive
             TrcPose2d robotPose = driveBase.getFieldPosition();
             setpoint.update(trajectory.getSamples(), elapsedTime);
             positionError = setpoint.getPositionError(robotPose);
-            double headingError = Math.abs(setpoint.getHeadingError(robotPose));
+            headingError = Math.abs(setpoint.getHeadingError(robotPose));
+            largestPositionError = Math.max(largestPositionError, positionError);
+            largestHeadingError = Math.max(largestHeadingError, headingError);
             boolean timedOut = currTime >= timedOutTime;
             // A trajectory that ends while moving has nowhere to settle, driving on would leave its end.
             boolean done =

@@ -33,8 +33,10 @@ import org.wpilib.vision.stream.CameraServer;
 
 import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcRobot;
+import pathinglib.DriverAlign;
 import pathinglib.PathingMgr;
 import pathinglib.TrajectoryDrive;
+import pathinglib.TrajectoryTuner;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
@@ -81,7 +83,9 @@ public class Robot extends FrcRobot
     public DriveBase robotDriveBase;
     // Null if it is off or there is no drive base.
     public TrajectoryDrive trajectoryDrive;
+    public TrajectoryTuner trajectoryTuner;
     public PathingMgr pathingMgr;
+    public DriverAlign driverAlign;
     // Miscellaneous hardware.
     public LEDIndicator ledIndicator;
     // Vision.
@@ -188,12 +192,15 @@ public class Robot extends FrcRobot
         {
             trajectoryDrive = new TrajectoryDrive(
                 "trajectoryDrive", robotBase.driveBase, DriveBase.RebuiltRobotInfo.trajectoryDriveParams);
+            trajectoryTuner = DriveBase.createTrajectoryTuner(
+                "TrajectoryDrive", robotBase.driveBase, trajectoryDrive);
             if (RobotParams.Preferences.usePathfinding)
             {
                 pathingMgr = DriveBase.createPathingMgr(
                     "pathingMgr", robotBase.driveBase, trajectoryDrive,
                     DriveBase.createPathingParams(DriveBase.RebuiltRobotInfo.JOIN_ACCELERATION));
                 pathingMgr.setAutoRejoin(MAX_REJOINS, REJOIN_EXTRA_TIME, this::relocalizeAfterPush);
+                driverAlign = new DriverAlign(robotBase.driveBase, pathingMgr);
             }
         }
 

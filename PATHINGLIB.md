@@ -82,6 +82,8 @@ flowchart TD
 | `JoinSearch` | Calculates the way of a moving robot into a path on its own thread | New |
 | `JoinPlanner` | The calculation for `JoinSearch`: simulates many ways back and returns the best one | New |
 | `Approach` | The slow straight drive to a target next to an obstacle, for `alignToPose` | New |
+| `DriverAlign` | Lines up with the closest target while the driver holds a button | New |
+| `TrajectoryTuner` | Tunes the gains of `TrajectoryDrive` in Test mode | New |
 | `StartPoseCheck` | Tells people before a match how to move the robot to its start pose. Never drives | New |
 
 `PathingMgr` uses `TrajectoryDrive` without changing it. The robot's numbers for PathPlanner are in `DriveBase`.
@@ -382,9 +384,9 @@ it in two parts, in TeleOp from any place or in Auto:
 
 1. **A route to the start of the straight part.** The caller says where that is, seen from the robot at the target. The
    map must be free there. A robot that is in front of the target already skips this part.
-2. **A slow straight drive to the target** (`Approach`), at most 30 in/s (`setApproach`). Three motion profiles of WPILib
-   (`TrapezoidProfile`) plan the distance, the error to the side and the turn. `TrajectoryDrive` drives them and
-   corrects the error, like a `ProfiledPIDController`. It is done within 0.5 in and 1 degree, almost at rest.
+2. **A slow straight drive to the target** (`Approach`), at most 30 in/s (`setApproach`). Three motion profiles of
+   WPILib (`TrapezoidProfile`) plan the distance, the error to the side and the turn. `TrajectoryDrive` drives them
+   and corrects the error, like a `ProfiledPIDController`. It is done within 0.5 in and 1 degree, almost at rest.
 
 - The closer the robot is to the target, the less it may be off to the side, or it could hit what is next to it. If it
   is pushed too far, it backs out and tries again. This counts as a try of `setAutoRejoin`. Without that, the result is
@@ -395,12 +397,44 @@ it in two parts, in TeleOp from any place or in Auto:
 - The robot can't be closer to the target than its position is right, so **the cameras must see AprilTags on the way**.
   In the simulator, with a position that was up to 3 in wrong in each direction at the start, it ended at most 0.3 in
   off if the cameras faced the tags at the target. If the turret looked somewhere else, it was up to 4 in off.
-- A correction by the cameras during the straight part can look like a push. In 2 of 263 tries with a wrong position, the
-  robot used up its tries and stopped with `OFF_PATH`.
+- A correction by the cameras during the straight part can look like a push. In 2 of 263 tries with a wrong position,
+  the robot used up its tries and stopped with `OFF_PATH`.
 
-On this robot, the driver holds A to drive to the closer climb position, if `usePathfinding` is on. Releasing A ends it.
-Moving a stick ends it too, but the stick must have been released once since A was pressed. The climb poses in
-`RobotParams` are still estimates.
+`DriverAlign` does this for a driver: it takes the closest of several targets, and gives the control back when the button
+is released or a stick is moved. The stick must have been released once since the button was pressed. On this robot,
+the driver holds A to drive to the closer climb position, if `usePathfinding` is on. The climb poses in `RobotParams`
+are still estimates.
+
+### Tuning TrajectoryDrive
+`TrajectoryTuner` adds three items to the Tune Subsystem test. **The robot moves, with the speed of a route.** Turn on
+`useChoreoPaths` first. Get the gains of the wheels right before this, with `DriveBase.Characterize`.
+
+| Item | Moves | Kp on the dashboard | Ka on the dashboard |
+| --- | --- | --- | --- |
+| `TrajectoryDrive.X` | Forward and back | Position gain, the same for X and Y | Acceleration time |
+| `TrajectoryDrive.Y` | Left and right | Position gain, the same for X and Y | Acceleration time |
+| `TrajectoryDrive.Turn` | Turns in place | Heading gain | Not used |
+
+1. Choose the Tune Subsystem test, write the name of the item on the dashboard, and start Test mode.
+2. The operator presses AltFunc+Start. It shows the gains, and the robot pose becomes the origin.
+3. Start or DpadUp drives to the target, 60 in or 90 degrees by default. DpadDown drives back. Back stops, and so does
+   any button of the driver. The target is on the dashboard too, the robot needs at least that much room.
+4. The dashboard shows how far the robot was off at most, how far at the end, and how much later than planned it was
+   done. The graph shows the planned and the real position.
+5. Change Kp and drive again. Too low: it is far off, and late at the end. Too high: it shakes. The new values are
+   used for all paths until the robot program restarts, so copy good ones to `trajectoryDriveParams`.
+
+### Using it on another robot
+Copy the `pathinglib` folder and the map in `deploy/pathplanner`. `teamcode` only needs the numbers of the robot and a
+few lines. `DriveBase` and `Robot` of this robot show all of it:
+
+| What | Where it is set |
+| --- | --- |
+| Gains, max turn velocity | `TrajectoryDrive.Params` |
+| Mass, size, wheels, motors, speed of the routes | `PathPlannerSearch.Params`, in inches, degrees and kg |
+| How hard it turns back into a path, speed of an approach | `PathingMgr.Params` |
+| What to create once at boot | `TrajectoryDrive`, `TrajectoryTuner`, `PathPlannerSearch`, `PathingMgr`, `DriverAlign` |
+| Target poses and buttons | Robot code, they are different in each season |
 
 ## 9. When something goes wrong
 
@@ -457,9 +491,9 @@ An auto must have an answer for every result that isn't `COMPLETED`, for example
 | Test mode choice "Pathfind Drive" | Compiled only |
 | Robot | **Not tested** |
 
-`PathingRunner` drives around the hub, aligns to a place next to it, follows a moving target, leaves a Choreo path and
-finishes it, and checks cancel, timeout, bad targets, a wrong start, disabling, ownership, a big push, and a planner
-that never answers.
+`PathingRunner` tunes `TrajectoryDrive`, drives around the hub, aligns to a place next to it, follows a moving target,
+leaves a Choreo path and finishes it, and checks cancel, timeout, bad targets, a wrong start, disabling, ownership, a
+big push, and a planner that never answers.
 
 - In `web` and `recovery`, the odometry doesn't know about a push. Only the simulated cameras can correct it, with the
   errors of real ones. The pushes in `trajectory` and `pathing` are told to the odometry, to test driving alone.

@@ -41,6 +41,7 @@ import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisAccelerations;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.trajectory.HolonomicSample;
 import org.wpilib.math.trajectory.HolonomicTrajectory;
 import org.wpilib.math.trajectory.TrapezoidProfile;
@@ -72,6 +73,140 @@ import trclib.timer.TrcTimer;
  */
 public class PathPlannerSearch implements RoutePlanner
 {
+    /**
+     * This class describes a robot with four swerve modules and one drive motor in each. All of it must be set.
+     */
+    public static class Params
+    {
+        private double mass = 0.0, robotLength = 0.0, robotWidth = 0.0;
+        private double wheelBaseLength = 0.0, wheelBaseWidth = 0.0, wheelDiameter = 0.0, wheelFriction = 0.0;
+        private DCMotor driveMotor = null;
+        private double gearRatio = 0.0, statorCurrentLimit = 0.0;
+        private double maxVelocity = 0.0, maxAcceleration = 0.0, maxTurnVelocity = 0.0, maxTurnAcceleration = 0.0;
+
+        /**
+         * This method sets the size and the weight of the robot.
+         *
+         * @param mass specifies the mass in kg, with battery and bumpers.
+         * @param length specifies the length in inches, with bumpers.
+         * @param width specifies the width in inches, with bumpers.
+         * @return this object for chaining.
+         */
+        public Params setRobot(double mass, double length, double width)
+        {
+            this.mass = mass;
+            this.robotLength = length;
+            this.robotWidth = width;
+            return this;
+        }   //setRobot
+
+        /**
+         * This method sets the wheels.
+         *
+         * @param wheelBaseLength specifies the distance between the front and back wheels in inches.
+         * @param wheelBaseWidth specifies the distance between the left and right wheels in inches.
+         * @param wheelDiameter specifies the diameter of a wheel in inches.
+         * @param wheelFriction specifies the coefficient of friction on the carpet.
+         * @return this object for chaining.
+         */
+        public Params setWheels(
+            double wheelBaseLength, double wheelBaseWidth, double wheelDiameter, double wheelFriction)
+        {
+            this.wheelBaseLength = wheelBaseLength;
+            this.wheelBaseWidth = wheelBaseWidth;
+            this.wheelDiameter = wheelDiameter;
+            this.wheelFriction = wheelFriction;
+            return this;
+        }   //setWheels
+
+        /**
+         * This method sets the drive motor of a wheel.
+         *
+         * @param driveMotor specifies the motor without gears, e.g. DCMotor.getKrakenX60Foc(1).
+         * @param gearRatio specifies the turns of the motor for one turn of the wheel.
+         * @param statorCurrentLimit specifies the stator current limit in amps.
+         * @return this object for chaining.
+         */
+        public Params setDriveMotor(DCMotor driveMotor, double gearRatio, double statorCurrentLimit)
+        {
+            this.driveMotor = driveMotor;
+            this.gearRatio = gearRatio;
+            this.statorCurrentLimit = statorCurrentLimit;
+            return this;
+        }   //setDriveMotor
+
+        /**
+         * This method sets how fast the routes may be.
+         *
+         * @param maxVelocity specifies the highest velocity in inches per second.
+         * @param maxAcceleration specifies the highest acceleration in inches per second squared.
+         * @param maxTurnVelocity specifies the highest turn rate in degrees per second.
+         * @param maxTurnAcceleration specifies the highest turn acceleration in degrees per second squared.
+         * @return this object for chaining.
+         */
+        public Params setLimits(
+            double maxVelocity, double maxAcceleration, double maxTurnVelocity, double maxTurnAcceleration)
+        {
+            this.maxVelocity = maxVelocity;
+            this.maxAcceleration = maxAcceleration;
+            this.maxTurnVelocity = maxTurnVelocity;
+            this.maxTurnAcceleration = maxTurnAcceleration;
+            return this;
+        }   //setLimits
+
+        /**
+         * This method checks that everything was set.
+         *
+         * @return true if it was, false if something is missing or not positive.
+         */
+        private boolean isComplete()
+        {
+            return mass > 0.0 && robotLength > 0.0 && robotWidth > 0.0 && wheelBaseLength > 0.0 &&
+                   wheelBaseWidth > 0.0 && wheelDiameter > 0.0 && wheelFriction > 0.0 && driveMotor != null &&
+                   gearRatio > 0.0 && statorCurrentLimit > 0.0 && maxVelocity > 0.0 && maxAcceleration > 0.0 &&
+                   maxTurnVelocity > 0.0 && maxTurnAcceleration > 0.0;
+        }   //isComplete
+
+        /**
+         * This method creates the description of the robot for PathPlanner.
+         *
+         * @return robot configuration.
+         */
+        private RobotConfig createRobotConfig()
+        {
+            double x = UnitConversions.inchesToMeters(wheelBaseLength/2.0);
+            double y = UnitConversions.inchesToMeters(wheelBaseWidth/2.0);
+            // Of a plate with the size of the robot and evenly spread mass.
+            double inertia = mass/12.0*(
+                Math.pow(UnitConversions.inchesToMeters(robotLength), 2.0) +
+                Math.pow(UnitConversions.inchesToMeters(robotWidth), 2.0));
+            double wheelRadius = UnitConversions.inchesToMeters(wheelDiameter/2.0);
+            DCMotor motor = driveMotor.withReduction(gearRatio);
+
+            return new RobotConfig(
+                mass, inertia,
+                // Not the real max velocity of the robot: PathPlanner calculates the friction from this velocity and a
+                // full battery, which would leave nothing for acceleration. setLimits limits the routes.
+                new ModuleConfig(
+                    wheelRadius, motor.freeSpeed*wheelRadius, wheelFriction, motor, statorCurrentLimit, 1),
+                new Translation2d(x, y), new Translation2d(x, -y), new Translation2d(-x, y),
+                new Translation2d(-x, -y));
+        }   //createRobotConfig
+
+        /**
+         * This method creates the limits of the routes for PathPlanner.
+         *
+         * @return limits.
+         */
+        private PathConstraints createConstraints()
+        {
+            return new PathConstraints(
+                UnitConversions.inchesToMeters(maxVelocity), UnitConversions.inchesToMeters(maxAcceleration),
+                Math.toRadians(maxTurnVelocity), Math.toRadians(maxTurnAcceleration));
+        }   //createConstraints
+
+    }   //class Params
+
     private static final long THREAD_INTERVAL = 10;             // in msec
     // Real time, also in a simulation that is faster: PathPlanner searches on a thread of its own.
     private static final long MAX_SEARCH_NANOS = 500_000_000L;
@@ -123,26 +258,29 @@ public class PathPlannerSearch implements RoutePlanner
      * Constructor: Creates an instance of the object. It reads a file, so create it when the robot program starts.
      *
      * @param instanceName specifies the instance name.
-     * @param robotConfig specifies the mass, wheels and motors of the robot for PathPlanner.
-     * @param constraints specifies the highest velocities and accelerations of a route for PathPlanner.
+     * @param params specifies the robot and the limits of the routes.
      * @throws IOException if the map is missing or damaged. PathPlanner would plan as if the field were empty.
-     * @throws IllegalArgumentException if PathPlanner thinks that the robot is too weak to drive.
+     * @throws IllegalArgumentException if a parameter is missing, or the robot is too weak to drive.
      */
-    public PathPlannerSearch(String instanceName, RobotConfig robotConfig, PathConstraints constraints)
-        throws IOException
+    public PathPlannerSearch(String instanceName, Params params) throws IOException
     {
+        if (!params.isComplete())
+        {
+            throw new IllegalArgumentException(instanceName + ": all parameters must be set and positive.");
+        }
+
         this.instanceName = instanceName;
-        this.robotConfig = robotConfig;
-        this.constraints = constraints;
+        this.robotConfig = params.createRobotConfig();
+        this.constraints = params.createConstraints();
         durationEntry = new TrcDataLog.DoubleEntry(instanceName + "/duration", "s");
 
-        // PathPlanner takes the motor current at the max drive velocity for friction. If the current limit leaves
+        // PathPlanner takes the motor current at the highest motor speed for friction. If the current limit leaves
         // nothing for acceleration, its routes would take no time at all.
         ModuleConfig wheels = robotConfig.moduleConfig;
         if (wheels.driveMotor.getTorque(wheels.driveCurrentLimit) <= wheels.torqueLoss)
         {
             throw new IllegalArgumentException(
-                instanceName + ": the drive current limit is too low for the max drive velocity.");
+                instanceName + ": the stator current limit is too low to drive.");
         }
 
         Path mapFile = Filesystem.getDeployDirectory().toPath().resolve("pathplanner").resolve("navgrid.json");
@@ -178,6 +316,29 @@ public class PathPlannerSearch implements RoutePlanner
         searchThread.setProcessingInterval(THREAD_INTERVAL);
         searchThread.setTaskEnabled(true);
     }   //PathPlannerSearch
+
+    /**
+     * This method creates an instance of the object for a robot that must also work without the map of the field.
+     *
+     * @param instanceName specifies the instance name.
+     * @param params specifies the robot and the limits of the routes.
+     * @return created object, null if the map can't be read. Then PathingMgr only drives planned trajectories.
+     */
+    public static PathPlannerSearch createOrNull(String instanceName, Params params)
+    {
+        PathPlannerSearch search = null;
+
+        try
+        {
+            search = new PathPlannerSearch(instanceName, params);
+        }
+        catch (IOException e)
+        {
+            TrcDbgTrace.globalTraceErr(instanceName, "Finding a way is turned off: " + e.getMessage());
+        }
+
+        return search;
+    }   //createOrNull
 
     /**
      * This method searches between the first and the last free place of the map and drops the result. The first search

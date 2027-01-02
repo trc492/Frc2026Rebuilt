@@ -43,10 +43,12 @@ import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.subsystems.DriveBase;
 import trclib.drivebase.TrcDriveBase;
+import trclib.driverio.TrcDashboard;
 import trclib.pathdrive.TrcPose2d;
 import trclib.robotcore.TrcEvent;
 import trclib.simulation.TrcSimulator;
 import trclib.subsystem.TrcDriveSubsystem;
+import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcTimer;
 
 /**
@@ -72,9 +74,11 @@ final class PathingRunner
     private final Robot robot;
     private final TrcDriveBase driveBase;
     private final PathingMgr pathingMgr;
+    private final TrcDashboard dashboard = TrcDashboard.getInstance();
     private final TrcEvent event = new TrcEvent("simPathingEvent");
     private int time = 0;                                       // in msec
     private double minHubDistance = Double.POSITIVE_INFINITY;
+    private double maxTuneError = 0.0;                          // in inches or degrees
 
     /**
      * Constructor: Creates an instance of the object.
@@ -107,6 +111,7 @@ final class PathingRunner
 
         HolonomicTrajectory trajectory = ChoreoPath.load("DcmpOutpostNeutral").trajectory();
 
+        if (robot.trajectoryTuner != null) checkTuning();
         checkRoutes();
         checkMovingStart();
         checkRejoin(trajectory);
@@ -118,8 +123,111 @@ final class PathingRunner
         check("stays away from the hubs", minHubDistance >= MIN_HUB_DISTANCE);
         // These go to the hub, so they come last.
         checkAlign();
-        if (robot.pathingMgr != null) checkDriverAlign();
+        if (robot.driverAlign != null) checkDriverAlign();
     }   //run
+
+    /**
+     * This method tunes the TrajectoryDrive of the robot like the operator does in Test mode.
+     */
+    private void checkTuning()
+    {
+        TrcPose2d start = new TrcPose2d(300.0, 80.0, 90.0);
+
+        prepare(start);
+        for (Tuning tuning: new Tuning[] {
+                new Tuning("X", new TrcPose2d(300.0, 140.0, 90.0)),
+                new Tuning("Y", new TrcPose2d(240.0, 80.0, 90.0)),
+                new Tuning("Turn", new TrcPose2d(300.0, 80.0, 180.0))})
+        {
+            String item = robot.trajectoryTuner + "." + tuning.name;
+
+            TrcSubsystem.loadTuneParams(item);
+            double kp = dashboard.getNumber(TrcSubsystem.DBKEY_TUNE_KP, 0.0);
+            boolean there = tune(TrcSubsystem.TuneAction.GoToTarget, item, tuning.target);
+            double error = maxTuneError;
+            boolean back = tune(TrcSubsystem.TuneAction.NextTargetDown, item, start);
+            // With a much smaller gain the robot must follow worse, or the gain isn't used.
+            dashboard.putNumber(TrcSubsystem.DBKEY_TUNE_KP, kp/10.0);
+            tune(TrcSubsystem.TuneAction.GoToTarget, item, tuning.target);
+            double errorWithSmallKp = maxTuneError;
+            dashboard.putNumber(TrcSubsystem.DBKEY_TUNE_KP, kp);
+            tune(TrcSubsystem.TuneAction.NextTargetDown, item, start);
+            PathingMain.out.printf(
+                "SimPathing tuning %s: Kp=%.1f error=%.2f, Kp=%.1f error=%.2f%n", tuning.name, kp, error, kp/10.0,
+                errorWithSmallKp);
+            check("tunes " + tuning.name, kp > 1.0 && there && back && errorWithSmallKp > error*1.1);
+        }
+
+        String item = robot.trajectoryTuner + ".X";
+        TrcSubsystem.loadTuneParams(item);
+        double kp = dashboard.getNumber(TrcSubsystem.DBKEY_TUNE_KP, 0.0);
+        dashboard.putNumber(TrcSubsystem.DBKEY_TUNE_KP, 0.0);
+        TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.Stop, item);
+        robot.trajectoryTuner.updateParamsFromDashboard(item);
+        // Loading shows the gain that is used.
+        TrcSubsystem.loadTuneParams(item);
+        check("a gain of 0 is not used", dashboard.getNumber(TrcSubsystem.DBKEY_TUNE_KP, 0.0) == kp);
+
+        TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.GoToTarget, item);
+        step(300, true);
+        boolean owned = driveBase.getCurrentOwner() != null;
+        boolean stopped = robot.robotDriveBase.stopTuneDriving();
+        check(
+            "a button of the driver stops tuning",
+            owned && stopped && isStopped() && !robot.trajectoryDrive.isActive());
+        check("tuning gives the drive base back", driveBase.getCurrentOwner() == null);
+
+        TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.GoToTarget, item);
+        step(300, true);
+        step(200, false);
+        check("disabling stops tuning", !robot.trajectoryDrive.isActive() && driveBase.getCurrentOwner() == null);
+        check("tuning doesn't continue when enabled again", isStopped());
+
+        driveBase.acquireExclusiveAccess("simOther");
+        TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.GoToTarget, item);
+        check("tuning respects another owner", !robot.trajectoryDrive.isActive());
+        driveBase.releaseExclusiveAccess("simOther");
+    }   //checkTuning
+
+    /**
+     * This class contains a tune item to check.
+     *
+     * @param name specifies the end of its name.
+     * @param target specifies the field pose at its default target.
+     */
+    private record Tuning(String name, TrcPose2d target)
+    {
+    }   //record Tuning
+
+    /**
+     * This method moves a tune item and waits until it is done. It measures the largest error in the graph.
+     *
+     * @param action specifies the tune action.
+     * @param item specifies the name of the tune item.
+     * @param target specifies the field pose where it must go.
+     * @return true if the robot is there, false otherwise.
+     */
+    private boolean tune(TrcSubsystem.TuneAction action, String item, TrcPose2d target)
+    {
+        TrcSubsystem.performTuneAction(action, item);
+        maxTuneError = 0.0;
+        step(20, true);
+        for (int i = 0; i < 6000 && robot.trajectoryDrive.isActive(); i++)
+        {
+            step(1, true);
+            TrcSubsystem.updateTuneGraph();
+            maxTuneError = Math.max(
+                maxTuneError,
+                Math.abs(
+                    dashboard.getNumber(TrcSubsystem.DBKEY_TUNE_GRAPH_INPUT, 0.0) -
+                    dashboard.getNumber(TrcSubsystem.DBKEY_TUNE_GRAPH_TARGET, 0.0)));
+        }
+        step(300, true);
+        TrcPose2d pose = getPose();
+
+        return pose.distanceTo(target) < MAX_END_ERROR &&
+               Math.abs(Math.IEEEremainder(pose.angle - target.angle, 360.0)) < 3.0;
+    }   //tune
 
     /**
      * This method drives routes around the hub, also to a target that moves.
@@ -670,7 +778,7 @@ final class PathingRunner
                 alliance + " driver aligns to climb",
                 robot.pathingMgr.getResult() == PathingMgr.Result.COMPLETED && getPose().distanceTo(target) < 1.0 &&
                 driveBase.getCurrentOwner() == null);
-            robot.robotDriveBase.cancelClimbAlign();
+            robot.driverAlign.cancel();
         }
 
         // The stick is still moved when the driver presses the button.
@@ -688,7 +796,7 @@ final class PathingRunner
         prepare(IN_FRONT_OF_HUB);
         robot.robotDriveBase.startClimbAlign();
         step(500, true);
-        robot.robotDriveBase.cancelClimbAlign();
+        robot.driverAlign.cancel();
         check("releasing the button ends the alignment", !robot.pathingMgr.isActive() && isStopped());
     }   //checkDriverAlign
 

@@ -36,8 +36,8 @@ import java.util.List;
 import trclib.pathdrive.TrcPose2d;
 
 /**
- * This class is the slow straight drive to a target that is close to an obstacle, where no route can go. It starts at
- * a place away from the obstacle.
+ * This class is a straight drive that stops at a target. It gets to a target that is close to an obstacle, where no
+ * route can go, and starts at a place away from the obstacle.
  */
 class Approach
 {
@@ -51,11 +51,9 @@ class Approach
     // How far the robot may be past the target or before the start.
     private static final double MAX_DISTANCE_ERROR = 3.0;   // in inches
     private static final double MIN_LENGTH = 1.0e-3;        // in inches
-    private static final TrapezoidProfile.Constraints TURN_LIMITS =
-        new TrapezoidProfile.Constraints(90.0, 270.0);      // in degrees and seconds
 
     private final TrcPose2d startPose, targetPose;
-    private final TrapezoidProfile.Constraints limits;
+    private final TrapezoidProfile.Constraints limits, turnLimits;
     private final double length;
     // Direction from the start to the target.
     private final double xDirection, yDirection;
@@ -66,11 +64,15 @@ class Approach
      * @param targetPose specifies the target field pose in inches and degrees.
      * @param startOffset specifies where the approach starts, seen from the robot at the target.
      * @param limits specifies the highest velocity and acceleration in inches and seconds.
+     * @param turnLimits specifies the highest turn rate and turn acceleration in degrees and seconds.
      */
-    Approach(TrcPose2d targetPose, TrcPose2d startOffset, TrapezoidProfile.Constraints limits)
+    Approach(
+        TrcPose2d targetPose, TrcPose2d startOffset, TrapezoidProfile.Constraints limits,
+        TrapezoidProfile.Constraints turnLimits)
     {
         this.targetPose = targetPose.clone();
         this.limits = limits;
+        this.turnLimits = turnLimits;
         startPose = targetPose.addRelativePose(startOffset);
         length = startPose.distanceTo(targetPose);
         xDirection = length > MIN_LENGTH? (targetPose.x - startPose.x)/length: 1.0;
@@ -138,7 +140,7 @@ class Approach
             limits, new TrapezoidProfile.State(-getSide(dx, dy), getSide(robotVelocity.x, robotVelocity.y)),
             new TrapezoidProfile.State());
         TrapezoidProfile turn = TrapezoidProfile.generate(
-            TURN_LIMITS,
+            turnLimits,
             new TrapezoidProfile.State(
                 Math.IEEEremainder(robotPose.angle - targetPose.angle, 360.0), robotVelocity.angle),
             new TrapezoidProfile.State());
