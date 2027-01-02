@@ -151,7 +151,6 @@ public class FrcAuto implements TrcRobot.RobotMode
         public PassBack passback;
         public boolean doClimb;
         public ClimbSide climbSide;
-        public double neutralZoneCycles;
         public Type autoType;
         public SweepDistance sweepDistance;
 
@@ -222,7 +221,6 @@ public class FrcAuto implements TrcRobot.RobotMode
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_OUTPOST_PICKUP, false);
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_PICKUP, true);
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_CLIMB, false);
-            dashboard.refreshKey(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
 
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_PATHFILE, "DrivePath.csv");
             dashboard.refreshKey(Dashboard.DBKEY_AUTO_X_DRIVE_DISTANCE, 0.0);      // in feet
@@ -247,7 +245,6 @@ public class FrcAuto implements TrcRobot.RobotMode
             passback = passBackChoiceMenu.getCurrentChoiceObject();
             doClimb = dashboard.getBoolean(Dashboard.DBKEY_AUTO_CLIMB, false);
             climbSide = climbSideChoiceMenu.getCurrentChoiceObject();
-            neutralZoneCycles = dashboard.getNumber(Dashboard.DBKEY_AUTO_NEUTRAL_ZONE_CYCLES, 0.0);
             autoType = typeChoiceMenu.getCurrentChoiceObject();
             sweepDistance = sweepDistanceChoiceMenu.getCurrentChoiceObject();
 
@@ -274,7 +271,6 @@ public class FrcAuto implements TrcRobot.RobotMode
                    "passBack=\"" + passback + "\" " +
                    "climb=\"" + doClimb + "\" " +
                    "climbSide=\"" + climbSide + "\" " +
-                   "neutralZoneCycles=\"" + neutralZoneCycles + "\" " +
                    "autoType=\"" + autoType + "\" " +
                    "sweepDistance=\"" + sweepDistance + "\" " +
 

@@ -57,7 +57,6 @@ public class CmdRebuiltAuto extends TrcCommand
         CYCLE_NEUTRAL_ZONE,
         RETURN_TO_SCORE_POS,
         SHOOT_DELAY,
-        SHOOT_NEUTRAL_FUEL,
         GO_TO_CLIMB_POS,
         CLIMB,
         DONE
@@ -69,7 +68,6 @@ public class CmdRebuiltAuto extends TrcCommand
     private final TrcEvent event;
     private final TrcStateMachine<State> sm;
 
-    private int currentNeutralZoneCycles = 0;
     boolean atDepot = false;
     private TrcPose2d startPose = null;
     private TrcPose2d intermediatePose = null;
@@ -377,27 +375,6 @@ public class CmdRebuiltAuto extends TrcCommand
                     break;
 
                 case CYCLE_NEUTRAL_ZONE:
-                    if (currentNeutralZoneCycles > 0)
-                    {
-                        robot.autoShootTask.cancel();
-                        neutralZonePath[0].angle = 0.0;
-                    }
-
-                    final double increment = 36.0;
-                    if (currentNeutralZoneCycles > 0)
-                    {
-                        if (atDepot)
-                        {
-                            pickupPose.y -= increment;
-                            endPose.y -= increment;
-                        }
-                        else
-                        {
-                            pickupPose.y += increment;
-                            endPose.y += increment;
-                        }
-                    }
-
                     if (robot.intakeSubsystem != null)
                     {
                         robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
@@ -479,25 +456,6 @@ public class CmdRebuiltAuto extends TrcCommand
                     nextState = autoChoices.doClimb ? State.GO_TO_CLIMB_POS: State.DONE;
                     timer.set(10.0, event);
                     sm.waitForEvents(nextState, event);
-                    break;
-
-                case SHOOT_NEUTRAL_FUEL:
-                    nextState = ++currentNeutralZoneCycles < autoChoices.neutralZoneCycles? State.CYCLE_NEUTRAL_ZONE:
-                                autoChoices.doClimb? State.GO_TO_CLIMB_POS: State.DONE;
-                    robot.globalTracer.traceInfo(moduleName, "Shooting NeutralZone cycle " + currentNeutralZoneCycles);
-                    if (robot.intakeSubsystem != null)
-                    {
-                        robot.intakeSubsystem.setIntakeEnabled(true, Params.INTAKE_AUTO_POWER);
-                    }
-                    if (robot.autoShootTask != null)
-                    {
-                        robot.autoShootTask.autoShoot(null, event, true, true, false);
-                        sm.waitForEvents(nextState, 8.0, event);
-                    }
-                    else
-                    {
-                        sm.setState(nextState);
-                    }
                     break;
 
                 case GO_TO_CLIMB_POS:
