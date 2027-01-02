@@ -31,9 +31,11 @@ import frclib.driverio.FrcDashboard;
 import frclib.robotcore.FrcRobot;
 import teamcode.autocommands.CmdRebuiltAuto;
 import teamcode.autocommands.CmdDcmpAuto;
+import teamcode.autocommands.CmdDcmpAutoV3;
 import teamcode.autocommands.CmdDisruptAuto;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoClimb.ClimbSide;
+import trclib.command.CmdCoroutine;
 import trclib.command.CmdPidDrive;
 import trclib.command.CmdPurePursuitDrive;
 import trclib.command.CmdTimedDrive;
@@ -60,6 +62,7 @@ public class FrcAuto implements TrcRobot.RobotMode
     {
         REBUILT_AUTO,
         DCMP_AUTO,
+        DCMP_AUTO_V3,
         DISRUPT_AUTO,
         PP_DRIVE,
         PID_DRIVE,
@@ -181,6 +184,7 @@ public class FrcAuto implements TrcRobot.RobotMode
 
             autoStrategyMenu.addChoice("Rebuilt Auto", AutoStrategy.REBUILT_AUTO, false, false);
             autoStrategyMenu.addChoice("DCMP Auto", AutoStrategy.DCMP_AUTO, true, false);
+            autoStrategyMenu.addChoice("DCMP Auto (Commands v3)", AutoStrategy.DCMP_AUTO_V3);
             autoStrategyMenu.addChoice("Disrupt Auto", AutoStrategy.DISRUPT_AUTO);
             autoStrategyMenu.addChoice("Pure Pursuit Drive", AutoStrategy.PP_DRIVE);
             autoStrategyMenu.addChoice("PID Drive", AutoStrategy.PID_DRIVE);
@@ -292,6 +296,7 @@ public class FrcAuto implements TrcRobot.RobotMode
     private final Robot robot;
     private final TrcCommand rebuiltAuto;
     private final TrcCommand dcmpAuto;
+    private final TrcCommand dcmpAutoV3;
     private final TrcCommand disruptAuto;
     // Drives the path file of the dashboard, null if there is no drive base.
     private final CmdPurePursuitDrive pathAuto;
@@ -311,6 +316,7 @@ public class FrcAuto implements TrcRobot.RobotMode
         this.robot = robot;
         rebuiltAuto = new CmdRebuiltAuto(robot, autoChoices);
         dcmpAuto = new CmdDcmpAuto(robot, autoChoices);
+        dcmpAutoV3 = new CmdCoroutine(new CmdDcmpAutoV3(robot, autoChoices).createCommand());
         disruptAuto = new CmdDisruptAuto(robot, autoChoices);
         pathAuto = robot.robotBase != null?
             new CmdPurePursuitDrive(
@@ -398,6 +404,13 @@ public class FrcAuto implements TrcRobot.RobotMode
                 }
                 break;
             
+            case DCMP_AUTO_V3:
+                if (robot.robotBase != null)
+                {
+                    autoCommand = dcmpAutoV3;
+                }
+                break;
+
             case DISRUPT_AUTO:
                 if (robot.robotBase != null)
                 {

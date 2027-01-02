@@ -22,6 +22,7 @@
 
 package teamcode.subsystems;
 
+import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 
@@ -57,7 +58,7 @@ import trclib.subsystem.TrcShooter.TargetInfo;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcTimer;
 
-public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAction>
+public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAction> implements Mechanism
 {
     /**
      * This enum specifies what a gamepad button can do with this subsystem. "Toggle" actions run once when the button
@@ -265,6 +266,9 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
         public static final double TURRET_MOTOR_PID_KF          = 0.0;  
         public static final double TURRET_MOTOR_PID_IZONE       = 0.0;
         public static final double TURRET_PID_TOLERANCE         = 3.0;
+        // The turret is ready to shoot after it was on target for this long. While the robot moves, it may just be
+        // passing its target.
+        public static final double TURRET_SETTLING_TIME         = 0.2;          // in seconds
         public static final double TURRET_PID_SETTLING          = 0.0;
         public static final boolean TURRET_SOFTWARE_PID_ENABLED = false;
         public static final double TURRET_POWER_LIMIT           = 1.0;
@@ -349,6 +353,8 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
         TrcShooter.TargetTrackingParams goalTrackingParams = null;
         TrcEvent turretReadyEvent = null;
         double turretReadyTimeout = 0.0;
+        // Time when the turret got on target, null if it is not on target.
+        Double turretOnTargetTime = null;
         boolean noPassback = false;
     }   //class GoalTrackingState
 
@@ -1121,7 +1127,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                 (fieldWidthZone == 1 || fieldWidthZone == 2) && (fieldLengthZone == 2 || fieldLengthZone == 5))
             {
                 // We are in hub shadown zone or trench zone, don't passback there.
-                if (robot.autoShootTask != null && robot.autoShootTask.isActive())
+                if (isAutoShootActive())
                 {
                     // robot.autoShootTask.cancel();
                     // We want to hold the shooter to the correct location, pause shooting
@@ -1224,6 +1230,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
             goalTrackingState.shootParamsTable = null;
             goalTrackingState.goalFieldPose = null;
             goalTrackingState.rightShooterAimInfo = null;
+            goalTrackingState.turretOnTargetTime = null;
 
             if (leftShooter != null)
             {
@@ -1236,6 +1243,26 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
             }
         }
     }   //disableGoalTracking
+
+    /**
+     * This method checks if one of the auto shoot tasks is shooting.
+     *
+     * @return true if TaskAutoShoot or TaskAutoShootV3 is active, false otherwise.
+     */
+    private boolean isAutoShootActive()
+    {
+        return robot.autoShootTask != null && robot.autoShootTask.isActive() ||
+               robot.autoShootTaskV3 != null && robot.autoShootTaskV3.isActive();
+    }   //isAutoShootActive
+
+    /**
+     * This method cancels the auto shoot task that is active, if there is one.
+     */
+    private void cancelAutoShoot()
+    {
+        if (robot.autoShootTask != null) robot.autoShootTask.cancel();
+        if (robot.autoShootTaskV3 != null) robot.autoShootTaskV3.cancel();
+    }   //cancelAutoShoot
 
     /**
      * This method is called by left shooter GoalTracking to get AimInfo for aiming at the target.
@@ -1258,7 +1285,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                 if (dashboard.getBoolean(
                         Dashboard.DBKEY_SHOOTER_USE_MOTION_COMPENSATION,
                         RobotParams.Preferences.useMotionCompensation) &&
-                    robot.autoShootTask != null && robot.autoShootTask.isActive())
+                    isAutoShootActive())
                 {
                     // Compensate for robot motion.
                     TargetInfo targetInfo = leftShooter.compensateRobotMotion(
@@ -1291,11 +1318,10 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                 double panAngle = Math.toDegrees(Math.atan2(targetPose.y, targetPose.x));
                 double targetPanAngle = leftShooter.adjustPanAngleToAvoidCrossover(
                     panAngle, Params.TURRET_MIN_POS, Params.TURRET_MAX_POS);
-                if (robot.autoShootTask != null && robot.autoShootTask.isActive() &&
-                    Math.abs(panAngle - targetPanAngle) > 180.0)
+                if (isAutoShootActive() && Math.abs(panAngle - targetPanAngle) > 180.0)
                 {
                     tracer.traceInfo(instanceName, "Wrapping around hard stop, stop AutoShoot.");
-                    robot.autoShootTask.cancel();
+                    cancelAutoShoot();
                 }
                 double absPanAngle = Math.abs(targetPanAngle);
                 boolean inConflictZone =
@@ -1324,12 +1350,30 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
                 // Shooter aim only controls flywheel RPM and tilt angle, we control the turret position here.
                 if (turret != null && goalTrackingState.goalTrackingParams.trackPanPos)
                 {
-                    turret.setPosition(
-                        0.0, aimInfo.panAngle, true, Params.TURRET_POWER_LIMIT,
-                        goalTrackingState.turretReadyEvent, goalTrackingState.turretReadyTimeout);
-                    // turretReadyEvent is a one-shot event, so consume it.
-                    goalTrackingState.turretReadyEvent = null;
-                    goalTrackingState.turretReadyTimeout = 0.0;
+                    turret.setPosition(0.0, aimInfo.panAngle, true, Params.TURRET_POWER_LIMIT, null, 0.0);
+                    // Don't give turretReadyEvent to setPosition: this is called in every loop, and the next call would
+                    // cancel it.
+                    double currTime = TrcTimer.getCurrentTime();
+                    if (!turret.isPositionOnTarget())
+                    {
+                        goalTrackingState.turretOnTargetTime = null;
+                    }
+                    else if (goalTrackingState.turretOnTargetTime == null)
+                    {
+                        goalTrackingState.turretOnTargetTime = currTime;
+                    }
+
+                    if (goalTrackingState.turretReadyEvent != null &&
+                        (goalTrackingState.turretOnTargetTime != null &&
+                         currTime >= goalTrackingState.turretOnTargetTime + Params.TURRET_SETTLING_TIME ||
+                         goalTrackingState.turretReadyTimeout > 0.0 &&
+                         currTime >= goalTrackingState.turretReadyTimeout))
+                    {
+                        // turretReadyEvent is a one-shot event, so consume it.
+                        goalTrackingState.turretReadyEvent.signal();
+                        goalTrackingState.turretReadyEvent = null;
+                        goalTrackingState.turretReadyTimeout = 0.0;
+                    }
                 }
                 tracer.traceDebug(
                     instanceName, "aimInfo=%s, distance=%f, bearing=%f",
@@ -1602,10 +1646,7 @@ public class Shooter extends TrcSubsystem<Shooter.ButtonAction, Shooter.AnalogAc
 
         if (shootParams != null)
         {
-            if (robot.autoShootTask != null)
-            {
-                robot.autoShootTask.cancel();
-            }
+            cancelAutoShoot();
 
             if (leftShooter != null)
             {

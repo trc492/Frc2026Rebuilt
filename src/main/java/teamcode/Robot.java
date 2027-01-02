@@ -34,6 +34,7 @@ import frclib.robotcore.FrcRobot;
 import teamcode.autotasks.TaskAutoClimb;
 import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
+import teamcode.autotasks.TaskAutoShootV3;
 import teamcode.gamepadprofiles.ProfileSelector;
 import teamcode.indicators.LEDIndicator;
 import teamcode.indicators.RumbleIndicator;
@@ -91,6 +92,8 @@ public class Robot extends FrcRobot
     public TrcMotor climber;
     // Auto Tasks.
     public TaskAutoShoot autoShootTask;
+    // Same as autoShootTask, written with Commands v3 and used by CmdDcmpAutoV3.
+    public TaskAutoShootV3 autoShootTaskV3;
     public TaskAutoPickup autoPickupTask;
     public TaskAutoClimb autoClimbTask;
     // Selects the gamepad profiles, created by FrcTeleOp.
@@ -233,6 +236,7 @@ public class Robot extends FrcRobot
                 // Create autotasks.
                 autoShootTask = RobotParams.Preferences.useAutoShootTask && shooterSubsystem != null?
                     new TaskAutoShoot(this): null;
+                autoShootTaskV3 = autoShootTask != null? new TaskAutoShootV3(this): null;
                 autoPickupTask = RobotParams.Preferences.useAutoPickupTask && intakeSubsystem != null?
                     new TaskAutoPickup(this): null;
                 autoClimbTask = RobotParams.Preferences.useAutoClimbTask && climberSubsystem != null?

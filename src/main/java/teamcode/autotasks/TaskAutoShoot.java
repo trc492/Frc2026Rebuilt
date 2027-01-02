@@ -132,7 +132,7 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
         return owner == null ||
                (robot.leftTransfer == null || robot.leftTransfer.acquireExclusiveAccess(owner)) &&
                (robot.rightTransfer == null || robot.rightTransfer.acquireExclusiveAccess(owner)) &&
-               (robot.feeder == null) || robot.feeder.acquireExclusiveAccess(owner);
+               (robot.feeder == null || robot.feeder.acquireExclusiveAccess(owner));
     }   //acquireSubsystemsOwnership
 
     /**
@@ -153,9 +153,9 @@ public class TaskAutoShoot extends TrcAutoTask<TaskAutoShoot.State>
                 "\nleftTransfer=" + ownershipMgr.getOwner(robot.leftTransfer) +
                 "\nrightTransfer=" + ownershipMgr.getOwner(robot.rightTransfer) +
                 "\nfeeder=" + ownershipMgr.getOwner(robot.feeder));
-            robot.leftTransfer.releaseExclusiveAccess(owner);
-            robot.rightTransfer.releaseExclusiveAccess(owner);
-            robot.feeder.releaseExclusiveAccess(owner);
+            if (robot.leftTransfer != null) robot.leftTransfer.releaseExclusiveAccess(owner);
+            if (robot.rightTransfer != null) robot.rightTransfer.releaseExclusiveAccess(owner);
+            if (robot.feeder != null) robot.feeder.releaseExclusiveAccess(owner);
         }
     }   //releaseSubsystemsOwnership
 
