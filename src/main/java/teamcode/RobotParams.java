@@ -51,7 +51,6 @@ public class RobotParams
         // Global config
         public static final RobotType robotType                 = RobotType.RebuiltRobot;
         public static final boolean inCompetition               = false;
-        public static final boolean hybridMode                  = false;
         public static final boolean useTraceLog                 = true;
         // Data log: the subsystem data of each mode in a wpilog file next to the trace log, for AdvantageScope.
         public static final boolean useDataLog                  = true;

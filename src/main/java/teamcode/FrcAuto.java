@@ -64,7 +64,6 @@ public class FrcAuto implements TrcRobot.RobotMode
         PP_DRIVE,
         PID_DRIVE,
         TIMED_DRIVE,
-        HYBRID_MODE_AUTO,
         DO_NOTHING
     }   //enum AutoStrategy
 
@@ -180,19 +179,12 @@ public class FrcAuto implements TrcRobot.RobotMode
             allianceMenu.addChoice("Red", Alliance.RED);
             allianceMenu.addChoice("Blue", Alliance.BLUE, true, true);
 
-            if (RobotParams.Preferences.hybridMode)
-            {
-                autoStrategyMenu.addChoice("Hybrid-mode Auto", AutoStrategy.HYBRID_MODE_AUTO);
-            }
-            else
-            {
-                autoStrategyMenu.addChoice("Rebuilt Auto", AutoStrategy.REBUILT_AUTO, false, false);
-                autoStrategyMenu.addChoice("DCMP Auto", AutoStrategy.DCMP_AUTO, true, false);
-                autoStrategyMenu.addChoice("Disrupt Auto", AutoStrategy.DISRUPT_AUTO);
-                autoStrategyMenu.addChoice("Pure Pursuit Drive", AutoStrategy.PP_DRIVE);
-                autoStrategyMenu.addChoice("PID Drive", AutoStrategy.PID_DRIVE);
-                autoStrategyMenu.addChoice("Timed Drive", AutoStrategy.TIMED_DRIVE);
-            }
+            autoStrategyMenu.addChoice("Rebuilt Auto", AutoStrategy.REBUILT_AUTO, false, false);
+            autoStrategyMenu.addChoice("DCMP Auto", AutoStrategy.DCMP_AUTO, true, false);
+            autoStrategyMenu.addChoice("Disrupt Auto", AutoStrategy.DISRUPT_AUTO);
+            autoStrategyMenu.addChoice("Pure Pursuit Drive", AutoStrategy.PP_DRIVE);
+            autoStrategyMenu.addChoice("PID Drive", AutoStrategy.PID_DRIVE);
+            autoStrategyMenu.addChoice("Timed Drive", AutoStrategy.TIMED_DRIVE);
             autoStrategyMenu.addChoice("Do Nothing", AutoStrategy.DO_NOTHING, false, true);
 
             autoStartPosMenu.addChoice("Start Position Outpost", AutoStartPos.START_POS_OUTPOST, true, false);
@@ -448,7 +440,6 @@ public class FrcAuto implements TrcRobot.RobotMode
                 }
                 break;
 
-            case HYBRID_MODE_AUTO:
             case DO_NOTHING:
             default:
                 autoCommand = null;

@@ -22,8 +22,6 @@
 
 package teamcode;
 
-import org.wpilib.command2.CommandScheduler;
-
 import java.util.Locale;
 
 import frclib.driverio.FrcChoiceMenu;
@@ -250,11 +248,6 @@ public class FrcTest extends FrcTeleOp
     @Override
     public void startMode(RunMode prevMode, RunMode nextMode)
     {
-        if (RobotParams.Preferences.hybridMode)
-        {
-            // Cancels all running commands at the start of test mode.
-            CommandScheduler.getInstance().cancelAll();
-        }
         // Changing the test on the dashboard takes effect the next time Test mode starts.
         test = testChoices.getTest();
         //

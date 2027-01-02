@@ -109,18 +109,6 @@ public class FrcTeleOp implements TrcRobot.RobotMode
         //
         selectGamepadProfiles();
         robot.profileSelector.setControlsEnabled(true);
-
-        if (RobotParams.Preferences.hybridMode)
-        {
-            // This makes sure that the autonomous stops running when
-            // teleop starts running. If you want the autonomous to
-            // continue until interrupted by another command, remove
-            // this line or comment it out.
-            if (robot.m_autonomousCommand != null)
-            {
-                robot.m_autonomousCommand.cancel();
-            }
-        }
     }   //startMode
 
     /**
